@@ -228,7 +228,7 @@ Quyền mặc định (X = có; ADMIN đổi được):
 
 ## 9. Lộ trình thực hiện
 Làm từng giai đoạn; xong thì chạy test, tóm tắt và **dừng chờ xác nhận**.
-- [ ] P0: khung monorepo, Docker Compose (MySQL), Prisma schema, seed. Nếu đã có code theo đặc tả cũ thì rà soát, đề xuất migration trước.
+- [x] P0: khung monorepo, Docker Compose (MySQL), Prisma schema, seed. Nếu đã có code theo đặc tả cũ thì rà soát, đề xuất migration trước.
 - [ ] P1: đăng nhập, phân quyền, đơn vị, danh mục chức vụ, hồ sơ cá nhân, upload minh chứng.
 - [ ] P2: import mẫu và sinh văn bản (thử với `CV01`).
 - [ ] P3: quy trình bước 1–4.
