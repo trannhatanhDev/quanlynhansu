@@ -1,0 +1,389 @@
+import {
+  GENDER_LABELS,
+  addYearsToIsoDate,
+  appointmentSchema,
+  formatVietnameseDate,
+  isValidIsoDate,
+  personSchema,
+  type AppointmentInput,
+  type ImportResult,
+  type PersonInput,
+  type ImportRowResult,
+  type PersonQuery,
+} from '@qlns/shared';
+import ExcelJS from 'exceljs';
+import type { Prisma, PrismaClient } from '../../generated/prisma/client.js';
+import { AppError } from '../../lib/app-error.js';
+import { audit } from '../../lib/audit.js';
+import { inScope, type Actor } from '../../lib/context.js';
+import { toIso, toIsoOrNull } from '../../lib/date.js';
+import { addAppointment, buildWhere, createPersonRecord } from './persons.service.js';
+
+export const MAX_IMPORT_ROWS = 2000;
+const SHEET = 'Hồ sơ';
+
+/** Thứ tự cột của file mẫu; dùng chung cho nhập và xuất. */
+const COLUMNS = [
+  { key: 'nationalId', header: 'Số CCCD (*)', width: 18 },
+  { key: 'fullName', header: 'Họ và tên (*)', width: 28 },
+  { key: 'gender', header: 'Giới tính', width: 11 },
+  { key: 'dob', header: 'Ngày sinh', width: 13 },
+  { key: 'unit', header: 'Đơn vị công tác (*)', width: 20 },
+  { key: 'qualifications', header: 'Trình độ', width: 18 },
+  { key: 'retirementDate', header: 'Ngày nghỉ hưu', width: 15 },
+  { key: 'position', header: 'Mã chức vụ (*)', width: 16 },
+  { key: 'appointmentUnit', header: 'Đơn vị bổ nhiệm', width: 20 },
+  { key: 'startDate', header: 'Ngày bổ nhiệm (*)', width: 18 },
+  { key: 'endDate', header: 'Ngày hết nhiệm kỳ', width: 19 },
+  { key: 'termYears', header: 'Số năm nhiệm kỳ', width: 17 },
+  { key: 'decisionNo', header: 'Số quyết định (*)', width: 20 },
+  { key: 'decisionDate', header: 'Ngày ban hành QĐ (*)', width: 22 },
+  { key: 'concurrent', header: 'Kiêm nhiệm', width: 13 },
+] as const;
+type ColumnKey = (typeof COLUMNS)[number]['key'];
+
+const DATE_KEYS: ColumnKey[] = ['dob', 'retirementDate', 'startDate', 'endDate', 'decisionDate'];
+
+function addDataSheet(workbook: ExcelJS.Workbook) {
+  const sheet = workbook.addWorksheet(SHEET, { views: [{ state: 'frozen', ySplit: 1 }] });
+  sheet.columns = COLUMNS.map((c) => ({ key: c.key, header: c.header, width: c.width }));
+  sheet.getRow(1).font = { bold: true };
+  // Định dạng chữ để không mất số 0 ở đầu CCCD và không bị đổi kiểu ngày.
+  for (const key of ['nationalId', 'decisionNo', ...DATE_KEYS]) sheet.getColumn(key).numFmt = '@';
+  return sheet;
+}
+
+const toBuffer = async (workbook: ExcelJS.Workbook) =>
+  Buffer.from(await workbook.xlsx.writeBuffer());
+
+export async function buildTemplate(prisma: PrismaClient): Promise<Buffer> {
+  const [units, positions] = await Promise.all([
+    prisma.unit.findMany({ where: { deletedAt: null }, orderBy: { name: 'asc' } }),
+    prisma.position.findMany({
+      where: { deletedAt: null, active: true },
+      orderBy: { name: 'asc' },
+    }),
+  ]);
+  const workbook = new ExcelJS.Workbook();
+  addDataSheet(workbook);
+
+  const guide = workbook.addWorksheet('Hướng dẫn');
+  guide.getColumn(1).width = 100;
+  guide.addRows(
+    [
+      'Mỗi dòng là một lần bổ nhiệm. Một người có nhiều lần bổ nhiệm thì lặp lại số CCCD ở nhiều dòng.',
+      'Cột có dấu (*) là bắt buộc. Số CCCD gồm đúng 12 chữ số.',
+      'Ngày nhập dạng ngày/tháng/năm, ví dụ 05/12/2026.',
+      'Đơn vị ghi theo tên viết tắt, chức vụ ghi theo mã (xem sheet "Danh mục").',
+      'Bỏ trống "Đơn vị bổ nhiệm": lấy đơn vị công tác. Bỏ trống "Số năm nhiệm kỳ": 5 năm.',
+      'Bỏ trống "Ngày hết nhiệm kỳ": ngày bổ nhiệm cộng số năm nhiệm kỳ.',
+      'Giới tính: Nam, Nữ hoặc Khác. Kiêm nhiệm: Có hoặc Không.',
+      'Người đã có trong hệ thống: thông tin cá nhân không bị ghi đè, chỉ thêm lần bổ nhiệm mới.',
+    ].map((line) => [line]),
+  );
+
+  const catalog = workbook.addWorksheet('Danh mục');
+  catalog.columns = [
+    { header: 'Mã chức vụ', width: 16 },
+    { header: 'Chức vụ', width: 30 },
+    { header: '', width: 4 },
+    { header: 'Đơn vị (viết tắt)', width: 20 },
+    { header: 'Tên đơn vị', width: 40 },
+  ];
+  catalog.getRow(1).font = { bold: true };
+  for (let i = 0; i < Math.max(units.length, positions.length); i++) {
+    catalog.addRow([
+      positions[i]?.code ?? '',
+      positions[i]?.name ?? '',
+      '',
+      units[i]?.shortName ?? '',
+      units[i]?.name ?? '',
+    ]);
+  }
+  return toBuffer(workbook);
+}
+
+function cellText(cell: ExcelJS.Cell): string {
+  const { value } = cell;
+  if (value instanceof Date) return toIso(value);
+  return cell.text.trim();
+}
+
+/** Nhận ô kiểu ngày của Excel hoặc chuỗi ngày/tháng/năm. */
+function parseDate(raw: string): string {
+  const match = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(raw);
+  if (!match) return raw;
+  const [, day = '', month = '', year = ''] = match;
+  return `${year}-${month.padStart(2, '0')}-${day.padStart(2, '0')}`;
+}
+
+type RawRow = Record<ColumnKey, string> & { row: number };
+
+async function readRows(buffer: Buffer): Promise<RawRow[]> {
+  const workbook = new ExcelJS.Workbook();
+  try {
+    await workbook.xlsx.load(buffer as unknown as ExcelJS.Buffer);
+  } catch {
+    throw new AppError(400, 'INVALID_FILE', 'Không đọc được file. Hãy dùng file .xlsx theo mẫu.');
+  }
+  const sheet = workbook.getWorksheet(SHEET) ?? workbook.worksheets[0];
+  const headers = COLUMNS.map((_, i) =>
+    sheet
+      ?.getRow(1)
+      .getCell(i + 1)
+      .text.trim(),
+  );
+  if (!sheet || COLUMNS.some((c, i) => headers[i] !== c.header)) {
+    throw new AppError(
+      400,
+      'INVALID_TEMPLATE',
+      'Dòng tiêu đề không đúng file mẫu. Hãy tải lại mẫu.',
+    );
+  }
+  const rows: RawRow[] = [];
+  sheet.eachRow((excelRow, row) => {
+    if (row === 1) return;
+    const values = Object.fromEntries(
+      COLUMNS.map((c, i) => {
+        const text = cellText(excelRow.getCell(i + 1));
+        return [c.key, DATE_KEYS.includes(c.key) ? parseDate(text) : text];
+      }),
+    ) as Record<ColumnKey, string>;
+    if (Object.values(values).some(Boolean)) rows.push({ ...values, row });
+  });
+  if (rows.length === 0) throw new AppError(400, 'EMPTY_FILE', 'File không có dòng dữ liệu.');
+  if (rows.length > MAX_IMPORT_ROWS) {
+    throw new AppError(400, 'TOO_MANY_ROWS', `Mỗi lần nhập tối đa ${MAX_IMPORT_ROWS} dòng.`);
+  }
+  return rows;
+}
+
+interface Catalog {
+  units: Map<string, number>;
+  positions: Map<string, number>;
+}
+
+const key = (value: string) => value.toLocaleLowerCase('vi');
+
+const GENDER_BY_LABEL = new Map(
+  Object.entries(GENDER_LABELS).map(([code, label]) => [key(label), code]),
+);
+
+const headerOf = (name: string) =>
+  COLUMNS.find((c) => c.key === name)?.header.replace(' (*)', '') ?? name;
+
+type ParsedRow = { person: PersonInput; appointment: AppointmentInput } | { errors: string[] };
+
+function parseRow(raw: RawRow, catalog: Catalog): ParsedRow {
+  const errors: string[] = [];
+  const lookup = (map: Map<string, number>, value: string, label: string) => {
+    const id = map.get(key(value));
+    if (!value) errors.push(`${label}: Bắt buộc nhập`);
+    else if (id === undefined) errors.push(`${label} "${value}" không có trong danh mục`);
+    return id ?? 1;
+  };
+  const unitId = lookup(catalog.units, raw.unit, 'Đơn vị công tác');
+  const positionId = lookup(catalog.positions, raw.position, 'Chức vụ');
+  const appointmentUnitId = raw.appointmentUnit
+    ? lookup(catalog.units, raw.appointmentUnit, 'Đơn vị bổ nhiệm')
+    : unitId;
+
+  let gender: string | null = null;
+  if (raw.gender) {
+    gender = GENDER_BY_LABEL.get(key(raw.gender)) ?? null;
+    if (!gender) errors.push('Giới tính phải là Nam, Nữ hoặc Khác');
+  }
+  const concurrentText = key(raw.concurrent);
+  if (!['', 'có', 'không'].includes(concurrentText))
+    errors.push('Kiêm nhiệm phải là Có hoặc Không');
+
+  const termYears = raw.termYears ? Number(raw.termYears) : 5;
+  const endDate =
+    raw.endDate ||
+    (isValidIsoDate(raw.startDate) && Number.isInteger(termYears)
+      ? addYearsToIsoDate(raw.startDate, termYears)
+      : '');
+
+  const person = personSchema.safeParse({
+    nationalId: raw.nationalId,
+    fullName: raw.fullName,
+    gender,
+    dob: raw.dob || null,
+    unitId,
+    qualifications: raw.qualifications,
+    retirementDate: raw.retirementDate || null,
+  });
+  const appointment = appointmentSchema.safeParse({
+    positionId,
+    unitId: appointmentUnitId,
+    startDate: raw.startDate,
+    endDate,
+    termYears,
+    decisionNo: raw.decisionNo,
+    decisionDate: raw.decisionDate,
+    concurrent: concurrentText === 'có',
+  });
+  for (const result of [person, appointment]) {
+    for (const issue of result.error?.issues ?? []) {
+      errors.push(`${headerOf(String(issue.path[0]))}: ${issue.message}`);
+    }
+  }
+  return errors.length === 0 && person.success && appointment.success
+    ? { person: person.data, appointment: appointment.data }
+    : { errors };
+}
+
+async function importRow(
+  tx: Prisma.TransactionClient,
+  actor: Actor,
+  parsed: Extract<ParsedRow, { person: unknown }>,
+): Promise<Pick<ImportRowResult, 'action' | 'messages'>> {
+  const { person, appointment } = parsed;
+  const existing = await tx.person.findUnique({ where: { nationalId: person.nationalId } });
+  if (!existing) {
+    try {
+      await createPersonRecord(tx, actor, person, appointment);
+    } catch (error) {
+      // Đã tạo hồ sơ mà không tạo được lần bổ nhiệm: huỷ cả lần nhập, không để hồ sơ dở dang.
+      if (await tx.person.findUnique({ where: { nationalId: person.nationalId } })) {
+        throw new Error('Nhập dở dang một dòng', { cause: error });
+      }
+      throw error;
+    }
+    return { action: 'CREATE_PERSON', messages: [] };
+  }
+  if (existing.deletedAt || !inScope(actor, existing.unitId)) {
+    throw new AppError(403, 'OUT_OF_SCOPE', 'Số CCCD đã có ở hồ sơ ngoài phạm vi bạn phụ trách.');
+  }
+  if (existing.deactivatedAt) {
+    throw new AppError(409, 'DEACTIVATED', 'Hồ sơ đã ngừng sử dụng.');
+  }
+  // Tên khác nhau thường là gõ nhầm CCCD, không được gắn nhầm người.
+  if (key(existing.fullName) !== key(person.fullName)) {
+    throw new AppError(409, 'NAME_MISMATCH', 'Họ tên không khớp hồ sơ đang có số CCCD này.');
+  }
+  await addAppointment(tx, existing.id, appointment);
+  return { action: 'ADD_APPOINTMENT', messages: ['Thông tin cá nhân giữ nguyên, không ghi đè.'] };
+}
+
+class DryRun extends Error {}
+
+/**
+ * Xem trước và nhập thật chạy cùng một đoạn xử lý; xem trước thì huỷ transaction.
+ * Dòng lỗi được bỏ qua, dòng hợp lệ vẫn nhập.
+ */
+export async function importPersons(
+  prisma: PrismaClient,
+  actor: Actor,
+  buffer: Buffer,
+  commit: boolean,
+): Promise<ImportResult> {
+  const rawRows = await readRows(buffer);
+  const [units, positions] = await Promise.all([
+    prisma.unit.findMany({ where: { deletedAt: null } }),
+    prisma.position.findMany({ where: { deletedAt: null, active: true } }),
+  ]);
+  const catalog: Catalog = {
+    units: new Map(units.map((u) => [key(u.shortName), u.id])),
+    positions: new Map(positions.map((p) => [key(p.code), p.id])),
+  };
+
+  const rows: ImportRowResult[] = [];
+  try {
+    await prisma.$transaction(
+      async (tx) => {
+        for (const raw of rawRows) {
+          const base = { row: raw.row, nationalId: raw.nationalId, fullName: raw.fullName };
+          const parsed = parseRow(raw, catalog);
+          if ('errors' in parsed) {
+            rows.push({ ...base, action: 'ERROR', messages: parsed.errors });
+            continue;
+          }
+          // Lỗi nghiệp vụ của một dòng luôn phát sinh trước khi ghi nên bỏ qua được dòng đó.
+          try {
+            rows.push({ ...base, ...(await importRow(tx, actor, parsed)) });
+          } catch (error) {
+            if (!(error instanceof AppError)) throw error;
+            rows.push({ ...base, action: 'ERROR', messages: [error.message] });
+          }
+        }
+        if (!commit) throw new DryRun();
+        await audit(tx, {
+          userId: actor.userId,
+          action: 'import',
+          resource: 'person',
+          detail: { rows: rows.length, failed: rows.filter((r) => r.action === 'ERROR').length },
+          ip: actor.ip,
+        });
+      },
+      { timeout: 120_000, maxWait: 10_000 },
+    );
+  } catch (error) {
+    if (!(error instanceof DryRun)) throw error;
+  }
+
+  const count = (action: ImportRowResult['action']) =>
+    rows.filter((r) => r.action === action).length;
+  return {
+    committed: commit,
+    created: count('CREATE_PERSON'),
+    appointmentsAdded: count('ADD_APPOINTMENT'),
+    failed: count('ERROR'),
+    rows,
+  };
+}
+
+export async function exportPersons(
+  prisma: PrismaClient,
+  actor: Actor,
+  query: PersonQuery,
+): Promise<Buffer> {
+  const persons = await prisma.person.findMany({
+    where: await buildWhere(prisma, actor, query),
+    include: {
+      unit: true,
+      appointments: {
+        where: { deletedAt: null, status: 'ACTIVE' },
+        include: { position: true, unit: true },
+      },
+    },
+    orderBy: [{ fullName: 'asc' }, { id: 'asc' }],
+  });
+
+  const workbook = new ExcelJS.Workbook();
+  const sheet = addDataSheet(workbook);
+  const date = (value: Date | null) => formatVietnameseDate(toIsoOrNull(value));
+  for (const p of persons) {
+    const base = {
+      nationalId: p.nationalId,
+      fullName: p.fullName,
+      gender: p.gender ? GENDER_LABELS[p.gender] : '',
+      dob: date(p.dob),
+      unit: p.unit?.shortName ?? '',
+      qualifications: p.qualifications ?? '',
+      retirementDate: date(p.retirementDate),
+    };
+    if (p.appointments.length === 0) sheet.addRow(base);
+    for (const a of p.appointments) {
+      sheet.addRow({
+        ...base,
+        position: a.position.code,
+        appointmentUnit: a.unit.shortName,
+        startDate: date(a.startDate),
+        endDate: date(a.endDate),
+        termYears: a.termYears,
+        decisionNo: a.decisionNo,
+        decisionDate: date(a.decisionDate),
+        concurrent: a.concurrent ? 'Có' : 'Không',
+      });
+    }
+  }
+  await audit(prisma, {
+    userId: actor.userId,
+    action: 'export',
+    resource: 'person',
+    detail: { count: persons.length },
+    ip: actor.ip,
+  });
+  return toBuffer(workbook);
+}

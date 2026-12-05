@@ -1,0 +1,413 @@
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import argon2 from 'argon2';
+import ExcelJS from 'exceljs';
+import PizZip from 'pizzip';
+import request from 'supertest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { createApp } from '../../src/app.js';
+import { createPrismaClient } from '../../src/lib/prisma.js';
+import { testDatabaseUrl } from './database.js';
+
+const PASSWORD = 'MatKhauTest123';
+const prisma = createPrismaClient(testDatabaseUrl());
+let storageDir: string;
+let app: ReturnType<typeof createApp>;
+
+type Agent = ReturnType<typeof request.agent>;
+let admin: Agent;
+let manager: Agent;
+let specialist: Agent;
+let outsider: Agent;
+
+const ids = { school: 0, faculty: 0, office: 0, other: 0, position: 0, inactive: 0 };
+let specialistId = 0;
+
+async function addUser(username: string, roleCode: string, unitIds: number[]) {
+  const role = await prisma.role.findUniqueOrThrow({ where: { code: roleCode } });
+  const user = await prisma.user.create({
+    data: {
+      username,
+      fullName: username,
+      email: `${username}@example.test`,
+      passwordHash: await argon2.hash(PASSWORD),
+      roleId: role.id,
+      mustChangePassword: false,
+      managedUnits: { create: unitIds.map((unitId) => ({ unitId })) },
+    },
+  });
+  return user.id;
+}
+
+const newAgent = () => request.agent(app).set('X-Requested-With', 'qlns');
+
+async function loginAs(username: string, password = PASSWORD) {
+  const agent = newAgent();
+  await agent.post('/api/auth/login').send({ username, password }).expect(204);
+  return agent;
+}
+
+const personBody = (nationalId: string, unitId: number, fullName = 'Người Thử') => ({
+  person: { nationalId, fullName, unitId },
+  appointment: {
+    positionId: ids.position,
+    unitId,
+    startDate: '2022-01-10',
+    endDate: '2027-01-10',
+    decisionNo: 'QĐ-1',
+    decisionDate: '2022-01-05',
+  },
+});
+
+beforeAll(async () => {
+  storageDir = await mkdtemp(join(tmpdir(), 'qlns-'));
+  app = createApp({
+    pingDatabase: async () => {},
+    context: { prisma, storageDir, cookieSecure: false },
+  });
+
+  const unit = async (shortName: string, parentId: number | null = null) =>
+    (await prisma.unit.create({ data: { name: shortName, shortName, parentId } })).id;
+  ids.school = await unit('TRUONG');
+  ids.faculty = await unit('KHOA', ids.school);
+  ids.office = await unit('PHONG', ids.school);
+  ids.other = await unit('NGOAI');
+  ids.position = (await prisma.position.create({ data: { code: 'TK', name: 'Trưởng khoa' } })).id;
+  ids.inactive = (
+    await prisma.position.create({ data: { code: 'CU', name: 'Chức vụ cũ', active: false } })
+  ).id;
+
+  await addUser('quanly', 'MANAGER', [ids.school]);
+  specialistId = await addUser('chuyenvien', 'SPECIALIST', [ids.school]);
+  await addUser('ngoai', 'SPECIALIST', [ids.other]);
+  await prisma.user.update({ where: { username: 'admin' }, data: { mustChangePassword: false } });
+
+  admin = await loginAs('admin');
+  manager = await loginAs('quanly');
+  specialist = await loginAs('chuyenvien');
+  outsider = await loginAs('ngoai');
+});
+
+afterAll(async () => {
+  await prisma.$disconnect();
+  await rm(storageDir, { recursive: true, force: true });
+});
+
+describe('đăng nhập', () => {
+  it('chưa đăng nhập thì bị từ chối', async () => {
+    await request(app).get('/api/persons').expect(401);
+  });
+
+  it('thiếu header chống CSRF thì bị từ chối', async () => {
+    const res = await request(app).post('/api/auth/login').send({ username: 'a', password: 'b' });
+    expect(res.status).toBe(403);
+  });
+
+  it('khoá tạm sau 5 lần sai, kể cả khi nhập đúng sau đó', async () => {
+    await addUser('hay.sai', 'SPECIALIST', []);
+    const agent = newAgent();
+    for (let i = 0; i < 5; i++) {
+      await agent
+        .post('/api/auth/login')
+        .send({ username: 'hay.sai', password: 'sai' })
+        .expect(401);
+    }
+    await agent
+      .post('/api/auth/login')
+      .send({ username: 'hay.sai', password: PASSWORD })
+      .expect(429);
+  });
+
+  it('bắt đổi mật khẩu trước khi dùng, đăng xuất huỷ phiên', async () => {
+    await addUser('moi', 'SPECIALIST', []);
+    await prisma.user.update({ where: { username: 'moi' }, data: { mustChangePassword: true } });
+    const agent = await loginAs('moi');
+    const blocked = await agent.get('/api/persons').expect(403);
+    expect(blocked.body.error.code).toBe('PASSWORD_CHANGE_REQUIRED');
+    await agent
+      .post('/api/auth/change-password')
+      .send({ currentPassword: PASSWORD, newPassword: 'MatKhauMoi456' })
+      .expect(204);
+    await agent.get('/api/persons').expect(200);
+    await agent.post('/api/auth/logout').expect(204);
+    await agent.get('/api/persons').expect(401);
+  });
+
+  it('phiên hết hạn thì phải đăng nhập lại', async () => {
+    const userId = await addUser('het.han', 'SPECIALIST', []);
+    const agent = await loginAs('het.han');
+    await prisma.session.updateMany({ where: { userId }, data: { expiresAt: new Date(0) } });
+    await agent.get('/api/auth/me').expect(401);
+  });
+});
+
+describe('phân quyền và phạm vi đơn vị', () => {
+  let personId = 0;
+
+  it('chuyên viên thêm hồ sơ ở đơn vị con; trưởng phòng không được thêm', async () => {
+    await manager.post('/api/persons').send(personBody('000000000101', ids.faculty)).expect(403);
+    const res = await specialist
+      .post('/api/persons')
+      .send(personBody('000000000101', ids.faculty))
+      .expect(201);
+    personId = res.body.id;
+    expect(res.body.appointments).toHaveLength(1);
+  });
+
+  it('không thêm được ngoài phạm vi hoặc trùng CCCD', async () => {
+    await specialist.post('/api/persons').send(personBody('000000000102', ids.other)).expect(403);
+    await specialist.post('/api/persons').send(personBody('000000000101', ids.office)).expect(409);
+  });
+
+  it('ngoài phạm vi không thấy hồ sơ', async () => {
+    await outsider.get(`/api/persons/${personId}`).expect(404);
+    const list = await outsider.get('/api/persons').expect(200);
+    expect(list.body.total).toBe(0);
+  });
+
+  it('danh sách che số CCCD', async () => {
+    const list = await manager.get('/api/persons').expect(200);
+    expect(JSON.stringify(list.body)).not.toContain('000000000101');
+  });
+
+  it('kiêm nhiệm: đơn vị kiêm nhiệm xem được nhưng không sửa được', async () => {
+    await specialist
+      .post(`/api/persons/${personId}/appointments`)
+      .send({ ...personBody('x', ids.other).appointment, concurrent: true })
+      .expect(201);
+    const res = await outsider.get(`/api/persons/${personId}`).expect(200);
+    expect(res.body.inEditScope).toBe(false);
+    expect(res.body.appointments).toHaveLength(2);
+    await outsider
+      .put(`/api/persons/${personId}`)
+      .send(personBody('000000000101', ids.faculty).person)
+      .expect(403);
+  });
+
+  it('bổ nhiệm mới hơn chuyển lần cũ sang đã kết thúc; chức vụ ngừng dùng bị từ chối', async () => {
+    const appointment = personBody('x', ids.faculty).appointment;
+    const res = await specialist
+      .post(`/api/persons/${personId}/appointments`)
+      .send({ ...appointment, startDate: '2027-01-10', endDate: '2032-01-10' })
+      .expect(201);
+    const inFaculty = res.body.appointments.filter(
+      (a: { unitId: number }) => a.unitId === ids.faculty,
+    );
+    expect(inFaculty.map((a: { status: string }) => a.status).sort()).toEqual(['ACTIVE', 'ENDED']);
+    await specialist
+      .post(`/api/persons/${personId}/appointments`)
+      .send({ ...appointment, positionId: ids.inactive })
+      .expect(400);
+  });
+
+  it('đổi quyền có tác dụng ngay', async () => {
+    await specialist.get('/api/persons').expect(200);
+    const url = `/api/users/${specialistId}/permissions`;
+    await admin
+      .put(url)
+      .send({ overrides: [{ code: 'person:view', allow: false }] })
+      .expect(200);
+    await specialist.get('/api/persons').expect(403);
+    await admin
+      .put(url)
+      .send({ overrides: [{ code: 'person:view', allow: null }] })
+      .expect(200);
+    await specialist.get('/api/persons').expect(200);
+  });
+
+  it('chỉ ADMIN quản lý tài khoản, không gán được quyền này cho người khác', async () => {
+    await specialist.get('/api/users').expect(403);
+    const res = await admin
+      .put(`/api/users/${specialistId}/permissions`)
+      .send({ overrides: [{ code: 'account:manage', allow: true }] });
+    expect(res.body.error.code).toBe('ADMIN_ONLY');
+  });
+
+  it('khoá tài khoản có hiệu lực ngay', async () => {
+    const userId = await addUser('bi.khoa', 'SPECIALIST', []);
+    const agent = await loginAs('bi.khoa');
+    await admin
+      .put(`/api/users/${userId}`)
+      .send({
+        fullName: 'Bị khoá',
+        email: 'bi.khoa@example.test',
+        roleCode: 'SPECIALIST',
+        active: false,
+      })
+      .expect(200);
+    await agent.get('/api/persons').expect(401);
+  });
+
+  it('không khoá được quản trị viên cuối cùng', async () => {
+    const me = await admin.get('/api/auth/me');
+    const res = await admin.put(`/api/users/${me.body.id}`).send({
+      fullName: 'Quản trị',
+      email: 'admin@example.test',
+      roleCode: 'ADMIN',
+      active: false,
+    });
+    expect(res.body.error.code).toBe('LAST_ADMIN');
+  });
+
+  it('trưởng phòng ngừng sử dụng hồ sơ; hồ sơ đó không sửa được', async () => {
+    const created = await specialist
+      .post('/api/persons')
+      .send(personBody('000000000103', ids.office))
+      .expect(201);
+    await specialist.post(`/api/persons/${created.body.id}/deactivate`).expect(403);
+    await manager.post(`/api/persons/${created.body.id}/deactivate`).expect(204);
+    await specialist
+      .put(`/api/persons/${created.body.id}`)
+      .send(personBody('000000000103', ids.office).person)
+      .expect(409);
+  });
+});
+
+describe('danh mục', () => {
+  it('không tạo vòng lặp đơn vị, không xoá đơn vị đang dùng', async () => {
+    const cycle = await admin
+      .put(`/api/units/${ids.school}`)
+      .send({ name: 'TRUONG', shortName: 'TRUONG', parentId: ids.faculty });
+    expect(cycle.body.error.code).toBe('UNIT_CYCLE');
+    await admin.delete(`/api/units/${ids.school}`).expect(409);
+  });
+
+  it('người không có quyền không sửa được danh mục', async () => {
+    await specialist.post('/api/positions').send({ code: 'X', name: 'X' }).expect(403);
+  });
+});
+
+describe('minh chứng', () => {
+  let personId = 0;
+  const pdf = Buffer.from('%PDF-1.7\nnội dung thử');
+  const docx = (withMacro: boolean) => {
+    const zip = new PizZip();
+    zip.file('[Content_Types].xml', '<Types/>');
+    zip.file('word/document.xml', '<document/>');
+    if (withMacro) zip.file('word/vbaProject.bin', 'x');
+    return zip.generate({ type: 'nodebuffer' });
+  };
+
+  beforeAll(async () => {
+    const res = await specialist
+      .post('/api/persons')
+      .send(personBody('000000000201', ids.faculty))
+      .expect(201);
+    personId = res.body.id;
+  });
+
+  it('từ chối file đổi đuôi và docx có macro', async () => {
+    const url = `/api/persons/${personId}/files`;
+    await specialist.post(url).attach('files', Buffer.from('MZ...'), 'gia.pdf').expect(400);
+    await specialist.post(url).attach('files', docx(true), 'macro.docx').expect(400);
+  });
+
+  it('upload nhiều file, tải về đúng nội dung, giữ tên tiếng Việt', async () => {
+    await specialist
+      .post(`/api/persons/${personId}/files`)
+      .attach('files', pdf, 'Quyết định bổ nhiệm.pdf')
+      .attach('files', docx(false), 'ly-lich.docx')
+      .expect(201);
+    const list = await manager.get(`/api/persons/${personId}/files`).expect(200);
+    expect(list.body).toHaveLength(2);
+    const file = list.body.find((f: { mime: string }) => f.mime === 'application/pdf');
+    expect(file.originalName).toBe('Quyết định bổ nhiệm.pdf');
+    const download = await manager.get(`/api/files/${file.id}`).buffer(true).expect(200);
+    expect(Buffer.from(download.body).equals(pdf)).toBe(true);
+
+    await outsider.get(`/api/files/${file.id}`).expect(404);
+    await manager.delete(`/api/files/${file.id}`).expect(403);
+    await specialist.delete(`/api/files/${file.id}`).expect(204);
+    await manager.get(`/api/files/${file.id}`).expect(404);
+  });
+});
+
+describe('Excel', () => {
+  const binary = (agent: Agent, url: string) =>
+    agent
+      .get(url)
+      .buffer(true)
+      .parse((res, done) => {
+        const chunks: Buffer[] = [];
+        res.on('data', (chunk: Buffer) => chunks.push(chunk));
+        res.on('end', () => done(null, Buffer.concat(chunks)));
+      });
+
+  async function fill(rows: string[][]) {
+    const template = await binary(specialist, '/api/persons/import-template').expect(200);
+    const workbook = new ExcelJS.Workbook();
+    await workbook.xlsx.load(template.body);
+    for (const row of rows) workbook.getWorksheet('Hồ sơ')!.addRow(row);
+    return Buffer.from(await workbook.xlsx.writeBuffer());
+  }
+
+  const row = (nationalId: string, name: string, position = 'TK', start = '10/01/2022') => [
+    nationalId,
+    name,
+    'Nam',
+    '01/02/1980',
+    'KHOA',
+    'Tiến sĩ',
+    '',
+    position,
+    '',
+    start,
+    '',
+    '',
+    'QĐ-9',
+    '05/01/2022',
+    'Không',
+  ];
+
+  let file: Buffer;
+  beforeAll(async () => {
+    file = await fill([
+      row('001080000001', 'Nhập Một'),
+      row('001080000001', 'Nhập Một', 'TK', '10/01/2017'),
+      row('001080000002', 'Sai Chức Vụ', 'KHONGCO'),
+      row('000000000201', 'Tên Khác Hẳn'),
+      row('123', 'Sai CCCD'),
+    ]);
+  });
+
+  const post = (commit: boolean) =>
+    specialist.post(`/api/persons/import?commit=${commit}`).attach('files', file, 'nhap.xlsx');
+
+  it('xem trước không ghi dữ liệu và báo lỗi từng dòng', async () => {
+    const res = await post(false).expect(200);
+    expect(res.body).toMatchObject({ created: 1, appointmentsAdded: 1, failed: 3 });
+    expect(res.body.rows[2]).toMatchObject({ row: 4, action: 'ERROR' });
+    expect(res.body.rows[2].messages[0]).toContain('KHONGCO');
+    expect(await prisma.person.count({ where: { nationalId: '001080000001' } })).toBe(0);
+  });
+
+  it('nhập thật chỉ ghi dòng hợp lệ; nhập lại không ghi đè', async () => {
+    await post(true).expect(200);
+    const person = await prisma.person.findUniqueOrThrow({
+      where: { nationalId: '001080000001' },
+      include: { appointments: { orderBy: { startDate: 'asc' } } },
+    });
+    expect(person.appointments.map((a) => a.status)).toEqual(['ENDED', 'ACTIVE']);
+    expect(person.appointments[1]?.endDate.toISOString().slice(0, 10)).toBe('2027-01-10');
+    const again = await post(true).expect(200);
+    expect(again.body).toMatchObject({ created: 0, appointmentsAdded: 0, failed: 5 });
+  });
+
+  it('xuất danh sách giữ số 0 đầu CCCD và đúng phạm vi', async () => {
+    const res = await binary(specialist, '/api/persons/export?q=001080000001').expect(200);
+    const workbook = new ExcelJS.Workbook();
+    await workbook.xlsx.load(res.body);
+    expect(workbook.getWorksheet('Hồ sơ')!.getRow(2).getCell(1).value).toBe('001080000001');
+    const empty = await binary(outsider, '/api/persons/export?q=001080000001').expect(200);
+    const other = new ExcelJS.Workbook();
+    await other.xlsx.load(empty.body);
+    expect(other.getWorksheet('Hồ sơ')!.rowCount).toBe(1);
+  });
+
+  it('nhật ký không chứa số CCCD', async () => {
+    const logs = await prisma.auditLog.findMany({ select: { detail: true } });
+    expect(logs.length).toBeGreaterThan(0);
+    expect(JSON.stringify(logs)).not.toContain('001080000001');
+  });
+});

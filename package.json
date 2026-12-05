@@ -16,7 +16,8 @@
     "db:migrate": "pnpm --filter @qlns/api db:migrate",
     "db:deploy": "pnpm --filter @qlns/api db:deploy",
     "db:seed": "pnpm --filter @qlns/shared build && pnpm --filter @qlns/api db:seed",
-    "format": "prettier --write ."
+    "format": "prettier --write .",
+    "test:db": "pnpm --filter @qlns/shared build && pnpm --filter @qlns/api test:db"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.0",

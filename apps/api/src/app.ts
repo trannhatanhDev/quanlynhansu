@@ -1,17 +1,47 @@
-import express, { type Express } from 'express';
+import express, { Router, type Express } from 'express';
+import type { AppContext } from './lib/context.js';
+import { authenticate, requireAppHeader, requireLogin } from './middleware/auth.js';
 import { errorHandler, notFoundHandler } from './middleware/error-handler.js';
+import { authRoutes } from './modules/auth/auth.routes.js';
+import { positionRoutes, unitRoutes } from './modules/catalog/catalog.routes.js';
+import { fileRoutes, personFileRoutes } from './modules/files/files.routes.js';
 import { healthRoutes } from './modules/health/health.routes.js';
 import type { DatabasePing } from './modules/health/health.service.js';
+import { personRoutes } from './modules/persons/persons.routes.js';
+import { userRoutes } from './modules/users/users.routes.js';
 
 export interface AppDependencies {
   pingDatabase: DatabasePing;
+  /** Bỏ trống khi chỉ kiểm thử phần không cần CSDL. */
+  context?: AppContext;
 }
 
-export function createApp({ pingDatabase }: AppDependencies): Express {
+function apiRoutes(context: AppContext): Router {
+  const router = Router();
+  router.use(requireAppHeader, authenticate(context));
+  router.use('/auth', authRoutes(context));
+  // Mọi đường dẫn dưới đây đều yêu cầu đăng nhập.
+  router.use('/users', requireLogin, userRoutes(context));
+  router.use('/units', requireLogin, unitRoutes(context));
+  router.use('/positions', requireLogin, positionRoutes(context));
+  router.use('/persons/:personId/files', requireLogin, personFileRoutes(context));
+  router.use('/persons', requireLogin, personRoutes(context));
+  router.use('/files', requireLogin, fileRoutes(context));
+  return router;
+}
+
+export function createApp({ pingDatabase, context }: AppDependencies): Express {
   const app = express();
   app.disable('x-powered-by');
+  // Sau nginx trong Docker: lấy đúng IP người dùng để ghi nhật ký.
+  app.set('trust proxy', 'loopback, uniquelocal');
+  app.use('/api', (_req, res, next) => {
+    res.set('Cache-Control', 'no-store');
+    next();
+  });
   app.use(express.json({ limit: '1mb' }));
   app.use('/api/health', healthRoutes(pingDatabase));
+  if (context) app.use('/api', apiRoutes(context));
   app.use(notFoundHandler);
   app.use(errorHandler);
   return app;

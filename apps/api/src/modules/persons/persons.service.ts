@@ -1,0 +1,368 @@
+import type {
+  AppointmentDto,
+  AppointmentInput,
+  PersonDetail,
+  PersonInput,
+  PersonListItem,
+  PersonQuery,
+} from '@qlns/shared';
+import type { Prisma, PrismaClient } from '../../generated/prisma/client.js';
+import { AppError } from '../../lib/app-error.js';
+import { audit } from '../../lib/audit.js';
+import { inScope, type Actor } from '../../lib/context.js';
+import { toDate, toDateOrNull, toIso, toIsoOrNull } from '../../lib/date.js';
+import { expandUnits } from '../auth/access.js';
+
+type Db = Prisma.TransactionClient;
+
+const include = {
+  unit: true,
+  appointments: {
+    where: { deletedAt: null },
+    include: { position: true, unit: true },
+    orderBy: [{ status: 'asc' }, { startDate: 'desc' }],
+  },
+} satisfies Prisma.PersonInclude;
+export type PersonRow = Prisma.PersonGetPayload<{ include: typeof include }>;
+
+const notFound = () => new AppError(404, 'NOT_FOUND', 'Không tìm thấy hồ sơ.');
+const outOfScope = () =>
+  new AppError(403, 'OUT_OF_SCOPE', 'Đơn vị nằm ngoài phạm vi bạn phụ trách.');
+
+/** Xem được khi phụ trách đơn vị công tác chính hoặc đơn vị của chức vụ đang giữ. */
+export function viewableWhere(actor: Actor): Prisma.PersonWhereInput {
+  if (actor.unitScope === null) return { deletedAt: null };
+  const ids = [...actor.unitScope];
+  return {
+    deletedAt: null,
+    OR: [
+      { unitId: { in: ids } },
+      { appointments: { some: { unitId: { in: ids }, status: 'ACTIVE', deletedAt: null } } },
+    ],
+  };
+}
+
+/** Ngoài phạm vi xem thì trả 404 để không lộ việc hồ sơ tồn tại. */
+export async function findViewable(prisma: Db, actor: Actor, id: number): Promise<PersonRow> {
+  const person = await prisma.person.findFirst({
+    where: { AND: [viewableWhere(actor), { id }] },
+    include,
+  });
+  if (!person) throw notFound();
+  return person;
+}
+
+/** Chỉ sửa được khi phụ trách đơn vị công tác chính và hồ sơ còn sử dụng. */
+export async function findEditable(prisma: Db, actor: Actor, id: number): Promise<PersonRow> {
+  const person = await findViewable(prisma, actor, id);
+  if (!inScope(actor, person.unitId)) {
+    throw new AppError(
+      403,
+      'OUT_OF_SCOPE',
+      'Chỉ người phụ trách đơn vị công tác chính mới được sửa hồ sơ này.',
+    );
+  }
+  if (person.deactivatedAt) {
+    throw new AppError(409, 'DEACTIVATED', 'Hồ sơ đã ngừng sử dụng.');
+  }
+  return person;
+}
+
+const toAppointmentDto = (a: PersonRow['appointments'][number]): AppointmentDto => ({
+  id: a.id,
+  positionId: a.positionId,
+  positionName: a.position.name,
+  unitId: a.unitId,
+  unitName: a.unit.name,
+  startDate: toIso(a.startDate),
+  endDate: toIso(a.endDate),
+  termYears: a.termYears,
+  decisionNo: a.decisionNo,
+  decisionDate: toIso(a.decisionDate),
+  concurrent: a.concurrent,
+  status: a.status,
+});
+
+export const toDetail = (actor: Actor, p: PersonRow): PersonDetail => ({
+  id: p.id,
+  nationalId: p.nationalId,
+  fullName: p.fullName,
+  gender: p.gender,
+  dob: toIsoOrNull(p.dob),
+  unitId: p.unitId,
+  unitName: p.unit?.name ?? null,
+  qualifications: p.qualifications,
+  retirementDate: toIsoOrNull(p.retirementDate),
+  deactivated: !!p.deactivatedAt,
+  inEditScope: inScope(actor, p.unitId),
+  appointments: p.appointments.map(toAppointmentDto),
+});
+
+export async function buildWhere(
+  prisma: PrismaClient,
+  actor: Actor,
+  query: Omit<PersonQuery, 'page' | 'pageSize'>,
+): Promise<Prisma.PersonWhereInput> {
+  const filters: Prisma.PersonWhereInput[] = [
+    viewableWhere(actor),
+    { deactivatedAt: query.state === 'active' ? null : { not: null } },
+  ];
+  if (query.q) {
+    filters.push({ OR: [{ fullName: { contains: query.q } }, { nationalId: query.q }] });
+  }
+  if (query.unitId) {
+    const units = await prisma.unit.findMany({
+      where: { deletedAt: null },
+      select: { id: true, parentId: true },
+    });
+    const ids = [...expandUnits([query.unitId], units)];
+    filters.push({
+      OR: [
+        { unitId: { in: ids } },
+        { appointments: { some: { unitId: { in: ids }, status: 'ACTIVE', deletedAt: null } } },
+      ],
+    });
+  }
+  if (query.positionId) {
+    filters.push({
+      appointments: {
+        some: { positionId: query.positionId, status: 'ACTIVE', deletedAt: null },
+      },
+    });
+  }
+  return { AND: filters };
+}
+
+export async function listPersons(prisma: PrismaClient, actor: Actor, query: PersonQuery) {
+  const where = await buildWhere(prisma, actor, query);
+  const [total, rows] = await Promise.all([
+    prisma.person.count({ where }),
+    prisma.person.findMany({
+      where,
+      include,
+      orderBy: [{ fullName: 'asc' }, { id: 'asc' }],
+      skip: (query.page - 1) * query.pageSize,
+      take: query.pageSize,
+    }),
+  ]);
+  const items: PersonListItem[] = rows.map((p) => ({
+    id: p.id,
+    nationalIdMasked: `••••••••${p.nationalId.slice(-4)}`,
+    fullName: p.fullName,
+    unitName: p.unit?.name ?? '',
+    positions: p.appointments
+      .filter((a) => a.status === 'ACTIVE')
+      .map((a) => ({
+        positionName: a.position.name,
+        unitName: a.unit.name,
+        endDate: toIso(a.endDate),
+      })),
+    deactivated: !!p.deactivatedAt,
+  }));
+  return { total, items };
+}
+
+const personData = (input: PersonInput) => ({
+  ...input,
+  dob: toDateOrNull(input.dob),
+  retirementDate: toDateOrNull(input.retirementDate),
+});
+
+async function assertUnit(db: Db, unitId: number) {
+  if (!(await db.unit.findFirst({ where: { id: unitId, deletedAt: null } }))) {
+    throw new AppError(400, 'UNKNOWN_UNIT', 'Đơn vị không tồn tại.');
+  }
+}
+
+async function assertNationalIdFree(db: Db, nationalId: string, id?: number) {
+  const clash = await db.person.findFirst({
+    where: { nationalId, ...(id && { id: { not: id } }) },
+  });
+  if (clash) throw new AppError(409, 'DUPLICATE', 'Số CCCD đã có trong hệ thống.');
+}
+
+/** Giữ position_history (dữ liệu timeline) khớp với lần bổ nhiệm. */
+async function syncHistory(db: Db, appointmentId: number) {
+  const a = await db.appointment.findUniqueOrThrow({
+    where: { id: appointmentId },
+    include: { positionHistory: true },
+  });
+  const data = {
+    personId: a.personId,
+    positionId: a.positionId,
+    unitId: a.unitId,
+    fromDate: a.startDate,
+    toDate: a.status === 'ENDED' ? a.endDate : null,
+    concurrent: a.concurrent,
+    sourceAppointmentId: a.id,
+  };
+  const history = a.positionHistory[0];
+  if (history) await db.positionHistory.update({ where: { id: history.id }, data });
+  else await db.positionHistory.create({ data });
+}
+
+/**
+ * Thêm một lần bổ nhiệm. Cùng người, chức vụ, đơn vị: lần có ngày bổ nhiệm mới nhất
+ * là "đang giữ", các lần cũ hơn chuyển "đã kết thúc".
+ */
+export async function addAppointment(
+  db: Db,
+  personId: number,
+  input: AppointmentInput,
+): Promise<number> {
+  await assertUnit(db, input.unitId);
+  const position = await db.position.findFirst({
+    where: { id: input.positionId, deletedAt: null, active: true },
+  });
+  if (!position) {
+    throw new AppError(400, 'UNKNOWN_POSITION', 'Chức vụ không có trong danh mục đang sử dụng.');
+  }
+  const same = {
+    personId,
+    positionId: input.positionId,
+    unitId: input.unitId,
+    deletedAt: null,
+  };
+  const startDate = toDate(input.startDate);
+  if (await db.appointment.findFirst({ where: { ...same, startDate } })) {
+    throw new AppError(409, 'DUPLICATE', 'Lần bổ nhiệm này đã có trong hồ sơ.');
+  }
+  const newer = await db.appointment.findFirst({
+    where: { ...same, startDate: { gt: startDate } },
+  });
+  const status = input.status ?? (newer ? 'ENDED' : 'ACTIVE');
+
+  const created = await db.appointment.create({
+    data: {
+      ...input,
+      personId,
+      startDate,
+      endDate: toDate(input.endDate),
+      decisionDate: toDate(input.decisionDate),
+      status,
+    },
+  });
+  if (status === 'ACTIVE') {
+    const older = await db.appointment.findMany({
+      where: { ...same, status: 'ACTIVE', startDate: { lt: startDate } },
+    });
+    for (const { id } of older) {
+      await db.appointment.update({ where: { id }, data: { status: 'ENDED' } });
+      await syncHistory(db, id);
+    }
+  }
+  await syncHistory(db, created.id);
+  return created.id;
+}
+
+export async function createPersonRecord(
+  db: Db,
+  actor: Actor,
+  person: PersonInput,
+  appointment: AppointmentInput,
+): Promise<number> {
+  if (!inScope(actor, person.unitId)) throw outOfScope();
+  await assertUnit(db, person.unitId);
+  await assertNationalIdFree(db, person.nationalId);
+  const { id } = await db.person.create({ data: personData(person) });
+  await addAppointment(db, id, appointment);
+  return id;
+}
+
+const log = (db: Db, actor: Actor, action: string, resourceId: number, resource = 'person') =>
+  audit(db, { userId: actor.userId, action, resource, resourceId, ip: actor.ip });
+
+export async function createPerson(
+  prisma: PrismaClient,
+  actor: Actor,
+  person: PersonInput,
+  appointment: AppointmentInput,
+): Promise<PersonDetail> {
+  return prisma.$transaction(async (tx) => {
+    const id = await createPersonRecord(tx, actor, person, appointment);
+    await log(tx, actor, 'create', id);
+    return toDetail(actor, await findViewable(tx, actor, id));
+  });
+}
+
+export async function updatePerson(
+  prisma: PrismaClient,
+  actor: Actor,
+  id: number,
+  input: PersonInput,
+): Promise<PersonDetail> {
+  return prisma.$transaction(async (tx) => {
+    await findEditable(tx, actor, id);
+    if (!inScope(actor, input.unitId)) throw outOfScope();
+    await assertUnit(tx, input.unitId);
+    await assertNationalIdFree(tx, input.nationalId, id);
+    await tx.person.update({ where: { id }, data: personData(input) });
+    await log(tx, actor, 'update', id);
+    return toDetail(actor, await findViewable(tx, actor, id));
+  });
+}
+
+export async function setDeactivated(
+  prisma: PrismaClient,
+  actor: Actor,
+  id: number,
+  deactivated: boolean,
+): Promise<void> {
+  const person = await findViewable(prisma, actor, id);
+  if (!inScope(actor, person.unitId)) throw outOfScope();
+  await prisma.person.update({
+    where: { id },
+    data: { deactivatedAt: deactivated ? new Date() : null },
+  });
+  await log(prisma, actor, deactivated ? 'deactivate' : 'reactivate', id);
+}
+
+export async function createAppointment(
+  prisma: PrismaClient,
+  actor: Actor,
+  personId: number,
+  input: AppointmentInput,
+): Promise<PersonDetail> {
+  return prisma.$transaction(async (tx) => {
+    await findEditable(tx, actor, personId);
+    const id = await addAppointment(tx, personId, input);
+    await log(tx, actor, 'create', id, 'appointment');
+    return toDetail(actor, await findViewable(tx, actor, personId));
+  });
+}
+
+export async function updateAppointment(
+  prisma: PrismaClient,
+  actor: Actor,
+  personId: number,
+  appointmentId: number,
+  input: AppointmentInput,
+): Promise<PersonDetail> {
+  return prisma.$transaction(async (tx) => {
+    const person = await findEditable(tx, actor, personId);
+    const current = person.appointments.find((a) => a.id === appointmentId);
+    if (!current) throw notFound();
+    await assertUnit(tx, input.unitId);
+    // Giữ nguyên chức vụ đã ngừng sử dụng thì vẫn sửa được.
+    if (input.positionId !== current.positionId) {
+      const position = await tx.position.findFirst({
+        where: { id: input.positionId, deletedAt: null, active: true },
+      });
+      if (!position) {
+        throw new AppError(400, 'UNKNOWN_POSITION', 'Chức vụ không có trong danh mục đang dùng.');
+      }
+    }
+    await tx.appointment.update({
+      where: { id: appointmentId },
+      data: {
+        ...input,
+        startDate: toDate(input.startDate),
+        endDate: toDate(input.endDate),
+        decisionDate: toDate(input.decisionDate),
+      },
+    });
+    await syncHistory(tx, appointmentId);
+    await log(tx, actor, 'update', appointmentId, 'appointment');
+    return toDetail(actor, await findViewable(tx, actor, personId));
+  });
+}

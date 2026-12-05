@@ -1,0 +1,51 @@
+import type { RoleCode } from '@qlns/shared';
+import type { Request } from 'express';
+import type { PrismaClient } from '../generated/prisma/client.js';
+import { AppError } from './app-error.js';
+
+export interface AppContext {
+  prisma: PrismaClient;
+  storageDir: string;
+  cookieSecure: boolean;
+}
+
+/** Người đang đăng nhập; đọc lại từ CSDL ở mỗi request nên đổi quyền có tác dụng ngay. */
+export interface Actor {
+  userId: number;
+  username: string;
+  fullName: string;
+  roleCode: RoleCode;
+  mustChangePassword: boolean;
+  permissions: Set<string>;
+  /** Đơn vị phụ trách gồm cả đơn vị con; null = toàn bộ (ADMIN). */
+  unitScope: Set<number> | null;
+  sessionId: string;
+  ip: string | undefined;
+}
+
+declare global {
+  // eslint-disable-next-line @typescript-eslint/no-namespace
+  namespace Express {
+    interface Request {
+      actor?: Actor;
+    }
+  }
+}
+
+export function actorOf(req: Request): Actor {
+  if (!req.actor) throw new AppError(401, 'UNAUTHENTICATED', 'Bạn cần đăng nhập.');
+  return req.actor;
+}
+
+export function inScope(actor: Actor, unitId: number | null | undefined): boolean {
+  if (actor.unitScope === null) return true;
+  return unitId != null && actor.unitScope.has(unitId);
+}
+
+export function idParam(value: unknown): number {
+  const id = Number(value);
+  if (!Number.isInteger(id) || id <= 0) {
+    throw new AppError(404, 'NOT_FOUND', 'Không tìm thấy dữ liệu.');
+  }
+  return id;
+}

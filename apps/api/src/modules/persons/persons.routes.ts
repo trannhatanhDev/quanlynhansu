@@ -1,0 +1,96 @@
+import {
+  appointmentSchema,
+  createPersonSchema,
+  personQuerySchema,
+  personSchema,
+} from '@qlns/shared';
+import { Router, type Response } from 'express';
+import { AppError } from '../../lib/app-error.js';
+import { actorOf, idParam, type AppContext } from '../../lib/context.js';
+import { requirePermission } from '../../middleware/auth.js';
+import { receiveFiles } from '../files/upload.js';
+import { buildTemplate, exportPersons, importPersons } from './persons.excel.js';
+import * as service from './persons.service.js';
+
+const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+
+function sendXlsx(res: Response, filename: string, content: Buffer) {
+  res.attachment(filename).type(XLSX_MIME).send(content);
+}
+
+export function personRoutes({ prisma }: AppContext): Router {
+  const router = Router();
+  const view = requirePermission('person:view');
+  const write = requirePermission('person:write');
+  const deactivate = requirePermission('person:deactivate');
+
+  router.get('/', view, async (req, res) => {
+    const query = personQuerySchema.parse(req.query);
+    res.json(await service.listPersons(prisma, actorOf(req), query));
+  });
+
+  router.get('/export', view, requirePermission('file:export'), async (req, res) => {
+    const query = personQuerySchema.parse(req.query);
+    sendXlsx(res, 'ho-so-ca-nhan.xlsx', await exportPersons(prisma, actorOf(req), query));
+  });
+
+  router.get('/import-template', write, async (_req, res) => {
+    sendXlsx(res, 'mau-nhap-ho-so.xlsx', await buildTemplate(prisma));
+  });
+
+  // ?commit=true để nhập thật, mặc định chỉ xem trước.
+  router.post('/import', write, receiveFiles, async (req, res) => {
+    const file = (req.files as Express.Multer.File[] | undefined)?.[0];
+    if (!file) throw new AppError(400, 'NO_FILE', 'Chưa chọn file.');
+    const commit = req.query.commit === 'true';
+    res.json(await importPersons(prisma, actorOf(req), file.buffer, commit));
+  });
+
+  router.post('/', write, async (req, res) => {
+    const { person, appointment } = createPersonSchema.parse(req.body);
+    res.status(201).json(await service.createPerson(prisma, actorOf(req), person, appointment));
+  });
+
+  router.get('/:id', view, async (req, res) => {
+    const actor = actorOf(req);
+    const person = await service.findViewable(prisma, actor, idParam(req.params.id));
+    res.json(service.toDetail(actor, person));
+  });
+
+  router.put('/:id', write, async (req, res) => {
+    const input = personSchema.parse(req.body);
+    res.json(await service.updatePerson(prisma, actorOf(req), idParam(req.params.id), input));
+  });
+
+  router.post('/:id/deactivate', deactivate, async (req, res) => {
+    await service.setDeactivated(prisma, actorOf(req), idParam(req.params.id), true);
+    res.status(204).end();
+  });
+
+  router.post('/:id/reactivate', deactivate, async (req, res) => {
+    await service.setDeactivated(prisma, actorOf(req), idParam(req.params.id), false);
+    res.status(204).end();
+  });
+
+  router.post('/:id/appointments', write, async (req, res) => {
+    const input = appointmentSchema.parse(req.body);
+    res
+      .status(201)
+      .json(await service.createAppointment(prisma, actorOf(req), idParam(req.params.id), input));
+  });
+
+  router.put('/:id/appointments/:appointmentId', write, async (req, res) => {
+    const input = appointmentSchema.parse(req.body);
+    res.json(
+      await service.updateAppointment(
+        prisma,
+        actorOf(req),
+        idParam(req.params.id),
+        idParam(req.params.appointmentId),
+        input,
+      ),
+    );
+  });
+
+  return router;
+}

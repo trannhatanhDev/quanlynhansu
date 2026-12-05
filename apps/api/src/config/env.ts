@@ -1,10 +1,23 @@
+import { isAbsolute, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
+
+const API_ROOT = fileURLToPath(new URL('../..', import.meta.url));
 
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   API_PORT: z.coerce.number().int().positive().default(3000),
   DATABASE_URL: z.string().startsWith('mysql://', 'phải là chuỗi kết nối mysql://'),
-  STORAGE_DIR: z.string().min(1).default('../../storage'),
+  STORAGE_DIR: z
+    .string()
+    .min(1)
+    .default('../../storage')
+    .transform((dir) => (isAbsolute(dir) ? dir : resolve(API_ROOT, dir))),
+  /** Bật khi web chạy qua HTTPS. */
+  COOKIE_SECURE: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((v) => v === 'true'),
 });
 
 export type Env = z.infer<typeof envSchema>;

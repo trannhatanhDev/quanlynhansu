@@ -7,6 +7,7 @@ const env = parseEnv(process.env);
 const prisma = createPrismaClient(env.DATABASE_URL);
 
 const app = createApp({
+  context: { prisma, storageDir: env.STORAGE_DIR, cookieSecure: env.COOKIE_SECURE },
   pingDatabase: async () => {
     await prisma.$queryRaw`SELECT 1`;
   },
