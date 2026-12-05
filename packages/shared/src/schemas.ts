@@ -1,0 +1,140 @@
+import { z } from 'zod';
+import { isValidIsoDate } from './dates.js';
+import { ROLE_CODES } from './roles.js';
+
+export const PASSWORD_MIN_LENGTH = 10;
+export const MAX_UPLOAD_BYTES = 20 * 1024 * 1024;
+export const MAX_UPLOAD_FILES = 10;
+export const UPLOAD_EXTENSIONS = ['pdf', 'docx', 'jpg', 'jpeg', 'png'] as const;
+
+const text = (max: number) =>
+  z
+    .string({ error: 'Bắt buộc nhập' })
+    .trim()
+    .min(1, 'Bắt buộc nhập')
+    .max(max, `Tối đa ${max} ký tự`);
+const optionalText = (max: number) =>
+  z
+    .string()
+    .trim()
+    .max(max, `Tối đa ${max} ký tự`)
+    .nullish()
+    .transform((v) => v || null);
+const id = z.number({ error: 'Bắt buộc chọn' }).int().positive();
+export const isoDate = z
+  .string({ error: 'Bắt buộc nhập' })
+  .refine(isValidIsoDate, 'Ngày không hợp lệ');
+const optionalDate = isoDate.nullish().transform((v) => v ?? null);
+
+export const newPassword = z
+  .string()
+  .min(PASSWORD_MIN_LENGTH, `Mật khẩu tối thiểu ${PASSWORD_MIN_LENGTH} ký tự`)
+  .max(128, 'Mật khẩu tối đa 128 ký tự');
+
+export const loginSchema = z.object({
+  username: text(64),
+  password: z.string().min(1, 'Bắt buộc nhập').max(128),
+});
+
+export const changePasswordSchema = z
+  .object({ currentPassword: z.string().min(1, 'Bắt buộc nhập').max(128), newPassword })
+  .refine((v) => v.currentPassword !== v.newPassword, {
+    path: ['newPassword'],
+    message: 'Mật khẩu mới phải khác mật khẩu hiện tại',
+  });
+
+const userFields = {
+  fullName: text(191),
+  email: z.email('Email không hợp lệ').max(191),
+  roleCode: z.enum(ROLE_CODES),
+  unitId: id.nullish().transform((v) => v ?? null),
+  managedUnitIds: z.array(id).default([]),
+};
+export const createUserSchema = z.object({
+  username: z
+    .string()
+    .trim()
+    .regex(/^[a-z0-9._-]{3,64}$/, 'Gồm 3–64 ký tự: chữ thường, số, dấu . _ -'),
+  password: newPassword,
+  ...userFields,
+});
+export const updateUserSchema = z.object({ ...userFields, active: z.boolean() });
+export const resetPasswordSchema = z.object({ password: newPassword });
+/** allow = null: theo quyền mặc định của vai trò. */
+export const userPermissionsSchema = z.object({
+  overrides: z.array(z.object({ code: z.string(), allow: z.boolean().nullable() })),
+});
+
+export const unitSchema = z.object({
+  name: text(191),
+  shortName: text(64),
+  parentId: id.nullish().transform((v) => v ?? null),
+});
+export const positionSchema = z.object({
+  code: text(32),
+  name: text(191),
+  active: z.boolean().default(true),
+});
+
+export const nationalId = z
+  .string({ error: 'Bắt buộc nhập' })
+  .trim()
+  .regex(/^\d{12}$/, 'Số CCCD gồm đúng 12 chữ số');
+
+export const GENDERS = ['MALE', 'FEMALE', 'OTHER'] as const;
+export const GENDER_LABELS = { MALE: 'Nam', FEMALE: 'Nữ', OTHER: 'Khác' } as const;
+export const APPOINTMENT_STATUSES = ['ACTIVE', 'ENDED'] as const;
+export const APPOINTMENT_STATUS_LABELS = { ACTIVE: 'Đang giữ', ENDED: 'Đã kết thúc' } as const;
+
+export const personSchema = z.object({
+  nationalId,
+  fullName: text(191),
+  gender: z
+    .enum(GENDERS)
+    .nullish()
+    .transform((v) => v ?? null),
+  dob: optionalDate,
+  unitId: id,
+  qualifications: optionalText(191),
+  retirementDate: optionalDate,
+});
+
+export const appointmentSchema = z
+  .object({
+    positionId: id,
+    unitId: id,
+    startDate: isoDate,
+    endDate: isoDate,
+    termYears: z.number().int().min(1, 'Từ 1 đến 10 năm').max(10, 'Từ 1 đến 10 năm').default(5),
+    decisionNo: text(64),
+    decisionDate: isoDate,
+    concurrent: z.boolean().default(false),
+    status: z.enum(APPOINTMENT_STATUSES).optional(),
+  })
+  .refine((v) => v.endDate > v.startDate, {
+    path: ['endDate'],
+    message: 'Ngày hết nhiệm kỳ phải sau ngày bổ nhiệm',
+  });
+
+export const createPersonSchema = z.object({
+  person: personSchema,
+  appointment: appointmentSchema,
+});
+
+export const personQuerySchema = z.object({
+  q: z.string().trim().max(191).optional(),
+  unitId: z.coerce.number().int().positive().optional(),
+  positionId: z.coerce.number().int().positive().optional(),
+  state: z.enum(['active', 'deactivated']).default('active'),
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(20),
+});
+
+export type LoginInput = z.infer<typeof loginSchema>;
+export type CreateUserInput = z.infer<typeof createUserSchema>;
+export type UpdateUserInput = z.infer<typeof updateUserSchema>;
+export type UnitInput = z.infer<typeof unitSchema>;
+export type PositionInput = z.infer<typeof positionSchema>;
+export type PersonInput = z.infer<typeof personSchema>;
+export type AppointmentInput = z.infer<typeof appointmentSchema>;
+export type PersonQuery = z.infer<typeof personQuerySchema>;

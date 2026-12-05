@@ -37,6 +37,7 @@ Mỗi module: `routes → service → repository`. Quy tắc nghiệp vụ khôn
 ### 4.1. Hồ sơ cá nhân (mẫu quản lý)
 | Trường | Kiểu | Ghi chú |
 |---|---|---|
+| Số CCCD (mã viên chức) | 12 chữ số | bắt buộc, duy nhất; mã định danh hồ sơ |
 | Họ và tên | text | bắt buộc |
 | Chức vụ được bổ nhiệm | chọn từ danh mục | bắt buộc; admin tạo sẵn danh mục, không nhập tự do |
 | Thời gian bổ nhiệm | date | ngày bắt đầu nhiệm kỳ |
@@ -47,6 +48,8 @@ Mỗi module: `routes → service → repository`. Quy tắc nghiệp vụ khôn
 
 Bổ sung phục vụ trộn văn bản và cảnh báo: đơn vị công tác, ngày sinh, giới tính, trình độ, ngày nghỉ hưu, số năm nhiệm kỳ (mặc định 5).
 Một người có nhiều lần bổ nhiệm (lưu lịch sử). Danh sách có tìm kiếm, lọc, nhập/xuất Excel.
+Người kiêm nhiệm: phụ trách đơn vị của bất kỳ chức vụ đang giữ thì xem được toàn bộ hồ sơ; chỉ sửa được khi phụ trách đơn vị công tác chính. Phạm vi đơn vị gồm cả đơn vị con.
+Nhập Excel: người đã có (theo CCCD) không bị ghi đè, chỉ thêm lần bổ nhiệm mới.
 Danh mục chức vụ: cần quyền quản lý danh mục (mặc định chỉ ADMIN) để thêm, sửa, ngừng sử dụng (không xóa chức vụ đã dùng). Nhập Excel có chức vụ ngoài danh mục thì báo lỗi dòng đó.
 
 ### 4.2. Quy trình bổ nhiệm lại
@@ -136,7 +139,7 @@ Mọi mục lọc được theo đơn vị, chức vụ, năm/nhiệm kỳ; bấ
 | user_units | user_id, unit_id (đơn vị phụ trách) |
 | units | name, short_name, parent_id |
 | positions | code, name, active |
-| persons | full_name, gender, dob, unit_id, qualifications, retirement_date |
+| persons | national_id, full_name, gender, dob, unit_id, qualifications, retirement_date |
 | appointments | person_id, position_id, unit_id, start_date, end_date, term_years, decision_no, decision_date, status |
 | position_history | person_id, position_id, unit_id, from_date, to_date, concurrent, source_appointment_id, note |
 | planning_terms | name, from_year, to_year, active |

@@ -201,6 +201,7 @@ async function seedDemoData() {
     await prisma.$transaction(async (tx) => {
       const person = await tx.person.create({
         data: {
+          nationalId: String(index + 1).padStart(12, '0'),
           fullName,
           gender,
           dob,

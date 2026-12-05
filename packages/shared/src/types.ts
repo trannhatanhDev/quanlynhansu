@@ -1,0 +1,113 @@
+/** Kiểu dữ liệu API trả về cho web. */
+import type { RoleCode } from './roles.js';
+import type { APPOINTMENT_STATUSES, GENDERS } from './schemas.js';
+
+export interface CurrentUser {
+  id: number;
+  username: string;
+  fullName: string;
+  roleCode: RoleCode;
+  permissions: string[];
+  mustChangePassword: boolean;
+}
+
+export interface UnitDto {
+  id: number;
+  name: string;
+  shortName: string;
+  parentId: number | null;
+}
+
+export interface PositionDto {
+  id: number;
+  code: string;
+  name: string;
+  active: boolean;
+}
+
+export interface UserDto {
+  id: number;
+  username: string;
+  fullName: string;
+  email: string;
+  roleCode: RoleCode;
+  unitId: number | null;
+  managedUnitIds: number[];
+  active: boolean;
+  locked: boolean;
+}
+
+export interface UserPermissionDto {
+  code: string;
+  name: string;
+  roleDefault: boolean;
+  override: boolean | null;
+  effective: boolean;
+  adminOnly: boolean;
+}
+
+export interface AppointmentDto {
+  id: number;
+  positionId: number;
+  positionName: string;
+  unitId: number;
+  unitName: string;
+  startDate: string;
+  endDate: string;
+  termYears: number;
+  decisionNo: string;
+  decisionDate: string;
+  concurrent: boolean;
+  status: (typeof APPOINTMENT_STATUSES)[number];
+}
+
+export interface PersonListItem {
+  id: number;
+  /** Đã che, chỉ còn 4 số cuối. */
+  nationalIdMasked: string;
+  fullName: string;
+  unitName: string;
+  positions: { positionName: string; unitName: string; endDate: string }[];
+  deactivated: boolean;
+}
+
+export interface PersonDetail {
+  id: number;
+  nationalId: string;
+  fullName: string;
+  gender: (typeof GENDERS)[number] | null;
+  dob: string | null;
+  unitId: number | null;
+  unitName: string | null;
+  qualifications: string | null;
+  retirementDate: string | null;
+  deactivated: boolean;
+  /** Người đang đăng nhập có phụ trách đơn vị công tác chính hay không. */
+  inEditScope: boolean;
+  appointments: AppointmentDto[];
+}
+
+export interface FileDto {
+  id: number;
+  originalName: string;
+  mime: string;
+  size: number;
+  uploadedBy: string | null;
+  createdAt: string;
+}
+
+export interface ImportRowResult {
+  row: number;
+  nationalId: string;
+  fullName: string;
+  action: 'CREATE_PERSON' | 'ADD_APPOINTMENT' | 'ERROR';
+  messages: string[];
+}
+
+export interface ImportResult {
+  committed: boolean;
+  created: number;
+  appointmentsAdded: number;
+  failed: number;
+  rows: ImportRowResult[];
+}
