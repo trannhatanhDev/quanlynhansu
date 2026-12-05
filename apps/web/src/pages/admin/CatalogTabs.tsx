@@ -1,0 +1,183 @@
+import type { PositionDto, UnitDto } from '@qlns/shared';
+import { Button, Flex, Form, Input, Modal, Popconfirm, Switch, Table, Tag } from 'antd';
+import { useState } from 'react';
+import { api } from '../../api/client';
+import { usePositions, useSave, useUnits } from '../../api/hooks';
+import { UnitSelect } from '../../components/fields';
+
+const required = [{ required: true, message: 'Bắt buộc nhập' }];
+
+function EditModal({
+  title,
+  url,
+  invalidate,
+  initialValues,
+  onClose,
+  children,
+}: {
+  title: string;
+  url: { method: 'post' | 'put'; path: string };
+  invalidate: string;
+  initialValues: object;
+  onClose: () => void;
+  children: React.ReactNode;
+}) {
+  const [form] = Form.useForm();
+  const save = useSave((values: unknown) => api[url.method](url.path, values), {
+    success: 'Đã lưu.',
+    invalidate: [invalidate],
+    onDone: onClose,
+  });
+  return (
+    <Modal
+      title={title}
+      open
+      onCancel={onClose}
+      onOk={() => form.submit()}
+      okText="Lưu"
+      confirmLoading={save.isPending}
+    >
+      <Form
+        form={form}
+        layout="vertical"
+        initialValues={initialValues}
+        onFinish={(values) => save.mutate(values)}
+      >
+        {children}
+      </Form>
+    </Modal>
+  );
+}
+
+export function UnitsTab() {
+  const { data, isLoading } = useUnits();
+  const [editing, setEditing] = useState<UnitDto | null | undefined>();
+  const remove = useSave((id: number) => api.delete(`/units/${id}`), {
+    success: 'Đã xoá đơn vị.',
+    invalidate: ['units'],
+  });
+  const nameOf = (id: number | null) => data?.find((u) => u.id === id)?.name ?? '';
+
+  return (
+    <Flex vertical gap={12} align="start">
+      <Button type="primary" onClick={() => setEditing(null)}>
+        Thêm đơn vị
+      </Button>
+      <Table<UnitDto>
+        style={{ width: '100%' }}
+        rowKey="id"
+        loading={isLoading}
+        dataSource={data}
+        scroll={{ x: true }}
+        columns={[
+          { title: 'Tên đơn vị', dataIndex: 'name' },
+          { title: 'Tên viết tắt', dataIndex: 'shortName' },
+          { title: 'Đơn vị cấp trên', dataIndex: 'parentId', render: nameOf },
+          {
+            title: '',
+            render: (_, unit) => (
+              <Flex gap={4}>
+                <Button type="link" size="small" onClick={() => setEditing(unit)}>
+                  Sửa
+                </Button>
+                <Popconfirm title="Xoá đơn vị này?" onConfirm={() => remove.mutate(unit.id)}>
+                  <Button type="link" size="small" danger>
+                    Xoá
+                  </Button>
+                </Popconfirm>
+              </Flex>
+            ),
+          },
+        ]}
+      />
+      {editing !== undefined && (
+        <EditModal
+          title={editing ? 'Sửa đơn vị' : 'Thêm đơn vị'}
+          url={
+            editing
+              ? { method: 'put', path: `/units/${editing.id}` }
+              : { method: 'post', path: '/units' }
+          }
+          invalidate="units"
+          initialValues={editing ?? {}}
+          onClose={() => setEditing(undefined)}
+        >
+          <Form.Item name="name" label="Tên đơn vị" rules={required}>
+            <Input />
+          </Form.Item>
+          <Form.Item
+            name="shortName"
+            label="Tên viết tắt"
+            rules={required}
+            extra="Dùng để ghi đơn vị trong file Excel."
+          >
+            <Input />
+          </Form.Item>
+          <Form.Item name="parentId" label="Đơn vị cấp trên">
+            <UnitSelect />
+          </Form.Item>
+        </EditModal>
+      )}
+    </Flex>
+  );
+}
+
+export function PositionsTab() {
+  const { data, isLoading } = usePositions();
+  const [editing, setEditing] = useState<PositionDto | null | undefined>();
+
+  return (
+    <Flex vertical gap={12} align="start">
+      <Button type="primary" onClick={() => setEditing(null)}>
+        Thêm chức vụ
+      </Button>
+      <Table<PositionDto>
+        style={{ width: '100%' }}
+        rowKey="id"
+        loading={isLoading}
+        dataSource={data}
+        columns={[
+          { title: 'Mã', dataIndex: 'code' },
+          { title: 'Tên chức vụ', dataIndex: 'name' },
+          {
+            title: 'Trạng thái',
+            dataIndex: 'active',
+            render: (active: boolean) =>
+              active ? <Tag color="green">Đang dùng</Tag> : <Tag>Ngừng sử dụng</Tag>,
+          },
+          {
+            title: '',
+            render: (_, position) => (
+              <Button type="link" size="small" onClick={() => setEditing(position)}>
+                Sửa
+              </Button>
+            ),
+          },
+        ]}
+      />
+      {editing !== undefined && (
+        <EditModal
+          title={editing ? 'Sửa chức vụ' : 'Thêm chức vụ'}
+          url={
+            editing
+              ? { method: 'put', path: `/positions/${editing.id}` }
+              : { method: 'post', path: '/positions' }
+          }
+          invalidate="positions"
+          initialValues={editing ?? { active: true }}
+          onClose={() => setEditing(undefined)}
+        >
+          <Form.Item name="code" label="Mã chức vụ" rules={required}>
+            <Input />
+          </Form.Item>
+          <Form.Item name="name" label="Tên chức vụ" rules={required}>
+            <Input />
+          </Form.Item>
+          <Form.Item name="active" label="Đang sử dụng" valuePropName="checked">
+            <Switch />
+          </Form.Item>
+        </EditModal>
+      )}
+    </Flex>
+  );
+}

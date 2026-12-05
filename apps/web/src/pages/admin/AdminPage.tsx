@@ -1,0 +1,36 @@
+import { Empty, Tabs, Typography } from 'antd';
+import { useSearchParams } from 'react-router';
+import { useCan } from '../../api/hooks';
+import { PositionsTab, UnitsTab } from './CatalogTabs';
+import { UsersTab } from './UsersTab';
+
+export function AdminPage() {
+  const can = useCan();
+  const [params, setParams] = useSearchParams();
+  const tabs = [
+    ...(can('account:manage')
+      ? [{ key: 'tai-khoan', label: 'Người dùng, phân quyền', children: <UsersTab /> }]
+      : []),
+    ...(can('catalog:manage')
+      ? [
+          { key: 'don-vi', label: 'Đơn vị', children: <UnitsTab /> },
+          { key: 'chuc-vu', label: 'Danh mục chức vụ', children: <PositionsTab /> },
+        ]
+      : []),
+  ];
+
+  return (
+    <>
+      <Typography.Title level={3}>Quản trị</Typography.Title>
+      {tabs.length === 0 ? (
+        <Empty description="Bạn không có quyền quản trị." />
+      ) : (
+        <Tabs
+          items={tabs}
+          activeKey={params.get('tab') ?? tabs[0]!.key}
+          onChange={(tab) => setParams({ tab }, { replace: true })}
+        />
+      )}
+    </>
+  );
+}

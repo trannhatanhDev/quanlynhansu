@@ -1,0 +1,156 @@
+import {
+  APPOINTMENT_STATUSES,
+  APPOINTMENT_STATUS_LABELS,
+  GENDERS,
+  GENDER_LABELS,
+  addYearsToIsoDate,
+} from '@qlns/shared';
+import { Checkbox, Col, Form, Input, InputNumber, Row, Select, type FormInstance } from 'antd';
+import { usePositions } from '../api/hooks';
+import { DateField, UnitSelect } from './fields';
+
+const required = [{ required: true, message: 'Bắt buộc nhập' }];
+
+const path = (prefix: string[], name: string) => [...prefix, name];
+
+export function PersonFields({ prefix = [] }: { prefix?: string[] }) {
+  return (
+    <Row gutter={16}>
+      <Col xs={24} md={8}>
+        <Form.Item
+          name={path(prefix, 'nationalId')}
+          label="Số CCCD (mã viên chức)"
+          rules={[...required, { pattern: /^\d{12}$/, message: 'Gồm đúng 12 chữ số' }]}
+        >
+          <Input maxLength={12} inputMode="numeric" autoComplete="off" />
+        </Form.Item>
+      </Col>
+      <Col xs={24} md={10}>
+        <Form.Item name={path(prefix, 'fullName')} label="Họ và tên" rules={required}>
+          <Input maxLength={191} />
+        </Form.Item>
+      </Col>
+      <Col xs={24} md={6}>
+        <Form.Item name={path(prefix, 'gender')} label="Giới tính">
+          <Select
+            allowClear
+            options={GENDERS.map((value) => ({ value, label: GENDER_LABELS[value] }))}
+          />
+        </Form.Item>
+      </Col>
+      <Col xs={24} md={8}>
+        <Form.Item name={path(prefix, 'dob')} label="Ngày sinh">
+          <DateField />
+        </Form.Item>
+      </Col>
+      <Col xs={24} md={10}>
+        <Form.Item name={path(prefix, 'unitId')} label="Đơn vị công tác" rules={required}>
+          <UnitSelect />
+        </Form.Item>
+      </Col>
+      <Col xs={24} md={6}>
+        <Form.Item name={path(prefix, 'retirementDate')} label="Ngày nghỉ hưu">
+          <DateField />
+        </Form.Item>
+      </Col>
+      <Col span={24}>
+        <Form.Item name={path(prefix, 'qualifications')} label="Trình độ">
+          <Input maxLength={191} />
+        </Form.Item>
+      </Col>
+    </Row>
+  );
+}
+
+/** Gợi ý ngày hết nhiệm kỳ = ngày bổ nhiệm + số năm; người dùng vẫn sửa được. */
+export function suggestEndDate(
+  form: FormInstance,
+  changed: Record<string, unknown>,
+  prefix: string[] = [],
+) {
+  const values = (prefix.length ? changed[prefix[0]!] : changed) as
+    Record<string, unknown> | undefined;
+  if (!values || !('startDate' in values || 'termYears' in values)) return;
+  const startDate = form.getFieldValue(path(prefix, 'startDate'));
+  const termYears = form.getFieldValue(path(prefix, 'termYears'));
+  if (startDate && termYears) {
+    form.setFieldValue(path(prefix, 'endDate'), addYearsToIsoDate(startDate, termYears));
+  }
+}
+
+export function AppointmentFields({
+  prefix = [],
+  withStatus = false,
+  currentPositionId,
+}: {
+  prefix?: string[];
+  withStatus?: boolean;
+  currentPositionId?: number;
+}) {
+  const { data: positions = [] } = usePositions();
+  return (
+    <Row gutter={16}>
+      <Col xs={24} md={12}>
+        <Form.Item name={path(prefix, 'positionId')} label="Chức vụ" rules={required}>
+          <Select
+            showSearch={{ optionFilterProp: 'label' }}
+            options={positions
+              .filter((p) => p.active || p.id === currentPositionId)
+              .map((p) => ({ value: p.id, label: p.name }))}
+          />
+        </Form.Item>
+      </Col>
+      <Col xs={24} md={12}>
+        <Form.Item name={path(prefix, 'unitId')} label="Đơn vị bổ nhiệm" rules={required}>
+          <UnitSelect />
+        </Form.Item>
+      </Col>
+      <Col xs={24} md={8}>
+        <Form.Item name={path(prefix, 'startDate')} label="Ngày bổ nhiệm" rules={required}>
+          <DateField />
+        </Form.Item>
+      </Col>
+      <Col xs={24} md={8}>
+        <Form.Item name={path(prefix, 'termYears')} label="Số năm nhiệm kỳ" rules={required}>
+          <InputNumber min={1} max={10} precision={0} style={{ width: '100%' }} />
+        </Form.Item>
+      </Col>
+      <Col xs={24} md={8}>
+        <Form.Item name={path(prefix, 'endDate')} label="Ngày hết nhiệm kỳ" rules={required}>
+          <DateField />
+        </Form.Item>
+      </Col>
+      <Col xs={24} md={12}>
+        <Form.Item name={path(prefix, 'decisionNo')} label="Số quyết định" rules={required}>
+          <Input maxLength={64} />
+        </Form.Item>
+      </Col>
+      <Col xs={24} md={12}>
+        <Form.Item
+          name={path(prefix, 'decisionDate')}
+          label="Ngày ban hành quyết định"
+          rules={required}
+        >
+          <DateField />
+        </Form.Item>
+      </Col>
+      <Col xs={24} md={12}>
+        <Form.Item name={path(prefix, 'concurrent')} valuePropName="checked">
+          <Checkbox>Chức vụ kiêm nhiệm</Checkbox>
+        </Form.Item>
+      </Col>
+      {withStatus && (
+        <Col xs={24} md={12}>
+          <Form.Item name={path(prefix, 'status')} label="Trạng thái" rules={required}>
+            <Select
+              options={APPOINTMENT_STATUSES.map((value) => ({
+                value,
+                label: APPOINTMENT_STATUS_LABELS[value],
+              }))}
+            />
+          </Form.Item>
+        </Col>
+      )}
+    </Row>
+  );
+}

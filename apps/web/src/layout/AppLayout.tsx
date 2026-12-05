@@ -1,17 +1,31 @@
-import { Layout, Menu, Typography } from 'antd';
+import { ROLE_NAMES, type CurrentUser } from '@qlns/shared';
+import { Button, Flex, Layout, Menu, Typography } from 'antd';
 import { Link, Outlet, useLocation } from 'react-router';
+import { api } from '../api/client';
+import { useSave } from '../api/hooks';
 
+/** Menu chỉ hiện mục người dùng có quyền; API vẫn kiểm tra lại ở mọi request. */
 const MENU = [
-  { key: '/', label: 'Dashboard' },
-  { key: '/ho-so', label: 'Hồ sơ cá nhân' },
-  { key: '/bo-nhiem-moi', label: 'Bổ nhiệm mới' },
-  { key: '/bo-nhiem-lai', label: 'Bổ nhiệm lại' },
-  { key: '/quan-tri', label: 'Quản trị' },
+  { key: '/', label: 'Dashboard', any: ['dashboard:view'] },
+  { key: '/ho-so', label: 'Hồ sơ cá nhân', any: ['person:view'] },
+  { key: '/bo-nhiem-moi', label: 'Bổ nhiệm mới', any: ['reappointment:view'] },
+  { key: '/bo-nhiem-lai', label: 'Bổ nhiệm lại', any: ['reappointment:view'] },
+  {
+    key: '/quan-tri',
+    label: 'Quản trị',
+    any: ['account:manage', 'catalog:manage', 'template:manage', 'setting:manage'],
+  },
 ];
 
-export function AppLayout() {
+export function AppLayout({ user }: { user: CurrentUser }) {
   const { pathname } = useLocation();
   const selected = `/${pathname.split('/')[1] ?? ''}`;
+  const logout = useSave(() => api.post('/auth/logout'), {
+    onDone: () => window.location.assign('/'),
+  });
+  const items = user.mustChangePassword
+    ? []
+    : MENU.filter((m) => m.any.some((code) => user.permissions.includes(code)));
 
   return (
     <Layout style={{ minHeight: '100vh' }}>
@@ -22,12 +36,21 @@ export function AppLayout() {
         <Menu
           mode="inline"
           selectedKeys={[selected]}
-          items={MENU.map(({ key, label }) => ({ key, label: <Link to={key}>{label}</Link> }))}
+          items={items.map(({ key, label }) => ({ key, label: <Link to={key}>{label}</Link> }))}
         />
       </Layout.Sider>
-      <Layout.Content style={{ padding: 24 }}>
-        <Outlet />
-      </Layout.Content>
+      <Layout>
+        <Flex justify="end" align="center" gap={12} wrap style={{ padding: '12px 24px 0' }}>
+          <Typography.Text>
+            {user.fullName} ({ROLE_NAMES[user.roleCode]})
+          </Typography.Text>
+          <Link to="/doi-mat-khau">Đổi mật khẩu</Link>
+          <Button onClick={() => logout.mutate(undefined)}>Đăng xuất</Button>
+        </Flex>
+        <Layout.Content style={{ padding: 24 }}>
+          <Outlet />
+        </Layout.Content>
+      </Layout>
     </Layout>
   );
 }
