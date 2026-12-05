@@ -1,16 +1,25 @@
 import './config/load-env.js';
 import { createApp } from './app.js';
 import { parseEnv } from './config/env.js';
+import { createPrismaClient } from './lib/prisma.js';
 
 const env = parseEnv(process.env);
+const prisma = createPrismaClient(env.DATABASE_URL);
 
-// Kết nối CSDL được bổ sung cùng Prisma schema.
 const app = createApp({
   pingDatabase: async () => {
-    throw new Error('Chưa cấu hình cơ sở dữ liệu');
+    await prisma.$queryRaw`SELECT 1`;
   },
 });
 
-app.listen(env.API_PORT, () => {
+const server = app.listen(env.API_PORT, () => {
   console.log(`API đang chạy tại cổng ${env.API_PORT}`);
 });
+
+for (const signal of ['SIGINT', 'SIGTERM'] as const) {
+  process.once(signal, () => {
+    server.close(() => {
+      void prisma.$disconnect().then(() => process.exit(0));
+    });
+  });
+}

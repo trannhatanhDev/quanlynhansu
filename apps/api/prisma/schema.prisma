@@ -1,0 +1,739 @@
+// Mô hình dữ liệu theo CLAUDE.md mục 5 và các bảng bổ sung đã duyệt ở P0.
+// Không xoá cứng: dùng deletedAt. Nhật ký (audit_logs, email_logs) không có deletedAt.
+// Mã duy nhất (code) không dùng lại, kể cả sau khi xoá mềm.
+
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  moduleFormat        = "esm"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "mysql"
+}
+
+enum Gender {
+  MALE
+  FEMALE
+  OTHER
+}
+
+enum AppointmentStatus {
+  ACTIVE
+  ENDED
+}
+
+enum PlanningStatus {
+  PLANNED
+  ADDED
+  REMOVED
+  APPOINTED
+}
+
+enum CaseType {
+  REAPPOINT
+  NEW
+}
+
+enum CaseStatus {
+  IN_PROGRESS
+  SUSPENDED
+  TERMINATED
+  COMPLETED
+}
+
+enum StepStatus {
+  NOT_STARTED
+  DRAFTING
+  ISSUED
+  COMPLETED
+}
+
+enum VoteRatioBase {
+  PRESENT
+  SUMMONED
+}
+
+enum VoteConclusion {
+  ABOVE_HALF
+  EQUAL_HALF
+  BELOW_HALF
+}
+
+enum SuspensionReason {
+  STUDY_ABROAD
+  INPATIENT
+  MATERNITY
+  INVESTIGATION
+  OTHER
+}
+
+enum FileOwnerType {
+  PERSON
+  APPOINTMENT
+  CASE_STEP
+  PLANNING
+  TEMPLATE_VERSION
+  DOCUMENT
+  EMAIL_LOG
+}
+
+enum FileFormat {
+  DOCX
+  XLSX
+}
+
+enum EmailStatus {
+  QUEUED
+  SENDING
+  SENT
+  FAILED
+}
+
+// ---------------------------------------------------------------------------
+// Tài khoản, phân quyền
+// ---------------------------------------------------------------------------
+
+model User {
+  id           Int       @id @default(autoincrement())
+  username     String    @unique @db.VarChar(64)
+  fullName     String    @map("full_name") @db.VarChar(191)
+  email        String    @unique @db.VarChar(191)
+  passwordHash String    @map("password_hash") @db.VarChar(255)
+  roleId       Int       @map("role_id")
+  unitId       Int?      @map("unit_id")
+  active       Boolean   @default(true)
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+  deletedAt    DateTime? @map("deleted_at")
+
+  role           Role             @relation(fields: [roleId], references: [id])
+  unit           Unit?            @relation("UserUnit", fields: [unitId], references: [id])
+  managedUnits   UserUnit[]
+  permissions    UserPermission[]
+  sessions       Session[]
+  notifications  Notification[]
+  completedSteps CaseStep[]
+  uploadedFiles  StoredFile[]
+  documents      Document[]
+  emailLogs      EmailLog[]
+  auditLogs      AuditLog[]
+
+  @@map("users")
+}
+
+model Session {
+  id         String    @id @db.VarChar(128)
+  userId     Int       @map("user_id")
+  expiresAt  DateTime  @map("expires_at")
+  revokedAt  DateTime? @map("revoked_at")
+  ip         String?   @db.VarChar(64)
+  userAgent  String?   @map("user_agent") @db.VarChar(512)
+  createdAt  DateTime  @default(now()) @map("created_at")
+  lastSeenAt DateTime  @default(now()) @map("last_seen_at")
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("sessions")
+}
+
+model Role {
+  id        Int       @id @default(autoincrement())
+  code      String    @unique @db.VarChar(32)
+  name      String    @db.VarChar(191)
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
+  deletedAt DateTime? @map("deleted_at")
+
+  users       User[]
+  permissions RolePermission[]
+
+  @@map("roles")
+}
+
+model Permission {
+  id        Int       @id @default(autoincrement())
+  resource  String    @db.VarChar(64)
+  action    String    @db.VarChar(64)
+  name      String    @db.VarChar(191)
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
+  deletedAt DateTime? @map("deleted_at")
+
+  roles RolePermission[]
+  users UserPermission[]
+
+  @@unique([resource, action])
+  @@map("permissions")
+}
+
+model RolePermission {
+  roleId       Int       @map("role_id")
+  permissionId Int       @map("permission_id")
+  allow        Boolean   @default(true)
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+  deletedAt    DateTime? @map("deleted_at")
+
+  role       Role       @relation(fields: [roleId], references: [id])
+  permission Permission @relation(fields: [permissionId], references: [id])
+
+  @@id([roleId, permissionId])
+  @@map("role_permissions")
+}
+
+model UserPermission {
+  userId       Int       @map("user_id")
+  permissionId Int       @map("permission_id")
+  allow        Boolean
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+  deletedAt    DateTime? @map("deleted_at")
+
+  user       User       @relation(fields: [userId], references: [id])
+  permission Permission @relation(fields: [permissionId], references: [id])
+
+  @@id([userId, permissionId])
+  @@map("user_permissions")
+}
+
+/// Đơn vị phụ trách. Phạm vi gồm cả các đơn vị con.
+model UserUnit {
+  userId    Int       @map("user_id")
+  unitId    Int       @map("unit_id")
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
+  deletedAt DateTime? @map("deleted_at")
+
+  user User @relation(fields: [userId], references: [id])
+  unit Unit @relation(fields: [unitId], references: [id])
+
+  @@id([userId, unitId])
+  @@map("user_units")
+}
+
+// ---------------------------------------------------------------------------
+// Danh mục, hồ sơ nhân sự
+// ---------------------------------------------------------------------------
+
+model Unit {
+  id        Int       @id @default(autoincrement())
+  name      String    @db.VarChar(191)
+  shortName String    @map("short_name") @db.VarChar(64)
+  parentId  Int?      @map("parent_id")
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
+  deletedAt DateTime? @map("deleted_at")
+
+  parent          Unit?             @relation("UnitTree", fields: [parentId], references: [id])
+  children        Unit[]            @relation("UnitTree")
+  users           User[]            @relation("UserUnit")
+  managers        UserUnit[]
+  persons         Person[]
+  appointments    Appointment[]
+  positionHistory PositionHistory[]
+  plannings       Planning[]
+
+  @@map("units")
+}
+
+model Position {
+  id        Int       @id @default(autoincrement())
+  code      String    @unique @db.VarChar(32)
+  name      String    @db.VarChar(191)
+  active    Boolean   @default(true)
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
+  deletedAt DateTime? @map("deleted_at")
+
+  appointments    Appointment[]
+  positionHistory PositionHistory[]
+  plannings       Planning[]
+
+  @@map("positions")
+}
+
+model Person {
+  id             Int       @id @default(autoincrement())
+  fullName       String    @map("full_name") @db.VarChar(191)
+  gender         Gender?
+  dob            DateTime? @db.Date
+  unitId         Int?      @map("unit_id")
+  qualifications String?   @db.VarChar(191)
+  retirementDate DateTime? @map("retirement_date") @db.Date
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+  deletedAt      DateTime? @map("deleted_at")
+
+  unit            Unit?             @relation(fields: [unitId], references: [id])
+  appointments    Appointment[]
+  positionHistory PositionHistory[]
+  plannings       Planning[]
+
+  @@index([fullName])
+  @@map("persons")
+}
+
+/// Nguồn chính cho các nhiệm kỳ có quyết định.
+model Appointment {
+  id           Int               @id @default(autoincrement())
+  personId     Int               @map("person_id")
+  positionId   Int               @map("position_id")
+  unitId       Int               @map("unit_id")
+  startDate    DateTime          @map("start_date") @db.Date
+  endDate      DateTime          @map("end_date") @db.Date
+  termYears    Int               @default(5) @map("term_years")
+  decisionNo   String            @map("decision_no") @db.VarChar(64)
+  decisionDate DateTime          @map("decision_date") @db.Date
+  status       AppointmentStatus @default(ACTIVE)
+  concurrent   Boolean           @default(false)
+  createdAt    DateTime          @default(now()) @map("created_at")
+  updatedAt    DateTime          @updatedAt @map("updated_at")
+  deletedAt    DateTime?         @map("deleted_at")
+
+  person          Person            @relation(fields: [personId], references: [id])
+  position        Position          @relation(fields: [positionId], references: [id])
+  unit            Unit              @relation(fields: [unitId], references: [id])
+  positionHistory PositionHistory[]
+  cases           Case[]
+  suspensions     CaseSuspension[]
+  notifications   Notification[]
+
+  @@index([status, endDate])
+  @@index([personId])
+  @@map("appointments")
+}
+
+/// Dữ liệu cho timeline, gồm cả lịch sử nhập bổ sung trước khi dùng app.
+model PositionHistory {
+  id                  Int       @id @default(autoincrement())
+  personId            Int       @map("person_id")
+  positionId          Int       @map("position_id")
+  unitId              Int       @map("unit_id")
+  fromDate            DateTime  @map("from_date") @db.Date
+  toDate              DateTime? @map("to_date") @db.Date
+  concurrent          Boolean   @default(false)
+  sourceAppointmentId Int?      @map("source_appointment_id")
+  note                String?   @db.Text
+  createdAt           DateTime  @default(now()) @map("created_at")
+  updatedAt           DateTime  @updatedAt @map("updated_at")
+  deletedAt           DateTime? @map("deleted_at")
+
+  person            Person       @relation(fields: [personId], references: [id])
+  position          Position     @relation(fields: [positionId], references: [id])
+  unit              Unit         @relation(fields: [unitId], references: [id])
+  sourceAppointment Appointment? @relation(fields: [sourceAppointmentId], references: [id])
+
+  @@index([personId, fromDate])
+  @@map("position_history")
+}
+
+model PlanningTerm {
+  id        Int       @id @default(autoincrement())
+  name      String    @db.VarChar(64)
+  fromYear  Int       @map("from_year")
+  toYear    Int       @map("to_year")
+  active    Boolean   @default(true)
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
+  deletedAt DateTime? @map("deleted_at")
+
+  plannings Planning[]
+
+  @@map("planning_terms")
+}
+
+/// Dữ liệu nhạy cảm: chỉ người có quyền xem quy hoạch mới được truy cập.
+model Planning {
+  id           Int            @id @default(autoincrement())
+  personId     Int            @map("person_id")
+  positionId   Int            @map("position_id")
+  unitId       Int            @map("unit_id")
+  termId       Int            @map("term_id")
+  decisionNo   String?        @map("decision_no") @db.VarChar(64)
+  decisionDate DateTime?      @map("decision_date") @db.Date
+  status       PlanningStatus @default(PLANNED)
+  createdAt    DateTime       @default(now()) @map("created_at")
+  updatedAt    DateTime       @updatedAt @map("updated_at")
+  deletedAt    DateTime?      @map("deleted_at")
+
+  person   Person       @relation(fields: [personId], references: [id])
+  position Position     @relation(fields: [positionId], references: [id])
+  unit     Unit         @relation(fields: [unitId], references: [id])
+  term     PlanningTerm @relation(fields: [termId], references: [id])
+
+  @@index([termId, positionId])
+  @@index([personId])
+  @@map("plannings")
+}
+
+// ---------------------------------------------------------------------------
+// Quy trình bổ nhiệm lại
+// ---------------------------------------------------------------------------
+
+model Case {
+  id            Int        @id @default(autoincrement())
+  type          CaseType   @default(REAPPOINT)
+  appointmentId Int        @map("appointment_id")
+  currentStep   Int        @default(1) @map("current_step")
+  status        CaseStatus @default(IN_PROGRESS)
+  notifyDue     DateTime?  @map("notify_due") @db.Date
+  decisionDue   DateTime?  @map("decision_due") @db.Date
+  stopReason    String?    @map("stop_reason") @db.Text
+  stoppedAt     DateTime?  @map("stopped_at")
+  createdAt     DateTime   @default(now()) @map("created_at")
+  updatedAt     DateTime   @updatedAt @map("updated_at")
+  deletedAt     DateTime?  @map("deleted_at")
+
+  appointment Appointment         @relation(fields: [appointmentId], references: [id])
+  steps       CaseStep[]
+  meetings    Meeting[]
+  documents   Document[]
+  suspensions CaseSuspension[]
+  checklist   CaseChecklistItem[]
+
+  @@index([appointmentId])
+  @@index([status])
+  @@map("cases")
+}
+
+model CaseStep {
+  id          Int        @id @default(autoincrement())
+  caseId      Int        @map("case_id")
+  stepNo      Int        @map("step_no")
+  status      StepStatus @default(NOT_STARTED)
+  doneById    Int?       @map("done_by")
+  doneAt      DateTime?  @map("done_at")
+  needsReview Boolean    @default(false) @map("needs_review")
+  note        String?    @db.Text
+  createdAt   DateTime   @default(now()) @map("created_at")
+  updatedAt   DateTime   @updatedAt @map("updated_at")
+  deletedAt   DateTime?  @map("deleted_at")
+
+  case         Case          @relation(fields: [caseId], references: [id])
+  doneBy       User?         @relation(fields: [doneById], references: [id])
+  externalDocs ExternalDoc[]
+
+  @@unique([caseId, stepNo])
+  @@map("case_steps")
+}
+
+model ExternalDoc {
+  id         Int       @id @default(autoincrement())
+  caseStepId Int       @map("case_step_id")
+  kind       String    @db.VarChar(64)
+  number     String?   @db.VarChar(64)
+  date       DateTime? @db.Date
+  result     String?   @db.VarChar(191)
+  fileId     Int?      @map("file_id")
+  createdAt  DateTime  @default(now()) @map("created_at")
+  updatedAt  DateTime  @updatedAt @map("updated_at")
+  deletedAt  DateTime? @map("deleted_at")
+
+  caseStep CaseStep    @relation(fields: [caseStepId], references: [id])
+  file     StoredFile? @relation(fields: [fileId], references: [id])
+
+  @@index([caseStepId])
+  @@map("external_docs")
+}
+
+/// Tạm hoãn. Gắn với nhiệm kỳ vì có thể phát sinh trước khi mở quy trình.
+model CaseSuspension {
+  id            Int              @id @default(autoincrement())
+  appointmentId Int              @map("appointment_id")
+  caseId        Int?             @map("case_id")
+  reasonType    SuspensionReason @map("reason_type")
+  reason        String           @db.Text
+  fromDate      DateTime         @map("from_date") @db.Date
+  toDate        DateTime?        @map("to_date") @db.Date
+  createdAt     DateTime         @default(now()) @map("created_at")
+  updatedAt     DateTime         @updatedAt @map("updated_at")
+  deletedAt     DateTime?        @map("deleted_at")
+
+  appointment Appointment @relation(fields: [appointmentId], references: [id])
+  case        Case?       @relation(fields: [caseId], references: [id])
+
+  @@index([appointmentId])
+  @@map("case_suspensions")
+}
+
+model ChecklistItem {
+  id             Int       @id @default(autoincrement())
+  code           String    @unique @db.VarChar(32)
+  name           String    @db.VarChar(255)
+  description    String?   @db.Text
+  validityMonths Int?      @map("validity_months")
+  sortOrder      Int       @default(0) @map("sort_order")
+  active         Boolean   @default(true)
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+  deletedAt      DateTime? @map("deleted_at")
+
+  caseItems CaseChecklistItem[]
+
+  @@map("checklist_items")
+}
+
+model CaseChecklistItem {
+  id         Int       @id @default(autoincrement())
+  caseId     Int       @map("case_id")
+  itemId     Int       @map("item_id")
+  provided   Boolean   @default(false)
+  issuedDate DateTime? @map("issued_date") @db.Date
+  expiryDate DateTime? @map("expiry_date") @db.Date
+  fileId     Int?      @map("file_id")
+  note       String?   @db.Text
+  createdAt  DateTime  @default(now()) @map("created_at")
+  updatedAt  DateTime  @updatedAt @map("updated_at")
+  deletedAt  DateTime? @map("deleted_at")
+
+  case Case          @relation(fields: [caseId], references: [id])
+  item ChecklistItem @relation(fields: [itemId], references: [id])
+  file StoredFile?   @relation(fields: [fileId], references: [id])
+
+  @@unique([caseId, itemId])
+  @@map("case_checklist")
+}
+
+model MeetingType {
+  id        Int            @id @default(autoincrement())
+  code      String         @unique @db.VarChar(32)
+  name      String         @db.VarChar(191)
+  /// Mẫu số tính tỷ lệ đồng ý; null = chưa có quy định.
+  ratioBase VoteRatioBase? @map("ratio_base")
+  sortOrder Int            @default(0) @map("sort_order")
+  active    Boolean        @default(true)
+  createdAt DateTime       @default(now()) @map("created_at")
+  updatedAt DateTime       @updatedAt @map("updated_at")
+  deletedAt DateTime?      @map("deleted_at")
+
+  meetings Meeting[]
+
+  @@map("meeting_types")
+}
+
+model Meeting {
+  id            Int       @id @default(autoincrement())
+  caseId        Int       @map("case_id")
+  meetingTypeId Int       @map("meeting_type_id")
+  heldAt        DateTime? @map("held_at")
+  location      String?   @db.VarChar(255)
+  chair         String?   @db.VarChar(191)
+  secretary     String?   @db.VarChar(191)
+  /// Thành phần và ban kiểm phiếu.
+  members       Json?
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+  deletedAt     DateTime? @map("deleted_at")
+
+  case  Case        @relation(fields: [caseId], references: [id])
+  type  MeetingType @relation(fields: [meetingTypeId], references: [id])
+  votes Vote[]
+
+  @@index([caseId])
+  @@map("meetings")
+}
+
+model Vote {
+  id         Int             @id @default(autoincrement())
+  meetingId  Int             @map("meeting_id")
+  summoned   Int
+  present    Int
+  issued     Int
+  collected  Int
+  valid      Int
+  invalid    Int
+  agree      Int
+  disagree   Int
+  conclusion VoteConclusion?
+  createdAt  DateTime        @default(now()) @map("created_at")
+  updatedAt  DateTime        @updatedAt @map("updated_at")
+  deletedAt  DateTime?       @map("deleted_at")
+
+  meeting Meeting @relation(fields: [meetingId], references: [id])
+
+  @@index([meetingId])
+  @@map("votes")
+}
+
+// ---------------------------------------------------------------------------
+// Tệp, mẫu văn bản, văn bản đã sinh
+// ---------------------------------------------------------------------------
+
+model StoredFile {
+  id           Int           @id @default(autoincrement())
+  ownerType    FileOwnerType @map("owner_type")
+  ownerId      Int           @map("owner_id")
+  originalName String        @map("original_name") @db.VarChar(255)
+  /// Đường dẫn tương đối trong volume storage.
+  path         String        @unique @db.VarChar(500)
+  mime         String        @db.VarChar(127)
+  size         Int
+  uploadedById Int?          @map("uploaded_by")
+  createdAt    DateTime      @default(now()) @map("created_at")
+  updatedAt    DateTime      @updatedAt @map("updated_at")
+  deletedAt    DateTime?     @map("deleted_at")
+
+  uploadedBy       User?               @relation(fields: [uploadedById], references: [id])
+  externalDocs     ExternalDoc[]
+  checklistItems   CaseChecklistItem[]
+  templateVersions TemplateVersion[]
+  documents        Document[]
+  emailLogs        EmailLog[]
+
+  @@index([ownerType, ownerId])
+  @@map("files")
+}
+
+model Template {
+  id        Int       @id @default(autoincrement())
+  code      String    @unique @db.VarChar(32)
+  name      String    @db.VarChar(255)
+  docType   String    @map("doc_type") @db.VarChar(64)
+  /// null = dùng chung cho mọi bước.
+  stepNo    Int?      @map("step_no")
+  active    Boolean   @default(true)
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
+  deletedAt DateTime? @map("deleted_at")
+
+  versions TemplateVersion[]
+
+  @@map("templates")
+}
+
+model TemplateVersion {
+  id           Int        @id @default(autoincrement())
+  templateId   Int        @map("template_id")
+  version      Int
+  format       FileFormat
+  fileId       Int        @map("file_id")
+  /// Danh sách { tên, nhãn, kiểu, bắt buộc }.
+  placeholders Json
+  createdAt    DateTime   @default(now()) @map("created_at")
+  updatedAt    DateTime   @updatedAt @map("updated_at")
+  deletedAt    DateTime?  @map("deleted_at")
+
+  template  Template   @relation(fields: [templateId], references: [id])
+  file      StoredFile @relation(fields: [fileId], references: [id])
+  documents Document[]
+
+  @@unique([templateId, version])
+  @@map("template_versions")
+}
+
+model Document {
+  id                Int       @id @default(autoincrement())
+  caseId            Int       @map("case_id")
+  templateVersionId Int       @map("template_version_id")
+  number            String?   @db.VarChar(64)
+  date              DateTime? @db.Date
+  dataSnapshot      Json      @map("data_snapshot")
+  fileId            Int       @map("file_id")
+  createdById       Int       @map("created_by")
+  createdAt         DateTime  @default(now()) @map("created_at")
+  updatedAt         DateTime  @updatedAt @map("updated_at")
+  deletedAt         DateTime? @map("deleted_at")
+
+  case            Case            @relation(fields: [caseId], references: [id])
+  templateVersion TemplateVersion @relation(fields: [templateVersionId], references: [id])
+  file            StoredFile      @relation(fields: [fileId], references: [id])
+  createdBy       User            @relation(fields: [createdById], references: [id])
+
+  @@index([caseId])
+  @@map("documents")
+}
+
+// ---------------------------------------------------------------------------
+// Thông báo, email, cấu hình, nhật ký
+// ---------------------------------------------------------------------------
+
+model Notification {
+  id            Int       @id @default(autoincrement())
+  userId        Int       @map("user_id")
+  appointmentId Int?      @map("appointment_id")
+  type          String    @db.VarChar(64)
+  title         String    @db.VarChar(255)
+  content       String?   @db.Text
+  link          String?   @db.VarChar(500)
+  /// Chống tạo trùng khi job chạy hằng ngày.
+  dedupeKey     String    @map("dedupe_key") @db.VarChar(191)
+  readAt        DateTime? @map("read_at")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+  deletedAt     DateTime? @map("deleted_at")
+
+  user        User         @relation(fields: [userId], references: [id])
+  appointment Appointment? @relation(fields: [appointmentId], references: [id])
+
+  @@unique([userId, dedupeKey])
+  @@index([userId, readAt])
+  @@map("notifications")
+}
+
+/// Vừa là hàng đợi gửi, vừa là lịch sử gửi.
+model EmailLog {
+  id               Int         @id @default(autoincrement())
+  senderId         Int         @map("sender_id")
+  recipients       Json
+  subject          String      @db.VarChar(255)
+  note             String?     @db.Text
+  dataSnapshot     Json        @map("data_snapshot")
+  attachmentFileId Int?        @map("attachment_file_id")
+  status           EmailStatus @default(QUEUED)
+  attempts         Int         @default(0)
+  nextAttemptAt    DateTime?   @map("next_attempt_at")
+  error            String?     @db.Text
+  sentAt           DateTime?   @map("sent_at")
+  createdAt        DateTime    @default(now()) @map("created_at")
+  updatedAt        DateTime    @updatedAt @map("updated_at")
+
+  sender     User        @relation(fields: [senderId], references: [id])
+  attachment StoredFile? @relation(fields: [attachmentFileId], references: [id])
+
+  @@index([status, nextAttemptAt])
+  @@index([senderId, createdAt])
+  @@map("email_logs")
+}
+
+model Setting {
+  key         String    @id @db.VarChar(128)
+  value       Json
+  description String?   @db.VarChar(255)
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+  deletedAt   DateTime? @map("deleted_at")
+
+  @@map("settings")
+}
+
+model Holiday {
+  id        Int       @id @default(autoincrement())
+  date      DateTime  @unique @db.Date
+  name      String    @db.VarChar(191)
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
+  deletedAt DateTime? @map("deleted_at")
+
+  @@map("holidays")
+}
+
+model AuditLog {
+  id         BigInt   @id @default(autoincrement())
+  userId     Int?     @map("user_id")
+  action     String   @db.VarChar(64)
+  resource   String   @db.VarChar(64)
+  resourceId String?  @map("resource_id") @db.VarChar(64)
+  detail     Json?
+  ip         String?  @db.VarChar(64)
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  user User? @relation(fields: [userId], references: [id])
+
+  @@index([resource, resourceId])
+  @@index([createdAt])
+  @@map("audit_logs")
+}
