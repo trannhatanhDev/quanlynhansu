@@ -351,7 +351,7 @@ describe('Excel', () => {
     'Nam',
     '01/02/1980',
     'KHOA',
-    'Tiến sĩ',
+    'ts',
     '',
     position,
     '',
@@ -397,6 +397,16 @@ describe('Excel', () => {
     expect(again.body).toMatchObject({ created: 0, appointmentsAdded: 0, failed: 5 });
   });
 
+  it('trình độ chỉ nhận giá trị trong danh mục', async () => {
+    const saved = await prisma.person.findUniqueOrThrow({ where: { nationalId: '001080000001' } });
+    expect(saved.qualifications).toBe('TS.');
+    const body = personBody('000000000999', ids.faculty);
+    await specialist
+      .post('/api/persons')
+      .send({ ...body, person: { ...body.person, qualifications: 'Thạc sĩ' } })
+      .expect(400);
+  });
+
   it('xuất danh sách giữ số 0 đầu CCCD và đúng phạm vi', async () => {
     const res = await binary(specialist, '/api/persons/export?q=001080000001').expect(200);
     const workbook = new ExcelJS.Workbook();
@@ -433,7 +443,7 @@ describe('mẫu và văn bản', () => {
     const body = personBody('000000000301', ids.faculty, 'Người Nhận Văn Bản');
     const res = await specialist
       .post('/api/persons')
-      .send({ ...body, person: { ...body.person, qualifications: 'PGS. TS.' } })
+      .send({ ...body, person: { ...body.person, qualifications: 'PGS.TS.' } })
       .expect(201);
     personId = res.body.id;
     appointmentId = res.body.appointments[0].id;
@@ -484,7 +494,7 @@ describe('mẫu và văn bản', () => {
       .expect(200);
     expect(form.body.values).toMatchObject({
       ho_ten: 'Người Nhận Văn Bản',
-      trinh_do: 'PGS. TS.',
+      trinh_do: 'PGS.TS.',
       so_qd_cu: 'QĐ-1',
       den_ngay: '2027-01-10',
       thoi_han: '05',

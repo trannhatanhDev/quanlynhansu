@@ -51,16 +51,6 @@ export type KnownField = keyof typeof FIELD_DICTIONARY;
 export const isKnownField = (name: string): name is KnownField =>
   Object.hasOwn(FIELD_DICTIONARY, name);
 
-export const ACADEMIC_TITLE_SUGGESTIONS = [
-  'GS. TS.',
-  'PGS. TS.',
-  'TS.',
-  'ThS.',
-  'GVC. ThS.',
-  'KS.',
-  'CN.',
-];
-
 const text = (max: number) =>
   z
     .string({ error: 'Bắt buộc nhập' })

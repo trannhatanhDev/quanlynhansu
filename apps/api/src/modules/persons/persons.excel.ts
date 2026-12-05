@@ -1,5 +1,6 @@
 import {
   GENDER_LABELS,
+  QUALIFICATIONS,
   addYearsToIsoDate,
   appointmentSchema,
   formatVietnameseDate,
@@ -77,6 +78,7 @@ export async function buildTemplate(prisma: PrismaClient): Promise<Buffer> {
       'Đơn vị ghi theo tên viết tắt, chức vụ ghi theo mã (xem sheet "Danh mục").',
       'Bỏ trống "Đơn vị bổ nhiệm": lấy đơn vị công tác. Bỏ trống "Số năm nhiệm kỳ": 5 năm.',
       'Bỏ trống "Ngày hết nhiệm kỳ": ngày bổ nhiệm cộng số năm nhiệm kỳ.',
+      `Trình độ: ${QUALIFICATIONS.join(', ')} (hoặc để trống).`,
       'Giới tính: Nam, Nữ hoặc Khác. Kiêm nhiệm: Có hoặc Không.',
       'Người đã có trong hệ thống: thông tin cá nhân không bị ghi đè, chỉ thêm lần bổ nhiệm mới.',
     ].map((line) => [line]),
@@ -174,6 +176,10 @@ const headerOf = (name: string) =>
 
 type ParsedRow = { person: PersonInput; appointment: AppointmentInput } | { errors: string[] };
 
+/** Bỏ qua khác biệt hoa thường, dấu chấm, khoảng trắng: "ths." là "ThS". */
+const loose = (value: string) => key(value).replace(/[s.]/g, '');
+const QUALIFICATION_BY_KEY = new Map<string, string>(QUALIFICATIONS.map((q) => [loose(q), q]));
+
 function parseRow(raw: RawRow, catalog: Catalog): ParsedRow {
   const errors: string[] = [];
   const lookup = (map: Map<string, number>, value: string, label: string) => {
@@ -210,7 +216,9 @@ function parseRow(raw: RawRow, catalog: Catalog): ParsedRow {
     gender,
     dob: raw.dob || null,
     unitId,
-    qualifications: raw.qualifications,
+    qualifications: raw.qualifications
+      ? (QUALIFICATION_BY_KEY.get(loose(raw.qualifications)) ?? raw.qualifications)
+      : null,
     retirementDate: raw.retirementDate || null,
   });
   const appointment = appointmentSchema.safeParse({

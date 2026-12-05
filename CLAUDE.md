@@ -172,7 +172,7 @@ Không xóa cứng; dùng `deleted_at`.
 - Giữ nguyên định dạng mẫu (thể thức NĐ 30/2020/NĐ-CP; văn bản Đảng theo hướng dẫn riêng). Code không tự đổi font, lề.
 - Thiếu trường bắt buộc thì chặn xuất, liệt kê trường thiếu. Số, ký hiệu văn bản để trống nếu chưa cấp.
 - Lưu `data_snapshot` và phiên bản mẫu để tái tạo được.
-- Xưng hô trong văn bản dùng học hàm, học vị (PGS. TS., TS., ThS.), ghi ở ô Trình độ của hồ sơ; điền cho `{trinh_do}` và `{ong_ba}`. `{ngay_thang_ky}` cho dòng "ngày … tháng … năm …".
+- Xưng hô trong văn bản dùng học hàm, học vị (PGS. TS., TS., ThS.), chọn ở ô Trình độ của hồ sơ theo danh mục cố định `PGS.TS., TS., ThS, KS, CN` (không gõ tự do); điền cho `{trinh_do}` và `{ong_ba}`. `{ngay_thang_ky}` cho dòng "ngày … tháng … năm …".
 - Người ký, chức vụ người ký: mặc định lấy từ cấu hình, sửa được khi tạo văn bản.
 - Từ điển trường ban đầu: `ho_ten, ong_ba, ngay_sinh, trinh_do, chuc_vu, don_vi, so_qd_cu, ngay_qd_cu, so_van_ban_den, ngay_van_ban_den, tu_ngay, den_ngay, thoi_han, so_van_ban, ngay_ky, nguoi_ky, chuc_vu_nguoi_ky`.
 

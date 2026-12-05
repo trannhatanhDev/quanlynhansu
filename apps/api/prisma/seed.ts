@@ -206,7 +206,7 @@ async function seedDemoData() {
           gender,
           dob,
           unitId,
-          qualifications: 'ThS.',
+          qualifications: 'ThS',
           retirementDate: nearRetirement ? addDays(endDate, 365) : addYears(dob, 62),
         },
       });

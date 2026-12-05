@@ -1,4 +1,5 @@
 import {
+  QUALIFICATIONS,
   formatVietnameseDate,
   type AppointmentDto,
   type DocumentDto,
@@ -23,6 +24,10 @@ const toStrings = (values: Values) =>
   Object.fromEntries(Object.entries(values).map(([k, v]) => [k, v == null ? '' : String(v)]));
 
 function FieldInput({ field, ...props }: { field: TemplateField; id?: string }) {
+  // Xưng hô chọn theo danh mục trình độ.
+  if (field.known && (field.name === 'trinh_do' || field.name === 'ong_ba')) {
+    return <Select {...props} options={QUALIFICATIONS.map((value) => ({ value, label: value }))} />;
+  }
   if (field.type === 'date') return <DateField {...props} />;
   if (field.type === 'number') return <InputNumber {...props} style={{ width: '100%' }} />;
   return <Input {...props} />;
@@ -157,7 +162,9 @@ function CreateDocumentModal({ person, onClose }: { person: PersonDetail; onClos
             key={`${appointmentId}-${templateId}`}
             form={form}
             layout="vertical"
-            initialValues={draft.data.values}
+            initialValues={Object.fromEntries(
+              Object.entries(draft.data.values).map(([k, v]) => [k, v || undefined]),
+            )}
             onFinish={(values) => setReview(toStrings(values))}
           >
             {fields.map((f) => (

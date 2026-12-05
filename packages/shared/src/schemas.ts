@@ -13,13 +13,6 @@ const text = (max: number) =>
     .trim()
     .min(1, 'Bắt buộc nhập')
     .max(max, `Tối đa ${max} ký tự`);
-const optionalText = (max: number) =>
-  z
-    .string()
-    .trim()
-    .max(max, `Tối đa ${max} ký tự`)
-    .nullish()
-    .transform((v) => v || null);
 const id = z.number({ error: 'Bắt buộc chọn' }).int().positive();
 export const isoDate = z
   .string({ error: 'Bắt buộc nhập' })
@@ -86,6 +79,9 @@ export const GENDER_LABELS = { MALE: 'Nam', FEMALE: 'Nữ', OTHER: 'Khác' } as 
 export const APPOINTMENT_STATUSES = ['ACTIVE', 'ENDED'] as const;
 export const APPOINTMENT_STATUS_LABELS = { ACTIVE: 'Đang giữ', ENDED: 'Đã kết thúc' } as const;
 
+/** Danh mục trình độ (học hàm, học vị), dùng để xưng hô trong văn bản. */
+export const QUALIFICATIONS = ['PGS.TS.', 'TS.', 'ThS', 'KS', 'CN'] as const;
+
 export const personSchema = z.object({
   nationalId,
   fullName: text(191),
@@ -95,7 +91,10 @@ export const personSchema = z.object({
     .transform((v) => v ?? null),
   dob: optionalDate,
   unitId: id,
-  qualifications: optionalText(191),
+  qualifications: z
+    .enum(QUALIFICATIONS, { error: `Chọn một trong: ${QUALIFICATIONS.join(', ')}` })
+    .nullish()
+    .transform((v) => v ?? null),
   retirementDate: optionalDate,
 });
 
