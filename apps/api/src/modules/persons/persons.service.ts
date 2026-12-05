@@ -147,7 +147,7 @@ export async function listPersons(prisma: PrismaClient, actor: Actor, query: Per
   ]);
   const items: PersonListItem[] = rows.map((p) => ({
     id: p.id,
-    nationalIdMasked: `••••••••${p.nationalId.slice(-4)}`,
+    nationalId: p.nationalId,
     fullName: p.fullName,
     unitName: p.unit?.name ?? '',
     positions: p.appointments

@@ -162,7 +162,7 @@ export function PersonsPage() {
               </>
             ),
           },
-          { title: 'Số CCCD', dataIndex: 'nationalIdMasked' },
+          { title: 'Số CCCD', dataIndex: 'nationalId' },
           { title: 'Đơn vị công tác', dataIndex: 'unitName' },
           {
             title: 'Chức vụ đang giữ',

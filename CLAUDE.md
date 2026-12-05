@@ -3,7 +3,7 @@
 Tài liệu đặc tả cho Claude Code. Giao tiếp, giao diện, thông báo lỗi dùng tiếng Việt; tên biến, bảng dùng tiếng Anh.
 
 ## 1. Mục tiêu và phạm vi
-- Trang quản trị: ADMIN tạo tài khoản Trưởng phòng, Chuyên viên quản lý nhân sự và gán quyền theo từng chức năng (mục 8.1).
+- Trang quản trị: ADMIN tạo tài khoản Lãnh đạo, Chuyên viên quản lý nhân sự và gán quyền theo từng chức năng (mục 8.1).
 - Admin tạo, quản lý hồ sơ từng cá nhân được bổ nhiệm.
 - **Phân hệ 1 – Bổ nhiệm mới:** CHƯA xây dựng. Chỉ để menu "Đang phát triển", thiết kế để thêm loại quy trình sau này.
 - **Phân hệ 2 – Bổ nhiệm lại:** quy trình 8 bước, sinh văn bản từ mẫu Word.
@@ -37,7 +37,7 @@ Mỗi module: `routes → service → repository`. Quy tắc nghiệp vụ khôn
 ### 4.1. Hồ sơ cá nhân (mẫu quản lý)
 | Trường | Kiểu | Ghi chú |
 |---|---|---|
-| Số CCCD (mã viên chức) | 12 chữ số | bắt buộc, duy nhất; mã định danh hồ sơ |
+| Số CCCD (mã viên chức) | 12 chữ số | bắt buộc, duy nhất; mã định danh hồ sơ; hiện đầy đủ, không che, với người có quyền xem |
 | Họ và tên | text | bắt buộc |
 | Chức vụ được bổ nhiệm | chọn từ danh mục | bắt buộc; admin tạo sẵn danh mục, không nhập tự do |
 | Thời gian bổ nhiệm | date | ngày bắt đầu nhiệm kỳ |
@@ -66,7 +66,7 @@ Danh mục chức vụ: cần quyền quản lý danh mục (mặc định chỉ
 
 Quy tắc chung:
 - Trạng thái bước: chưa làm → đang soạn → đã phát hành → hoàn thành.
-- Mỗi bước có khu vực **upload minh chứng** (nhiều file) và ô **tick "Hoàn thành"**. Chuyên viên quản lý nhân sự tự tick; app không tự chuyển trạng thái hoàn thành và không cần Trưởng phòng xác nhận.
+- Mỗi bước có khu vực **upload minh chứng** (nhiều file) và ô **tick "Hoàn thành"**. Chuyên viên quản lý nhân sự tự tick; app không tự chuyển trạng thái hoàn thành và không cần Lãnh đạo xác nhận.
 - Chỉ tick được khi bước có ít nhất 1 file minh chứng và các bước trước đã hoàn thành. Cột "Căn cứ" ở bảng trên là hướng dẫn, người tick tự đối chiếu; thiếu văn bản đầu vào hoặc số liệu thì cảnh báo, hỏi xác nhận, ghi chú lý do.
 - Ghi người tick, thời điểm. Bỏ tick = mở lại bước: cần quyền "Mở lại bước", ghi lý do; các bước sau giữ dữ liệu, gắn cờ "cần rà soát".
 - Bước sau chỉ mở khi bước trước đã tick Hoàn thành.
@@ -119,10 +119,10 @@ Tham chiếu Nghị định 259/2026/NĐ-CP, Điều 34–40 (viên chức quả
 
 Mọi mục lọc được theo đơn vị, chức vụ, năm/nhiệm kỳ; bấm số liệu mở danh sách; xuất Excel.
 
-### 4.6. Gửi email báo cáo cho Trưởng phòng
+### 4.6. Gửi email báo cáo cho Lãnh đạo
 - Nút **"Gửi email báo cáo"** trên Dashboard, người có quyền này mới thấy (mặc định Chuyên viên).
 - Bấm nút → màn xem trước (người nhận, tiêu đề, nội dung, tệp đính kèm, ghi chú thêm) → xác nhận gửi.
-- Người nhận: Trưởng phòng đang hoạt động, phụ trách đơn vị trong phạm vi báo cáo; lấy từ tài khoản, không nhập địa chỉ tự do.
+- Người nhận: Lãnh đạo đang hoạt động, phụ trách đơn vị trong phạm vi báo cáo; lấy từ tài khoản, không nhập địa chỉ tự do.
 - Dữ liệu lấy **tại thời điểm bấm gửi**, trong phạm vi đơn vị của người gửi; ghi rõ ngày giờ chốt số liệu.
 - Nội dung: số liệu tổng quan; hồ sơ quá hạn, trễ thông báo, sắp hết nhiệm kỳ (180/120/90 ngày); tiến độ từng hồ sơ bổ nhiệm lại theo bước; các bước vừa hoàn thành, ai tick; link vào app.
 - Đính kèm Excel chi tiết. Không kèm file minh chứng, phiếu chi tiết và dữ liệu quy hoạch.
@@ -203,12 +203,12 @@ Không xóa cứng; dùng `deleted_at`.
 - Không commit dữ liệu thật. Seed dùng dữ liệu giả.
 
 ### 8.1. Phân quyền
-Vai trò: `ADMIN` (quản trị hệ thống), `MANAGER` (Trưởng phòng), `SPECIALIST` (Chuyên viên quản lý nhân sự).
+Vai trò: `ADMIN` (quản trị hệ thống), `MANAGER` (Lãnh đạo), `SPECIALIST` (Chuyên viên quản lý nhân sự).
 
 ADMIN: tạo, sửa, khóa tài khoản; đặt lại mật khẩu; gán vai trò, đơn vị phụ trách và quyền. Mỗi vai trò có bộ quyền mặc định, ADMIN chỉnh thêm/bớt cho từng người trên bảng tích chọn (chức năng × thao tác).
 
 Quyền mặc định (X = có; ADMIN đổi được):
-| Chức năng | Thao tác | Trưởng phòng | Chuyên viên |
+| Chức năng | Thao tác | Lãnh đạo | Chuyên viên |
 |---|---|---|---|
 | Dashboard, cảnh báo, timeline | xem | X | X |
 | Hồ sơ cá nhân, minh chứng | xem | X | X |
@@ -239,7 +239,7 @@ Làm từng giai đoạn; xong thì chạy test, tóm tắt và **dừng chờ x
 - [ ] P5: bước 6–8, cập nhật lịch sử bổ nhiệm.
 - [ ] P6: quy tắc thời hạn, cảnh báo, dashboard tổng quan, timeline.
 - [ ] P6b: quản lý quy hoạch theo nhiệm kỳ.
-- [ ] P6c: email báo cáo cho Trưởng phòng, lịch sử gửi.
+- [ ] P6c: email báo cáo cho Lãnh đạo, lịch sử gửi.
 - [ ] P7: audit log, backup, hướng dẫn triển khai.
 
 ## 10. Tiêu chí nghiệm thu
@@ -250,7 +250,7 @@ Làm từng giai đoạn; xong thì chạy test, tóm tắt và **dừng chờ x
 - Cảnh báo xuất hiện đúng ở các mốc 180/120/90 ngày; timeline khớp lịch sử quyết định.
 - Test biên: đúng 90 ngày; đúng 24/18 tháng; phiếu đúng 50%; hạn quyết định rơi sau ngày nghỉ.
 - Văn bản xuất ra mở được bằng Word hoặc Excel, không còn placeholder, đúng định dạng mẫu.
-- Email báo cáo đến đúng Trưởng phòng, số liệu khớp Dashboard tại thời điểm gửi.
+- Email báo cáo đến đúng Lãnh đạo, số liệu khớp Dashboard tại thời điểm gửi.
 - Người không có quyền không xem, tải được hồ sơ; gọi thẳng API cũng bị từ chối.
 - Đổi quyền trên trang quản trị có tác dụng ngay.
 

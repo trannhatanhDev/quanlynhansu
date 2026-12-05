@@ -63,8 +63,7 @@ export interface AppointmentDto {
 
 export interface PersonListItem {
   id: number;
-  /** Đã che, chỉ còn 4 số cuối. */
-  nationalIdMasked: string;
+  nationalId: string;
   fullName: string;
   unitName: string;
   positions: { positionName: string; unitName: string; endDate: string }[];

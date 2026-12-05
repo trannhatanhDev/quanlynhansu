@@ -12,7 +12,7 @@ describe('quyền mặc định (mục 8.1)', () => {
     expect(codes('ADMIN')).toHaveLength(PERMISSIONS.length);
   });
 
-  it('Trưởng phòng', () => {
+  it('Lãnh đạo', () => {
     expect(codes('MANAGER')).toEqual([
       'dashboard:view',
       'email_report:history',

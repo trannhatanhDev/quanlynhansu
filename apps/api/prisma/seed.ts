@@ -148,7 +148,7 @@ function todayInVietnam(): Date {
 
 async function seedDemoData() {
   const userPassword = password.parse(env.SEED_USER_PASSWORD);
-  const manager = await ensureUser('truongphong', 'Trưởng phòng Mẫu', 'MANAGER', userPassword);
+  const manager = await ensureUser('truongphong', 'Lãnh đạo Mẫu', 'MANAGER', userPassword);
   const specialist = await ensureUser('chuyenvien', 'Chuyên viên Mẫu', 'SPECIALIST', userPassword);
 
   const school = await ensureUnit('Trường Mẫu', 'TM', null);

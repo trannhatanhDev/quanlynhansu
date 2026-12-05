@@ -166,9 +166,9 @@ describe('phân quyền và phạm vi đơn vị', () => {
     expect(list.body.total).toBe(0);
   });
 
-  it('danh sách che số CCCD', async () => {
+  it('danh sách hiện đủ số CCCD', async () => {
     const list = await manager.get('/api/persons').expect(200);
-    expect(JSON.stringify(list.body)).not.toContain('000000000101');
+    expect(list.body.items[0].nationalId).toBe('000000000101');
   });
 
   it('kiêm nhiệm: đơn vị kiêm nhiệm xem được nhưng không sửa được', async () => {
