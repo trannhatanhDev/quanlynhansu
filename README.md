@@ -1,7 +1,7 @@
 # Ứng dụng Quản lý bổ nhiệm
 
 Đặc tả: [CLAUDE.md](CLAUDE.md). Đã có: khung dự án (P0); đăng nhập, phân quyền, đơn vị, danh mục chức vụ, hồ sơ cá nhân,
-minh chứng, nhập/xuất Excel (P1).
+minh chứng, nhập/xuất Excel (P1); quản lý mẫu và sinh văn bản (P2).
 
 ## Yêu cầu
 
@@ -46,6 +46,19 @@ Mọi tài khoản phải đổi mật khẩu ở lần đăng nhập đầu. Sa
 Lãnh đạo, Chuyên viên chỉ thấy hồ sơ thuộc đơn vị phụ trách (gồm đơn vị con).
 
 Môi trường thật: đặt `SEED_DEMO_DATA=false`.
+
+## Mẫu văn bản
+
+Import tại **Quản trị → Mẫu văn bản** (mẫu phát triển: `samples/CV01.docx`).
+
+- Trường viết dạng `{ho_ten}` (chữ thường không dấu, số, dấu _). Bảng lặp: `{#ds}...{/ds}`;
+  trong Excel phải mở và đóng trên cùng một dòng.
+- Trường ngoài từ điển được báo để đặt nhãn, kiểu; người tạo văn bản nhập tay.
+- Dữ liệu cho bảng lặp sẽ có ở P4.
+- Mẫu Excel: chưa tự dịch định dạng có điều kiện, vùng đặt tên và công thức sang sheet khác
+  khi chèn dòng.
+
+Tạo văn bản tại trang chi tiết hồ sơ, mục **Văn bản đã tạo**.
 
 ## Kiểm tra
 

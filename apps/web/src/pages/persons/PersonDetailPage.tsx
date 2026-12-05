@@ -25,6 +25,7 @@ import { Link, useLocation, useParams } from 'react-router';
 import { api } from '../../api/client';
 import { useCan, useSave } from '../../api/hooks';
 import { AppointmentFields, PersonFields, suggestEndDate } from '../../components/person-forms';
+import { DocumentsPanel } from './DocumentsPanel';
 import { FilesPanel } from './FilesPanel';
 
 function EditPersonModal({ person, onClose }: { person: PersonDetail; onClose: () => void }) {
@@ -154,7 +155,11 @@ export function PersonDetailPage() {
             },
             { key: 'dob', label: 'Ngày sinh', children: date(person.dob) || '—' },
             { key: 'unit', label: 'Đơn vị công tác', children: person.unitName ?? '—' },
-            { key: 'qual', label: 'Trình độ', children: person.qualifications ?? '—' },
+            {
+              key: 'qual',
+              label: 'Trình độ (học hàm, học vị)',
+              children: person.qualifications ?? '—',
+            },
             { key: 'ret', label: 'Ngày nghỉ hưu', children: date(person.retirementDate) || '—' },
           ]}
         />
@@ -207,6 +212,15 @@ export function PersonDetailPage() {
           ]}
         />
       </Card>
+
+      {can('reappointment:view') && (
+        <Card title="Văn bản đã tạo">
+          <DocumentsPanel
+            person={person}
+            editable={can('reappointment:process') && person.inEditScope && !person.deactivated}
+          />
+        </Card>
+      )}
 
       <Card title="File hồ sơ minh chứng">
         <FilesPanel personId={person.id} editable={editable} />

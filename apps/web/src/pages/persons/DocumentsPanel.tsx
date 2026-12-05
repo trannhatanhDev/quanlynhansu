@@ -1,0 +1,228 @@
+import {
+  formatVietnameseDate,
+  type AppointmentDto,
+  type DocumentDto,
+  type DocumentFormDto,
+  type PersonDetail,
+  type TemplateDto,
+  type TemplateField,
+} from '@qlns/shared';
+import { useQuery } from '@tanstack/react-query';
+import { Alert, Button, Descriptions, Form, Input, InputNumber, Modal, Select, Table } from 'antd';
+import { useState } from 'react';
+import { api } from '../../api/client';
+import { useCan, useSave } from '../../api/hooks';
+import { DateField } from '../../components/fields';
+
+type Values = Record<string, string | number | null | undefined>;
+
+const appointmentLabel = (a: AppointmentDto) =>
+  `${a.positionName} – ${a.unitName} (đến ${formatVietnameseDate(a.endDate)})`;
+
+const toStrings = (values: Values) =>
+  Object.fromEntries(Object.entries(values).map(([k, v]) => [k, v == null ? '' : String(v)]));
+
+function FieldInput({ field, ...props }: { field: TemplateField; id?: string }) {
+  if (field.type === 'date') return <DateField {...props} />;
+  if (field.type === 'number') return <InputNumber {...props} style={{ width: '100%' }} />;
+  return <Input {...props} />;
+}
+
+function CreateDocumentModal({ person, onClose }: { person: PersonDetail; onClose: () => void }) {
+  const [form] = Form.useForm<Values>();
+  const [appointmentId, setAppointmentId] = useState(
+    person.appointments.find((a) => a.status === 'ACTIVE')?.id,
+  );
+  const [templateId, setTemplateId] = useState<number>();
+  // Khác null: đang ở bước xem lại.
+  const [review, setReview] = useState<Record<string, string> | null>(null);
+
+  const templates = useQuery({
+    queryKey: ['templates'],
+    queryFn: () => api.get<TemplateDto[]>('/templates'),
+  });
+  const draft = useQuery({
+    queryKey: ['document-form', appointmentId, templateId],
+    queryFn: () =>
+      api.get<DocumentFormDto>(
+        `/documents/form?appointmentId=${appointmentId}&templateId=${templateId}`,
+      ),
+    enabled: !!appointmentId && !!templateId,
+    staleTime: 0,
+    gcTime: 0,
+  });
+
+  const create = useSave(
+    (values: Record<string, string>) =>
+      api.post<{ id: number }>('/documents', { appointmentId, templateId, values }),
+    { success: 'Đã tạo văn bản.', invalidate: ['documents'], onDone: onClose },
+  );
+
+  const fields = draft.data?.fields.filter((f) => f.list === null) ?? [];
+  const hasList = draft.data?.fields.some((f) => f.list !== null);
+
+  return (
+    <Modal
+      title={review ? 'Xem lại trước khi xuất' : 'Tạo văn bản'}
+      open
+      width={760}
+      onCancel={onClose}
+      footer={
+        review
+          ? [
+              <Button key="back" onClick={() => setReview(null)}>
+                Quay lại sửa
+              </Button>,
+              <Button
+                key="create"
+                type="primary"
+                loading={create.isPending}
+                onClick={() => create.mutate(review)}
+              >
+                Xuất {draft.data?.format === 'XLSX' ? 'Excel' : 'Word'}
+              </Button>,
+            ]
+          : [
+              <Button key="close" onClick={onClose}>
+                Đóng
+              </Button>,
+              <Button
+                key="next"
+                type="primary"
+                disabled={!draft.data || hasList}
+                onClick={() => form.submit()}
+              >
+                Xem lại
+              </Button>,
+            ]
+      }
+    >
+      {review ? (
+        <Descriptions
+          column={1}
+          size="small"
+          bordered
+          items={fields.map((f) => ({
+            key: f.name,
+            label: f.label,
+            children:
+              f.type === 'date'
+                ? formatVietnameseDate(review[f.name]) || '(để trống)'
+                : review[f.name] || '(để trống)',
+          }))}
+        />
+      ) : null}
+
+      <div style={{ display: review ? 'none' : undefined }}>
+        <Form layout="vertical">
+          <Form.Item label="Lần bổ nhiệm">
+            <Select
+              aria-label="Lần bổ nhiệm"
+              value={appointmentId}
+              onChange={setAppointmentId}
+              options={person.appointments.map((a) => ({
+                value: a.id,
+                label: appointmentLabel(a),
+              }))}
+            />
+          </Form.Item>
+          <Form.Item label="Mẫu văn bản">
+            <Select
+              aria-label="Mẫu văn bản"
+              placeholder="Chọn mẫu"
+              loading={templates.isLoading}
+              value={templateId}
+              onChange={setTemplateId}
+              options={templates.data
+                ?.filter((t) => t.active)
+                .map((t) => ({
+                  value: t.id,
+                  label: `${t.code} – ${t.name}${t.current ? '' : ' (chưa có file mẫu)'}`,
+                  disabled: !t.current,
+                }))}
+            />
+          </Form.Item>
+        </Form>
+
+        {draft.error && <Alert type="error" showIcon title={draft.error.message} />}
+        {hasList && (
+          <Alert
+            type="warning"
+            showIcon
+            title="Mẫu có bảng lặp, dữ liệu cho bảng lặp sẽ được hỗ trợ ở giai đoạn P4."
+          />
+        )}
+        {draft.data && !hasList && (
+          <Form
+            key={`${appointmentId}-${templateId}`}
+            form={form}
+            layout="vertical"
+            initialValues={draft.data.values}
+            onFinish={(values) => setReview(toStrings(values))}
+          >
+            {fields.map((f) => (
+              <Form.Item
+                key={f.name}
+                name={f.name}
+                label={f.label}
+                rules={f.required ? [{ required: true, message: 'Bắt buộc nhập' }] : []}
+              >
+                <FieldInput field={f} />
+              </Form.Item>
+            ))}
+          </Form>
+        )}
+      </div>
+    </Modal>
+  );
+}
+
+export function DocumentsPanel({ person, editable }: { person: PersonDetail; editable: boolean }) {
+  const can = useCan();
+  const [creating, setCreating] = useState(false);
+  const { data, isLoading } = useQuery({
+    queryKey: ['documents', person.id],
+    queryFn: () => api.get<DocumentDto[]>(`/documents?personId=${person.id}`),
+  });
+  const download = useSave((d: DocumentDto) => api.download(`/documents/${d.id}/file`, d.fileName));
+
+  return (
+    <>
+      {editable && (
+        <Button type="primary" onClick={() => setCreating(true)} style={{ marginBottom: 16 }}>
+          Tạo văn bản
+        </Button>
+      )}
+      <Table<DocumentDto>
+        size="small"
+        rowKey="id"
+        loading={isLoading}
+        dataSource={data}
+        scroll={{ x: true }}
+        pagination={{ pageSize: 10, hideOnSinglePage: true }}
+        columns={[
+          { title: 'Mẫu', render: (_, d) => `${d.templateCode} (v${d.version})` },
+          { title: 'Tên mẫu', dataIndex: 'templateName' },
+          { title: 'Số văn bản', dataIndex: 'number' },
+          { title: 'Ngày ký', dataIndex: 'date', render: formatVietnameseDate },
+          { title: 'Người tạo', dataIndex: 'createdBy' },
+          {
+            title: 'Thời điểm',
+            dataIndex: 'createdAt',
+            render: (value: string) => new Date(value).toLocaleString('vi-VN'),
+          },
+          {
+            title: '',
+            render: (_, d) =>
+              can('file:export') && (
+                <Button type="link" size="small" onClick={() => download.mutate(d)}>
+                  Tải về
+                </Button>
+              ),
+          },
+        ]}
+      />
+      {creating && <CreateDocumentModal person={person} onClose={() => setCreating(false)} />}
+    </>
+  );
+}

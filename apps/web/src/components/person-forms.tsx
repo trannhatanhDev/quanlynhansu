@@ -1,11 +1,22 @@
 import {
   APPOINTMENT_STATUSES,
   APPOINTMENT_STATUS_LABELS,
+  ACADEMIC_TITLE_SUGGESTIONS,
   GENDERS,
   GENDER_LABELS,
   addYearsToIsoDate,
 } from '@qlns/shared';
-import { Checkbox, Col, Form, Input, InputNumber, Row, Select, type FormInstance } from 'antd';
+import {
+  AutoComplete,
+  Checkbox,
+  Col,
+  Form,
+  Input,
+  InputNumber,
+  Row,
+  Select,
+  type FormInstance,
+} from 'antd';
 import { usePositions } from '../api/hooks';
 import { DateField, UnitSelect } from './fields';
 
@@ -54,8 +65,15 @@ export function PersonFields({ prefix = [] }: { prefix?: string[] }) {
         </Form.Item>
       </Col>
       <Col span={24}>
-        <Form.Item name={path(prefix, 'qualifications')} label="Trình độ">
-          <Input maxLength={191} />
+        <Form.Item
+          name={path(prefix, 'qualifications')}
+          label="Trình độ (học hàm, học vị)"
+          extra="Dùng để xưng hô trong văn bản, ví dụ: PGS. TS."
+        >
+          <AutoComplete
+            maxLength={191}
+            options={ACADEMIC_TITLE_SUGGESTIONS.map((value) => ({ value }))}
+          />
         </Form.Item>
       </Col>
     </Row>
