@@ -86,6 +86,9 @@ export const templateFieldsSchema = z.object({
 export const createDocumentSchema = z.object({
   appointmentId: z.number().int().positive(),
   templateId: z.number().int().positive(),
+  /** Có khi tạo từ một bước của quy trình. */
+  caseId: z.number().int().positive().optional(),
+  stepNo: z.number().int().min(1).max(8).optional(),
   values: z.record(z.string(), z.string().max(5000)),
 });
 

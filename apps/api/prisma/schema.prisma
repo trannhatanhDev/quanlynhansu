@@ -403,6 +403,8 @@ model Case {
   notifyDue     DateTime?  @map("notify_due") @db.Date
   decisionDue   DateTime?  @map("decision_due") @db.Date
   stopReason    String?    @map("stop_reason") @db.Text
+  /// Lý do vẫn mở quy trình khi có cảnh báo điều kiện.
+  openNote      String?    @map("open_note") @db.Text
   stoppedAt     DateTime?  @map("stopped_at")
   createdAt     DateTime   @default(now()) @map("created_at")
   updatedAt     DateTime   @updatedAt @map("updated_at")
@@ -421,17 +423,20 @@ model Case {
 }
 
 model CaseStep {
-  id          Int        @id @default(autoincrement())
-  caseId      Int        @map("case_id")
-  stepNo      Int        @map("step_no")
-  status      StepStatus @default(NOT_STARTED)
-  doneById    Int?       @map("done_by")
-  doneAt      DateTime?  @map("done_at")
-  needsReview Boolean    @default(false) @map("needs_review")
-  note        String?    @db.Text
-  createdAt   DateTime   @default(now()) @map("created_at")
-  updatedAt   DateTime   @updatedAt @map("updated_at")
-  deletedAt   DateTime?  @map("deleted_at")
+  /// Số, ngày văn bản đã phát hành của bước.
+  outputNumber String?    @map("output_number") @db.VarChar(64)
+  outputDate   DateTime?  @map("output_date") @db.Date
+  id           Int        @id @default(autoincrement())
+  caseId       Int        @map("case_id")
+  stepNo       Int        @map("step_no")
+  status       StepStatus @default(NOT_STARTED)
+  doneById     Int?       @map("done_by")
+  doneAt       DateTime?  @map("done_at")
+  needsReview  Boolean    @default(false) @map("needs_review")
+  note         String?    @db.Text
+  createdAt    DateTime   @default(now()) @map("created_at")
+  updatedAt    DateTime   @updatedAt @map("updated_at")
+  deletedAt    DateTime?  @map("deleted_at")
 
   case         Case          @relation(fields: [caseId], references: [id])
   doneBy       User?         @relation(fields: [doneById], references: [id])

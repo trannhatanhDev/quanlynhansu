@@ -14,6 +14,7 @@ import { fileRoutes, personFileRoutes } from './modules/files/files.routes.js';
 import { healthRoutes } from './modules/health/health.routes.js';
 import type { DatabasePing } from './modules/health/health.service.js';
 import { personRoutes } from './modules/persons/persons.routes.js';
+import { reappointmentRoutes } from './modules/reappointments/reappointments.routes.js';
 import { userRoutes } from './modules/users/users.routes.js';
 
 export interface AppDependencies {
@@ -36,6 +37,7 @@ function apiRoutes(context: AppContext): Router {
   router.use('/files', requireLogin, fileRoutes(context));
   router.use('/templates', requireLogin, templateRoutes(context));
   router.use('/documents', requireLogin, documentRoutes(context));
+  router.use('/reappointments', requireLogin, reappointmentRoutes(context));
   router.use('/settings/signer', requireLogin, signerRoutes(context));
   return router;
 }

@@ -18,7 +18,9 @@ import { actorOf, idParam, type Actor, type AppContext } from '../../lib/context
 import { toDateOrNull, toIso, toIsoOrNull } from '../../lib/date.js';
 import { requirePermission } from '../../middleware/auth.js';
 import { loadFile, saveFile } from '../../storage/files.js';
+import { assertEditable } from '../../workflow/reappointment.js';
 import { findEditable, findViewable } from '../persons/persons.service.js';
+import { loadCase, touchStep } from '../reappointments/reappointments.service.js';
 import { OFFICE_MIME, fieldsOf } from '../templates/templates.routes.js';
 
 export const SIGNER_KEY = 'document.signer';
@@ -60,12 +62,51 @@ export function documentRoutes({ prisma, storageDir }: AppContext): Router {
     return { appointment, person, template, version, fields: fieldsOf(version.placeholders) };
   }
 
+  /** Tạo từ quy trình: đúng lần bổ nhiệm, bước còn thao tác được, mẫu thuộc bước đó. */
+  async function caseContext(
+    db: Prisma.TransactionClient,
+    actor: Actor,
+    target: { caseId: number; stepNo: number; appointmentId: number; templateStep: number | null },
+  ) {
+    const { row, states, stepId } = await loadCase(db, actor, target.caseId);
+    if (row.appointmentId !== target.appointmentId) {
+      throw new AppError(400, 'CASE_MISMATCH', 'Quy trình không thuộc lần bổ nhiệm này.');
+    }
+    if (target.templateStep !== null && target.templateStep !== target.stepNo) {
+      throw new AppError(400, 'TEMPLATE_STEP', 'Mẫu không dùng cho bước này.');
+    }
+    return {
+      state: assertEditable(row.status, states, target.stepNo),
+      stepId: stepId(target.stepNo),
+    };
+  }
+
   router.get('/form', create, async (req, res) => {
+    const actor = actorOf(req);
     const { appointment, person, template, version, fields } = await source(
-      actorOf(req),
+      actor,
       idParam(req.query.appointmentId),
       idParam(req.query.templateId),
     );
+    // Số, ngày văn bản đã nhập ở bước được tự đưa vào form.
+    let fromCase: Record<string, string> = {};
+    if (req.query.caseId) {
+      const { state } = await prisma.$transaction((tx) =>
+        caseContext(tx, actor, {
+          caseId: idParam(req.query.caseId),
+          stepNo: idParam(req.query.stepNo),
+          appointmentId: appointment.id,
+          templateStep: template.stepNo,
+        }),
+      );
+      fromCase = {
+        so_van_ban_den: state.input.number ?? '',
+        ngay_van_ban_den: state.input.date ?? '',
+        so_van_ban: state.output.number ?? '',
+        ngay_ky: state.output.date ?? '',
+        ngay_thang_ky: state.output.date ?? '',
+      };
+    }
     const { name: signerName, title: signerTitle } = await signer();
     const known: Record<string, string> = {
       ho_ten: person.fullName,
@@ -82,6 +123,7 @@ export function documentRoutes({ prisma, storageDir }: AppContext): Router {
       thoi_han: String(appointment.termYears).padStart(2, '0'),
       nguoi_ky: signerName,
       chuc_vu_nguoi_ky: signerTitle,
+      ...fromCase,
     };
     const values = Object.fromEntries(
       fields.filter((f) => f.known).map((f) => [f.name, known[f.name] ?? '']),
@@ -106,6 +148,15 @@ export function documentRoutes({ prisma, storageDir }: AppContext): Router {
       input.templateId,
     );
     const data = formatValues(fields, input.values);
+    const target = input.caseId
+      ? {
+          caseId: input.caseId,
+          stepNo: input.stepNo ?? 0,
+          appointmentId: appointment.id,
+          templateStep: template.stepNo,
+        }
+      : null;
+    if (target) await prisma.$transaction((tx) => caseContext(tx, actor, target));
     const content = await loadFile(storageDir, version.file.path);
     const output =
       version.format === 'DOCX'
@@ -132,8 +183,13 @@ export function documentRoutes({ prisma, storageDir }: AppContext): Router {
             uploadedById: actor.userId,
           },
         });
+        if (target) {
+          const { state, stepId } = await caseContext(tx, actor, target);
+          await touchStep(tx, stepId, state);
+        }
         const saved = await tx.document.create({
           data: {
+            caseId: target?.caseId,
             appointmentId: appointment.id,
             templateVersionId: version.id,
             number: input.values.so_van_ban?.trim() || null,
@@ -154,7 +210,13 @@ export function documentRoutes({ prisma, storageDir }: AppContext): Router {
           action: 'create',
           resource: 'document',
           resourceId: saved.id,
-          detail: { template: template.code, version: version.version, personId: person.id },
+          detail: {
+            template: template.code,
+            version: version.version,
+            personId: person.id,
+            caseId: target?.caseId,
+            stepNo: target?.stepNo,
+          },
           ip: actor.ip,
         });
         return saved;

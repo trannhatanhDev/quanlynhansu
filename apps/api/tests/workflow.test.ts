@@ -1,0 +1,103 @@
+import type { StepStatusCode } from '@qlns/shared';
+import { describe, expect, it } from 'vitest';
+import { addMonths, checkEligibility, type EligibilityInput } from '../src/rules/eligibility.js';
+import {
+  assertCanComplete,
+  assertEditable,
+  currentStep,
+  planReopen,
+  type StepState,
+} from '../src/workflow/reappointment.js';
+
+const base: EligibilityInput = {
+  today: '2026-12-05',
+  endDate: '2027-01-10',
+  termYears: 5,
+  retirementDate: '2040-01-01',
+  minMonthsByTerm: { '5': 24, '3': 18 },
+  suspensions: [],
+};
+
+describe('điều kiện mở quy trình', () => {
+  it('đúng 24 tháng (5 năm) và 18 tháng (3 năm) thì được mở, thiếu một ngày thì chặn', () => {
+    for (const [termYears, months] of [
+      [5, 24],
+      [3, 18],
+    ] as const) {
+      const exact = addMonths(base.endDate, months);
+      expect(checkEligibility({ ...base, termYears, retirementDate: exact }).blockers).toEqual([]);
+      const short = new Date(Date.parse(exact) - 86_400_000).toISOString().slice(0, 10);
+      expect(checkEligibility({ ...base, termYears, retirementDate: short }).blockers).toHaveLength(
+        1,
+      );
+    }
+  });
+
+  it('thiếu ngày nghỉ hưu hoặc nhiệm kỳ chưa cấu hình thì chỉ cảnh báo', () => {
+    expect(checkEligibility({ ...base, retirementDate: null })).toMatchObject({
+      blockers: [],
+      warnings: [expect.stringContaining('ngày nghỉ hưu')],
+    });
+    expect(checkEligibility({ ...base, termYears: 4 }).warnings).toHaveLength(1);
+  });
+
+  it('tạm hoãn chỉ chặn khi đang trong thời gian', () => {
+    const suspension = { reasonType: 'MATERNITY' as const, fromDate: '2026-12-05', toDate: null };
+    expect(checkEligibility({ ...base, suspensions: [suspension] }).blockers).toHaveLength(1);
+    expect(
+      checkEligibility({
+        ...base,
+        suspensions: [{ ...suspension, fromDate: '2026-01-01', toDate: '2026-12-04' }],
+      }).blockers,
+    ).toEqual([]);
+  });
+});
+
+const make = (statuses: StepStatusCode[]): StepState[] =>
+  Array.from({ length: 8 }, (_, i) => ({
+    stepNo: i + 1,
+    status: statuses[i] ?? 'NOT_STARTED',
+    needsReview: false,
+    evidenceCount: 1,
+    input: { number: '1', date: '2026-01-01', result: 'AGREE' as const },
+    output: { number: '2', date: '2026-01-02' },
+  }));
+const ok = { confirm: false, note: '' };
+
+describe('máy trạng thái', () => {
+  it('bước sau khoá khi bước trước chưa hoàn thành; bước 5 chưa xây dựng', () => {
+    expect(() => assertEditable('IN_PROGRESS', make(['DRAFTING']), 2)).toThrow(/bước trước/);
+    const done = make(['COMPLETED', 'COMPLETED', 'COMPLETED', 'COMPLETED']);
+    expect(() => assertEditable('IN_PROGRESS', done, 5)).toThrow(/chưa được xây dựng/);
+    expect(currentStep(done)).toBe(5);
+  });
+
+  it('không tick khi thiếu minh chứng hoặc cấp trên không đồng ý', () => {
+    const steps = make(['DRAFTING']);
+    steps[0]!.evidenceCount = 0;
+    expect(() => assertCanComplete('IN_PROGRESS', steps, 1, ok)).toThrow(/minh chứng/);
+    steps[0]!.evidenceCount = 1;
+    steps[0]!.input.result = 'DISAGREE';
+    expect(() => assertCanComplete('IN_PROGRESS', steps, 1, ok)).toThrow(/không đồng ý/);
+  });
+
+  it('thiếu số liệu thì phải xác nhận và ghi lý do', () => {
+    const steps = make(['DRAFTING']);
+    steps[0]!.output = { number: null, date: null };
+    expect(() => assertCanComplete('IN_PROGRESS', steps, 1, ok)).toThrow(/xác nhận/);
+    expect(() => assertCanComplete('IN_PROGRESS', steps, 1, { confirm: true, note: '' })).toThrow();
+    expect(() =>
+      assertCanComplete('IN_PROGRESS', steps, 1, { confirm: true, note: 'Bổ sung sau' }),
+    ).not.toThrow();
+  });
+
+  it('hồ sơ tạm dừng thì không thao tác được', () => {
+    expect(() => assertEditable('SUSPENDED', make([]), 1)).toThrow(/tạm dừng/);
+  });
+
+  it('mở lại bước gắn cờ các bước sau đã có dữ liệu', () => {
+    const steps = make(['COMPLETED', 'COMPLETED', 'DRAFTING']);
+    expect(planReopen('IN_PROGRESS', steps, 1)).toEqual({ status: 'ISSUED', flag: [2, 3] });
+    expect(() => planReopen('IN_PROGRESS', steps, 3)).toThrow(/chưa hoàn thành/);
+  });
+});

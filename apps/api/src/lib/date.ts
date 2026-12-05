@@ -14,3 +14,8 @@ export function toIso(value: Date): string {
 export function toIsoOrNull(value: Date | null): string | null {
   return value ? toIso(value) : null;
 }
+
+/** Ngày hôm nay theo giờ Việt Nam. */
+export function todayIso(): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date());
+}

@@ -1,0 +1,196 @@
+/** Quy trình bổ nhiệm lại 8 bước (CLAUDE.md mục 4.2). */
+import { z } from 'zod';
+import { isoDate } from './schemas.js';
+
+export interface StepDefinition {
+  no: number;
+  name: string;
+  /** Văn bản đầu vào cần ghi số, ngày; null = bước không có văn bản đến. */
+  input: string | null;
+  /** Đầu vào có kết quả đồng ý / không đồng ý của cấp trên. */
+  hasResult: boolean;
+  /** Căn cứ để người xử lý tự đối chiếu trước khi tick. */
+  basis: string;
+}
+
+const step = (
+  no: number,
+  name: string,
+  input: string | null,
+  basis: string,
+  hasResult = false,
+): StepDefinition => ({ no, name, input, basis, hasResult });
+
+export const REAPPOINT_STEPS: readonly StepDefinition[] = [
+  step(1, 'Thông báo', null, 'Đã phát hành'),
+  step(2, 'Xin chủ trương Đảng ủy Trường', 'Tờ trình phản hồi của đơn vị', 'Đã trình'),
+  step(3, 'Xin chủ trương ĐHĐN', 'Biên bản họp Đảng ủy', 'Đảng ủy đồng ý', true),
+  step(4, 'Kế hoạch', 'Công văn phản hồi của ĐHĐN', 'ĐHĐN đồng ý', true),
+  step(5, 'Hội nghị, kiểm phiếu', null, 'Đủ kết quả các hội nghị'),
+  step(6, 'Xin ý kiến Đảng ủy Trường', null, 'Có ý kiến đồng ý (upload)'),
+  step(7, 'Đề nghị ĐHĐN phê duyệt', 'Ý kiến Đảng ủy', 'Đã trình'),
+  step(8, 'Quyết định', 'Công văn phản hồi của ĐHĐN', 'Đã ban hành'),
+];
+
+/** Bước đã xây dựng; các bước sau thuộc P4, P5. */
+export const LAST_AVAILABLE_STEP = 4;
+
+export const STEP_STATUS_LABELS = {
+  NOT_STARTED: 'Chưa làm',
+  DRAFTING: 'Đang soạn',
+  ISSUED: 'Đã phát hành',
+  COMPLETED: 'Hoàn thành',
+} as const;
+export type StepStatusCode = keyof typeof STEP_STATUS_LABELS;
+
+export const CASE_STATUS_LABELS = {
+  IN_PROGRESS: 'Đang xử lý',
+  SUSPENDED: 'Tạm dừng',
+  TERMINATED: 'Đã kết thúc',
+  COMPLETED: 'Hoàn thành',
+} as const;
+export type CaseStatusCode = keyof typeof CASE_STATUS_LABELS;
+
+export const SUSPENSION_REASON_LABELS = {
+  STUDY_ABROAD: 'Đi học, công tác ở nước ngoài từ 3 tháng',
+  INPATIENT: 'Điều trị nội trú từ 3 tháng',
+  MATERNITY: 'Nghỉ thai sản',
+  INVESTIGATION: 'Đang bị điều tra, thanh tra',
+  OTHER: 'Lý do khác',
+} as const;
+export type SuspensionReasonCode = keyof typeof SUSPENSION_REASON_LABELS;
+
+export const STEP_RESULTS = ['AGREE', 'DISAGREE'] as const;
+export type StepResult = (typeof STEP_RESULTS)[number];
+
+const reason = z.string({ error: 'Bắt buộc nhập' }).trim().min(1, 'Bắt buộc nhập').max(2000);
+const number = z
+  .string()
+  .trim()
+  .max(64, 'Tối đa 64 ký tự')
+  .nullish()
+  .transform((v) => v || null);
+
+export const stepInputSchema = z.object({
+  number,
+  date: isoDate.nullish().transform((v) => v ?? null),
+  result: z
+    .enum(STEP_RESULTS)
+    .nullish()
+    .transform((v) => v ?? null),
+});
+export const stepOutputSchema = z.object({
+  number: z.string({ error: 'Bắt buộc nhập' }).trim().min(1, 'Bắt buộc nhập').max(64),
+  date: isoDate,
+});
+export const completeStepSchema = z.object({
+  /** Đã xem cảnh báo thiếu dữ liệu và vẫn xác nhận. */
+  confirm: z.boolean().default(false),
+  note: z.string().trim().max(2000).default(''),
+});
+export const reasonSchema = z.object({ reason });
+export const stopCaseSchema = z.object({ mode: z.enum(['SUSPEND', 'TERMINATE']), reason });
+export const openCaseSchema = z.object({ note: z.string().trim().max(2000).default('') });
+export const suspensionSchema = z
+  .object({
+    reasonType: z.enum(
+      Object.keys(SUSPENSION_REASON_LABELS) as [SuspensionReasonCode, ...SuspensionReasonCode[]],
+    ),
+    reason,
+    fromDate: isoDate,
+    toDate: isoDate.nullish().transform((v) => v ?? null),
+  })
+  .refine((v) => !v.toDate || v.toDate >= v.fromDate, {
+    path: ['toDate'],
+    message: 'Đến ngày phải sau từ ngày',
+  });
+
+export const reappointmentQuerySchema = z.object({
+  q: z.string().trim().max(191).optional(),
+  unitId: z.coerce.number().int().positive().optional(),
+  positionId: z.coerce.number().int().positive().optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(20),
+});
+export type ReappointmentQuery = z.infer<typeof reappointmentQuerySchema>;
+export type SuspensionInput = z.infer<typeof suspensionSchema>;
+
+export interface ReappointmentRow {
+  appointmentId: number;
+  personId: number;
+  fullName: string;
+  positionName: string;
+  unitName: string;
+  endDate: string;
+  daysLeft: number;
+  caseStatus: CaseStatusCode | null;
+  currentStep: number | null;
+}
+
+export interface Eligibility {
+  /** Lý do không được mở quy trình. */
+  blockers: string[];
+  /** Được mở nhưng phải xác nhận và ghi lý do. */
+  warnings: string[];
+}
+
+export interface StepFileDto {
+  id: number;
+  originalName: string;
+  size: number;
+  uploadedBy: string | null;
+  createdAt: string;
+}
+
+export interface CaseStepDto {
+  stepNo: number;
+  status: StepStatusCode;
+  needsReview: boolean;
+  note: string | null;
+  doneBy: string | null;
+  doneAt: string | null;
+  input: { number: string | null; date: string | null; result: StepResult | null };
+  output: { number: string | null; date: string | null };
+  files: StepFileDto[];
+  /** Bước trước đã hoàn thành nên được thao tác. */
+  unlocked: boolean;
+  /** Cảnh báo cần xác nhận khi tick Hoàn thành. */
+  warnings: string[];
+}
+
+export interface CaseDto {
+  id: number;
+  status: CaseStatusCode;
+  currentStep: number;
+  notifyDue: string | null;
+  openNote: string | null;
+  stopReason: string | null;
+  createdAt: string;
+  steps: CaseStepDto[];
+}
+
+export interface SuspensionDto {
+  id: number;
+  reasonType: SuspensionReasonCode;
+  reason: string;
+  fromDate: string;
+  toDate: string | null;
+}
+
+export interface ReappointmentDetail {
+  appointmentId: number;
+  personId: number;
+  fullName: string;
+  positionName: string;
+  unitName: string;
+  startDate: string;
+  endDate: string;
+  daysLeft: number;
+  inEditScope: boolean;
+  eligibility: Eligibility;
+  suspensions: SuspensionDto[];
+  /** Quy trình đang mở hoặc tạm dừng. */
+  current: CaseDto | null;
+  /** Quy trình đã đóng của người này ở cùng chức vụ (chỉ đọc). */
+  previous: CaseDto[];
+}
