@@ -307,6 +307,7 @@ model Appointment {
   cases           Case[]
   suspensions     CaseSuspension[]
   notifications   Notification[]
+  documents       Document[]
 
   @@index([status, endDate])
   @@index([personId])
@@ -633,7 +634,9 @@ model TemplateVersion {
 
 model Document {
   id                Int       @id @default(autoincrement())
-  caseId            Int       @map("case_id")
+  /// Trống khi văn bản được tạo ngoài quy trình (quy trình có từ P3).
+  caseId            Int?      @map("case_id")
+  appointmentId     Int       @map("appointment_id")
   templateVersionId Int       @map("template_version_id")
   number            String?   @db.VarChar(64)
   date              DateTime? @db.Date
@@ -644,12 +647,14 @@ model Document {
   updatedAt         DateTime  @updatedAt @map("updated_at")
   deletedAt         DateTime? @map("deleted_at")
 
-  case            Case            @relation(fields: [caseId], references: [id])
+  case            Case?           @relation(fields: [caseId], references: [id])
+  appointment     Appointment     @relation(fields: [appointmentId], references: [id])
   templateVersion TemplateVersion @relation(fields: [templateVersionId], references: [id])
   file            StoredFile      @relation(fields: [fileId], references: [id])
   createdBy       User            @relation(fields: [createdById], references: [id])
 
   @@index([caseId])
+  @@index([appointmentId])
   @@map("documents")
 }
 

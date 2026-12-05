@@ -8,3 +8,5 @@ apps/api/src/generated/
 # Dữ liệu thật không được commit
 /storage/
 *.log
+# File khoá tạm của Word, Excel
+~$*

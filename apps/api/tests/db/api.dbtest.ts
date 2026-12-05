@@ -1,6 +1,8 @@
+import { readFileSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import argon2 from 'argon2';
 import ExcelJS from 'exceljs';
 import PizZip from 'pizzip';
@@ -8,6 +10,7 @@ import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from '../../src/app.js';
 import { createPrismaClient } from '../../src/lib/prisma.js';
+import { makeDocx, textOf } from '../helpers/office.js';
 import { testDatabaseUrl } from './database.js';
 
 const PASSWORD = 'MatKhauTest123';
@@ -409,5 +412,153 @@ describe('Excel', () => {
     const logs = await prisma.auditLog.findMany({ select: { detail: true } });
     expect(logs.length).toBeGreaterThan(0);
     expect(JSON.stringify(logs)).not.toContain('001080000001');
+  });
+});
+
+describe('mẫu và văn bản', () => {
+  const cv01 = readFileSync(
+    fileURLToPath(new URL('../../../../samples/CV01.docx', import.meta.url)),
+  );
+  const custom = makeDocx(
+    '<w:p><w:r><w:t>{ho_ten} - {noi_dung_them} - {so_van_ban}</w:t></w:r></w:p>',
+  );
+  let cv01Id = 0;
+  let customId = 0;
+  let appointmentId = 0;
+  let personId = 0;
+  let documentId = 0;
+  const values = { ho_ten: 'Người Nhận Văn Bản', noi_dung_them: 'Nội dung nhập tay' };
+
+  beforeAll(async () => {
+    const body = personBody('000000000301', ids.faculty, 'Người Nhận Văn Bản');
+    const res = await specialist
+      .post('/api/persons')
+      .send({ ...body, person: { ...body.person, qualifications: 'PGS. TS.' } })
+      .expect(201);
+    personId = res.body.id;
+    appointmentId = res.body.appointments[0].id;
+    cv01Id = (await prisma.template.findUniqueOrThrow({ where: { code: 'CV01' } })).id;
+  });
+
+  const info = (code: string) =>
+    JSON.stringify({ code, name: 'Mẫu thử', docType: 'Công văn', stepNo: null });
+
+  it('chỉ người có quyền quản lý mẫu mới import được', async () => {
+    await specialist
+      .post(`/api/templates/${cv01Id}/versions`)
+      .attach('files', cv01, 'CV01.docx')
+      .expect(403);
+    const res = await admin
+      .post(`/api/templates/${cv01Id}/versions`)
+      .attach('files', cv01, 'CV01.docx')
+      .expect(201);
+    expect(res.body.current).toMatchObject({ version: 1, format: 'DOCX' });
+    expect(res.body.current.fields).toHaveLength(8);
+  });
+
+  it('thêm mẫu mới có trường lạ và khai báo nhãn; mã trùng bị từ chối', async () => {
+    const res = await admin
+      .post('/api/templates')
+      .field('info', info('MOI_01'))
+      .attach('files', custom, 'moi.docx')
+      .expect(201);
+    customId = res.body.id;
+    const unknown = res.body.current.fields.filter((f: { known: boolean }) => !f.known);
+    expect(unknown.map((f: { name: string }) => f.name)).toEqual(['noi_dung_them']);
+    await admin
+      .put(`/api/templates/${customId}/fields`)
+      .send({
+        fields: [{ name: 'noi_dung_them', label: 'Nội dung thêm', type: 'text', required: true }],
+      })
+      .expect(200);
+    await admin
+      .post('/api/templates')
+      .field('info', info('MOI_01'))
+      .attach('files', custom, 'moi.docx')
+      .expect(409);
+  });
+
+  it('form tự điền; thiếu trường bắt buộc thì chặn', async () => {
+    const form = await specialist
+      .get(`/api/documents/form?appointmentId=${appointmentId}&templateId=${cv01Id}`)
+      .expect(200);
+    expect(form.body.values).toMatchObject({
+      ho_ten: 'Người Nhận Văn Bản',
+      trinh_do: 'PGS. TS.',
+      so_qd_cu: 'QĐ-1',
+      den_ngay: '2027-01-10',
+      thoi_han: '05',
+    });
+    const res = await specialist
+      .post('/api/documents')
+      .send({ appointmentId, templateId: customId, values: { ho_ten: 'A' } })
+      .expect(400);
+    expect(res.body.error.message).toContain('Nội dung thêm');
+  });
+
+  it('sinh văn bản, lưu snapshot, tải được đúng nội dung', async () => {
+    const res = await specialist
+      .post('/api/documents')
+      .send({ appointmentId, templateId: customId, values })
+      .expect(201);
+    documentId = res.body.id;
+    const download = await manager
+      .get(`/api/documents/${documentId}/file`)
+      .buffer(true)
+      .parse((response, done) => {
+        const chunks: Buffer[] = [];
+        response.on('data', (chunk: Buffer) => chunks.push(chunk));
+        response.on('end', () => done(null, Buffer.concat(chunks)));
+      })
+      .expect(200);
+    expect(textOf(download.body)).toBe('Người Nhận Văn Bản - Nội dung nhập tay - ');
+    const saved = await prisma.document.findUniqueOrThrow({ where: { id: documentId } });
+    expect(saved.dataSnapshot).toMatchObject({ values });
+    const list = await manager.get(`/api/documents?personId=${personId}`).expect(200);
+    expect(list.body[0]).toMatchObject({ templateCode: 'MOI_01', version: 1 });
+  });
+
+  it('không có quyền hoặc ngoài phạm vi thì bị từ chối', async () => {
+    await manager
+      .post('/api/documents')
+      .send({ appointmentId, templateId: customId, values })
+      .expect(403);
+    await outsider.get(`/api/documents/${documentId}/file`).expect(404);
+    await outsider
+      .post('/api/documents')
+      .send({ appointmentId, templateId: customId, values })
+      .expect(404);
+  });
+
+  it('thay file tạo phiên bản mới, giữ khai báo trường; ngừng dùng thì không tạo được', async () => {
+    const res = await admin
+      .post(`/api/templates/${customId}/versions`)
+      .attach('files', custom, 'moi-v2.docx')
+      .expect(201);
+    expect(res.body.current.version).toBe(2);
+    expect(JSON.stringify(res.body.current.fields)).toContain('Nội dung thêm');
+    await admin
+      .put(`/api/templates/${customId}`)
+      .send({ name: 'Mẫu thử', docType: 'Công văn', stepNo: 1, active: false })
+      .expect(200);
+    await specialist
+      .post('/api/documents')
+      .send({ appointmentId, templateId: customId, values })
+      .expect(409);
+  });
+
+  it('chỉ người quản lý cấu hình đổi được người ký; form lấy làm mặc định', async () => {
+    const signer = { name: 'Người Ký Mẫu', title: 'HIỆU TRƯỞNG' };
+    await specialist.put('/api/settings/signer').send(signer).expect(403);
+    await admin.put('/api/settings/signer').send(signer).expect(200);
+    const template = await admin
+      .post('/api/templates')
+      .field('info', info('KY_01'))
+      .attach('files', makeDocx('<w:p><w:r><w:t>{nguoi_ky}</w:t></w:r></w:p>'), 'ky.docx')
+      .expect(201);
+    const form = await specialist
+      .get(`/api/documents/form?appointmentId=${appointmentId}&templateId=${template.body.id}`)
+      .expect(200);
+    expect(form.body.values.nguoi_ky).toBe('Người Ký Mẫu');
   });
 });

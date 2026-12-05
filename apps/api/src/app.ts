@@ -4,6 +4,8 @@ import { authenticate, requireAppHeader, requireLogin } from './middleware/auth.
 import { errorHandler, notFoundHandler } from './middleware/error-handler.js';
 import { authRoutes } from './modules/auth/auth.routes.js';
 import { positionRoutes, unitRoutes } from './modules/catalog/catalog.routes.js';
+import { documentRoutes, signerRoutes } from './modules/documents/documents.routes.js';
+import { templateRoutes } from './modules/templates/templates.routes.js';
 import { fileRoutes, personFileRoutes } from './modules/files/files.routes.js';
 import { healthRoutes } from './modules/health/health.routes.js';
 import type { DatabasePing } from './modules/health/health.service.js';
@@ -27,6 +29,9 @@ function apiRoutes(context: AppContext): Router {
   router.use('/persons/:personId/files', requireLogin, personFileRoutes(context));
   router.use('/persons', requireLogin, personRoutes(context));
   router.use('/files', requireLogin, fileRoutes(context));
+  router.use('/templates', requireLogin, templateRoutes(context));
+  router.use('/documents', requireLogin, documentRoutes(context));
+  router.use('/settings/signer', requireLogin, signerRoutes(context));
   return router;
 }
 

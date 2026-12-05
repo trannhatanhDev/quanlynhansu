@@ -29,4 +29,9 @@ export const DEFAULT_SETTINGS = [
     value: 5,
     description: 'Chặn gửi lặp email báo cáo (phút)',
   },
+  {
+    key: 'document.signer',
+    value: { name: '', title: '' },
+    description: 'Người ký mặc định của văn bản',
+  },
 ] as const;
