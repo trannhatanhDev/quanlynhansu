@@ -1,7 +1,7 @@
 import { Empty, Tabs, Typography } from 'antd';
 import { useSearchParams } from 'react-router';
 import { useCan } from '../../api/hooks';
-import { PositionsTab, UnitsTab } from './CatalogTabs';
+import { PositionsTab, QualificationsTab, UnitsTab } from './CatalogTabs';
 import { SettingsTab } from './SettingsTab';
 import { TemplatesTab } from './TemplatesTab';
 import { UsersTab } from './UsersTab';
@@ -17,6 +17,7 @@ export function AdminPage() {
       ? [
           { key: 'don-vi', label: 'Đơn vị', children: <UnitsTab /> },
           { key: 'chuc-vu', label: 'Danh mục chức vụ', children: <PositionsTab /> },
+          { key: 'trinh-do', label: 'Danh mục trình độ', children: <QualificationsTab /> },
         ]
       : []),
     ...(can('template:manage')

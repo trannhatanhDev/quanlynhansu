@@ -276,6 +276,35 @@ describe('danh mục', () => {
     await admin.delete(`/api/units/${ids.school}`).expect(409);
   });
 
+  it('danh mục trình độ: tự thêm, đổi tên thì hồ sơ đổi theo, ngừng dùng thì không chọn mới', async () => {
+    await specialist.post('/api/qualifications').send({ name: 'GS.TS.' }).expect(403);
+    const created = await admin.post('/api/qualifications').send({ name: 'GS.TS.' }).expect(201);
+    await admin.post('/api/qualifications').send({ name: 'GS.TS.' }).expect(409);
+
+    const body = personBody('000000000401', ids.faculty);
+    const person = { ...body.person, qualifications: 'GS.TS.' };
+    const saved = await specialist
+      .post('/api/persons')
+      .send({ ...body, person })
+      .expect(201);
+
+    const url = `/api/qualifications/${created.body.id}`;
+    await admin.put(url).send({ name: 'GS.TSKH.', active: false }).expect(200);
+    const renamed = await specialist.get(`/api/persons/${saved.body.id}`).expect(200);
+    expect(renamed.body.qualifications).toBe('GS.TSKH.');
+
+    // Giữ giá trị cũ thì vẫn sửa được hồ sơ; chọn mới mục đã ngừng thì không.
+    await specialist
+      .put(`/api/persons/${saved.body.id}`)
+      .send({ ...person, qualifications: 'GS.TSKH.' })
+      .expect(200);
+    const other = personBody('000000000402', ids.faculty);
+    await specialist
+      .post('/api/persons')
+      .send({ ...other, person: { ...other.person, qualifications: 'GS.TSKH.' } })
+      .expect(400);
+  });
+
   it('người không có quyền không sửa được danh mục', async () => {
     await specialist.post('/api/positions').send({ code: 'X', name: 'X' }).expect(403);
   });

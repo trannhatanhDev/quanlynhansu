@@ -1,4 +1,4 @@
-import type { CurrentUser, PositionDto, UnitDto } from '@qlns/shared';
+import type { CurrentUser, PositionDto, QualificationDto, UnitDto } from '@qlns/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { App } from 'antd';
 import { api } from './client';
@@ -46,3 +46,9 @@ export function useSave<TInput, TResult = void>(
     onError: (error) => void message.error(error.message),
   });
 }
+
+export const useQualifications = () =>
+  useQuery({
+    queryKey: ['qualifications'],
+    queryFn: () => api.get<QualificationDto[]>('/qualifications'),
+  });

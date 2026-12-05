@@ -1,4 +1,4 @@
-import { positionSchema, unitSchema, type UnitDto } from '@qlns/shared';
+import { positionSchema, qualificationSchema, unitSchema, type UnitDto } from '@qlns/shared';
 import { Router } from 'express';
 import type { PrismaClient } from '../../generated/prisma/client.js';
 import { AppError } from '../../lib/app-error.js';
@@ -176,6 +176,77 @@ export function positionRoutes({ prisma }: AppContext): Router {
       ip: actor.ip,
     });
     res.json(position);
+  });
+
+  return router;
+}
+
+export function qualificationRoutes({ prisma }: AppContext): Router {
+  const router = Router();
+  const manage = requirePermission('catalog:manage');
+  const select = { id: true, name: true, sortOrder: true, active: true } as const;
+
+  const assertNameFree = async (name: string, id?: number) => {
+    const clash = await prisma.qualification.findFirst({
+      where: { name, ...(id && { id: { not: id } }) },
+    });
+    if (clash) throw new AppError(409, 'DUPLICATE', 'Trình độ này đã có trong danh mục.');
+  };
+
+  router.get('/', async (_req, res) => {
+    res.json(
+      await prisma.qualification.findMany({
+        where: { deletedAt: null },
+        select,
+        orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
+      }),
+    );
+  });
+
+  router.post('/', manage, async (req, res) => {
+    const actor = actorOf(req);
+    const data = qualificationSchema.parse(req.body);
+    await assertNameFree(data.name);
+    const created = await prisma.qualification.create({ data, select });
+    await audit(prisma, {
+      userId: actor.userId,
+      action: 'create',
+      resource: 'qualification',
+      resourceId: created.id,
+      detail: data,
+      ip: actor.ip,
+    });
+    res.status(201).json(created);
+  });
+
+  // Không có xoá: mục không dùng nữa thì chuyển active = false.
+  router.put('/:id', manage, async (req, res) => {
+    const actor = actorOf(req);
+    const id = idParam(req.params.id);
+    const data = qualificationSchema.parse(req.body);
+    const current = await prisma.qualification.findFirst({ where: { id, deletedAt: null } });
+    if (!current) throw notFound();
+    await assertNameFree(data.name, id);
+    const updated = await prisma.$transaction(async (tx) => {
+      const row = await tx.qualification.update({ where: { id }, data, select });
+      const renamed =
+        current.name === data.name
+          ? { count: 0 }
+          : await tx.person.updateMany({
+              where: { qualifications: current.name },
+              data: { qualifications: data.name },
+            });
+      await audit(tx, {
+        userId: actor.userId,
+        action: 'update',
+        resource: 'qualification',
+        resourceId: id,
+        detail: { from: current.name, ...data, personsUpdated: renamed.count },
+        ip: actor.ip,
+      });
+      return row;
+    });
+    res.json(updated);
   });
 
   return router;

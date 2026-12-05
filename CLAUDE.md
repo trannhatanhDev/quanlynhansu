@@ -139,6 +139,7 @@ Mọi mục lọc được theo đơn vị, chức vụ, năm/nhiệm kỳ; bấ
 | user_units | user_id, unit_id (đơn vị phụ trách) |
 | units | name, short_name, parent_id |
 | positions | code, name, active |
+| qualifications | name, sort_order, active |
 | persons | national_id, full_name, gender, dob, unit_id, qualifications, retirement_date |
 | appointments | person_id, position_id, unit_id, start_date, end_date, term_years, decision_no, decision_date, status |
 | position_history | person_id, position_id, unit_id, from_date, to_date, concurrent, source_appointment_id, note |
@@ -172,7 +173,7 @@ Không xóa cứng; dùng `deleted_at`.
 - Giữ nguyên định dạng mẫu (thể thức NĐ 30/2020/NĐ-CP; văn bản Đảng theo hướng dẫn riêng). Code không tự đổi font, lề.
 - Thiếu trường bắt buộc thì chặn xuất, liệt kê trường thiếu. Số, ký hiệu văn bản để trống nếu chưa cấp.
 - Lưu `data_snapshot` và phiên bản mẫu để tái tạo được.
-- Xưng hô trong văn bản dùng học hàm, học vị (PGS. TS., TS., ThS.), chọn ở ô Trình độ của hồ sơ theo danh mục cố định `PGS.TS., TS., ThS, KS, CN` (không gõ tự do); điền cho `{trinh_do}` và `{ong_ba}`. `{ngay_thang_ky}` cho dòng "ngày … tháng … năm …".
+- Xưng hô trong văn bản dùng học hàm, học vị (PGS. TS., TS., ThS.), chọn ở ô Trình độ của hồ sơ theo danh mục trình độ do người có quyền quản lý danh mục tự quản lý ở trang Quản trị (khởi tạo: `PGS.TS., TS., ThS, KS, CN`; không gõ tự do; đổi tên thì hồ sơ đổi theo; chỉ ngừng sử dụng, không xóa); điền cho `{trinh_do}` và `{ong_ba}`. `{ngay_thang_ky}` cho dòng "ngày … tháng … năm …".
 - Người ký, chức vụ người ký: mặc định lấy từ cấu hình, sửa được khi tạo văn bản.
 - Từ điển trường ban đầu: `ho_ten, ong_ba, ngay_sinh, trinh_do, chuc_vu, don_vi, so_qd_cu, ngay_qd_cu, so_van_ban_den, ngay_van_ban_den, tu_ngay, den_ngay, thoi_han, so_van_ban, ngay_ky, nguoi_ky, chuc_vu_nguoi_ky`.
 

@@ -1,7 +1,7 @@
 import type { UnitDto } from '@qlns/shared';
-import { DatePicker, TreeSelect, type TreeSelectProps } from 'antd';
+import { DatePicker, Select, TreeSelect, type SelectProps, type TreeSelectProps } from 'antd';
 import dayjs from 'dayjs';
-import { useUnits } from '../api/hooks';
+import { useQualifications, useUnits } from '../api/hooks';
 
 /** DatePicker nhận và trả chuỗi YYYY-MM-DD, hiển thị ngày/tháng/năm. */
 export function DateField({
@@ -49,6 +49,22 @@ export function UnitSelect(props: TreeSelectProps) {
       loading={isLoading}
       treeData={toTree(data, null)}
       placeholder="Chọn đơn vị"
+      {...props}
+    />
+  );
+}
+
+/** Mục đang dùng trong danh mục, kèm giá trị hiện tại nếu mục đó đã ngừng dùng. */
+export function QualificationSelect(props: SelectProps<string>) {
+  const { data = [], isLoading } = useQualifications();
+  return (
+    <Select
+      allowClear
+      loading={isLoading}
+      placeholder="Chọn trình độ"
+      options={data
+        .filter((q) => q.active || q.name === props.value)
+        .map((q) => ({ value: q.name, label: q.name }))}
       {...props}
     />
   );

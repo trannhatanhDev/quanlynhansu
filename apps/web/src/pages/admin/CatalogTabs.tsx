@@ -1,8 +1,19 @@
-import type { PositionDto, UnitDto } from '@qlns/shared';
-import { Button, Flex, Form, Input, Modal, Popconfirm, Switch, Table, Tag } from 'antd';
+import type { PositionDto, QualificationDto, UnitDto } from '@qlns/shared';
+import {
+  Button,
+  Flex,
+  Form,
+  Input,
+  InputNumber,
+  Modal,
+  Popconfirm,
+  Switch,
+  Table,
+  Tag,
+} from 'antd';
 import { useState } from 'react';
 import { api } from '../../api/client';
-import { usePositions, useSave, useUnits } from '../../api/hooks';
+import { usePositions, useQualifications, useSave, useUnits } from '../../api/hooks';
 import { UnitSelect } from '../../components/fields';
 
 const required = [{ required: true, message: 'Bắt buộc nhập' }];
@@ -172,6 +183,72 @@ export function PositionsTab() {
           </Form.Item>
           <Form.Item name="name" label="Tên chức vụ" rules={required}>
             <Input />
+          </Form.Item>
+          <Form.Item name="active" label="Đang sử dụng" valuePropName="checked">
+            <Switch />
+          </Form.Item>
+        </EditModal>
+      )}
+    </Flex>
+  );
+}
+
+export function QualificationsTab() {
+  const { data, isLoading } = useQualifications();
+  const [editing, setEditing] = useState<QualificationDto | null | undefined>();
+
+  return (
+    <Flex vertical gap={12} align="start">
+      <Button type="primary" onClick={() => setEditing(null)}>
+        Thêm trình độ
+      </Button>
+      <Table<QualificationDto>
+        style={{ width: '100%' }}
+        rowKey="id"
+        loading={isLoading}
+        dataSource={data}
+        pagination={false}
+        columns={[
+          { title: 'Học hàm, học vị', dataIndex: 'name' },
+          { title: 'Thứ tự', dataIndex: 'sortOrder' },
+          {
+            title: 'Trạng thái',
+            dataIndex: 'active',
+            render: (active: boolean) =>
+              active ? <Tag color="green">Đang dùng</Tag> : <Tag>Ngừng sử dụng</Tag>,
+          },
+          {
+            title: '',
+            render: (_, item) => (
+              <Button type="link" size="small" onClick={() => setEditing(item)}>
+                Sửa
+              </Button>
+            ),
+          },
+        ]}
+      />
+      {editing !== undefined && (
+        <EditModal
+          title={editing ? 'Sửa trình độ' : 'Thêm trình độ'}
+          url={
+            editing
+              ? { method: 'put', path: `/qualifications/${editing.id}` }
+              : { method: 'post', path: '/qualifications' }
+          }
+          invalidate="qualifications"
+          initialValues={editing ?? { active: true, sortOrder: (data?.length ?? 0) + 1 }}
+          onClose={() => setEditing(undefined)}
+        >
+          <Form.Item
+            name="name"
+            label="Tên hiển thị trong văn bản"
+            rules={required}
+            extra={editing ? 'Đổi tên sẽ đổi theo ở các hồ sơ đang dùng.' : 'Ví dụ: GS.TS.'}
+          >
+            <Input maxLength={64} />
+          </Form.Item>
+          <Form.Item name="sortOrder" label="Thứ tự">
+            <InputNumber min={0} max={999} precision={0} />
           </Form.Item>
           <Form.Item name="active" label="Đang sử dụng" valuePropName="checked">
             <Switch />

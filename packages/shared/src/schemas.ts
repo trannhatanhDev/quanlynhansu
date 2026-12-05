@@ -79,8 +79,11 @@ export const GENDER_LABELS = { MALE: 'Nam', FEMALE: 'Nữ', OTHER: 'Khác' } as 
 export const APPOINTMENT_STATUSES = ['ACTIVE', 'ENDED'] as const;
 export const APPOINTMENT_STATUS_LABELS = { ACTIVE: 'Đang giữ', ENDED: 'Đã kết thúc' } as const;
 
-/** Danh mục trình độ (học hàm, học vị), dùng để xưng hô trong văn bản. */
-export const QUALIFICATIONS = ['PGS.TS.', 'TS.', 'ThS', 'KS', 'CN'] as const;
+export const qualificationSchema = z.object({
+  name: text(64),
+  sortOrder: z.number().int().min(0).max(999).default(0),
+  active: z.boolean().default(true),
+});
 
 export const personSchema = z.object({
   nationalId,
@@ -91,10 +94,13 @@ export const personSchema = z.object({
     .transform((v) => v ?? null),
   dob: optionalDate,
   unitId: id,
+  /** Phải có trong danh mục trình độ (máy chủ kiểm tra). */
   qualifications: z
-    .enum(QUALIFICATIONS, { error: `Chọn một trong: ${QUALIFICATIONS.join(', ')}` })
+    .string()
+    .trim()
+    .max(64, 'Tối đa 64 ký tự')
     .nullish()
-    .transform((v) => v ?? null),
+    .transform((v) => v || null),
   retirementDate: optionalDate,
 });
 

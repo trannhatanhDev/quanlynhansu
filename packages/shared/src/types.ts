@@ -25,6 +25,13 @@ export interface PositionDto {
   active: boolean;
 }
 
+export interface QualificationDto {
+  id: number;
+  name: string;
+  sortOrder: number;
+  active: boolean;
+}
+
 export interface UserDto {
   id: number;
   username: string;

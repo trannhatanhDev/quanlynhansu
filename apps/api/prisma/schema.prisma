@@ -338,6 +338,19 @@ model PositionHistory {
   @@map("position_history")
 }
 
+/// Danh mục học hàm, học vị. Hồ sơ lưu tên; đổi tên ở danh mục thì cập nhật hồ sơ theo.
+model Qualification {
+  id        Int       @id @default(autoincrement())
+  name      String    @unique @db.VarChar(64)
+  sortOrder Int       @default(0) @map("sort_order")
+  active    Boolean   @default(true)
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
+  deletedAt DateTime? @map("deleted_at")
+
+  @@map("qualifications")
+}
+
 model PlanningTerm {
   id        Int       @id @default(autoincrement())
   name      String    @db.VarChar(64)

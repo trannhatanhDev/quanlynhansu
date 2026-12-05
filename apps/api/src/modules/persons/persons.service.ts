@@ -181,6 +181,20 @@ async function assertNationalIdFree(db: Db, nationalId: string, id?: number) {
   if (clash) throw new AppError(409, 'DUPLICATE', 'Số CCCD đã có trong hệ thống.');
 }
 
+/** Chỉ nhận trình độ đang dùng trong danh mục; giữ nguyên giá trị cũ thì vẫn lưu được. */
+async function assertQualification(db: Db, value: string | null, current?: string | null) {
+  if (!value || value === current) return;
+  if (
+    !(await db.qualification.findFirst({ where: { name: value, active: true, deletedAt: null } }))
+  ) {
+    throw new AppError(
+      400,
+      'UNKNOWN_QUALIFICATION',
+      `Trình độ "${value}" không có trong danh mục.`,
+    );
+  }
+}
+
 /** Giữ position_history (dữ liệu timeline) khớp với lần bổ nhiệm. */
 async function syncHistory(db: Db, appointmentId: number) {
   const a = await db.appointment.findUniqueOrThrow({
@@ -264,6 +278,7 @@ export async function createPersonRecord(
   if (!inScope(actor, person.unitId)) throw outOfScope();
   await assertUnit(db, person.unitId);
   await assertNationalIdFree(db, person.nationalId);
+  await assertQualification(db, person.qualifications);
   const { id } = await db.person.create({ data: personData(person) });
   await addAppointment(db, id, appointment);
   return id;
@@ -292,7 +307,8 @@ export async function updatePerson(
   input: PersonInput,
 ): Promise<PersonDetail> {
   return prisma.$transaction(async (tx) => {
-    await findEditable(tx, actor, id);
+    const current = await findEditable(tx, actor, id);
+    await assertQualification(tx, input.qualifications, current.qualifications);
     if (!inScope(actor, input.unitId)) throw outOfScope();
     await assertUnit(tx, input.unitId);
     await assertNationalIdFree(tx, input.nationalId, id);

@@ -3,12 +3,11 @@ import {
   APPOINTMENT_STATUS_LABELS,
   GENDERS,
   GENDER_LABELS,
-  QUALIFICATIONS,
   addYearsToIsoDate,
 } from '@qlns/shared';
 import { Checkbox, Col, Form, Input, InputNumber, Row, Select, type FormInstance } from 'antd';
 import { usePositions } from '../api/hooks';
-import { DateField, UnitSelect } from './fields';
+import { DateField, QualificationSelect, UnitSelect } from './fields';
 
 const required = [{ required: true, message: 'Bắt buộc nhập' }];
 
@@ -60,7 +59,7 @@ export function PersonFields({ prefix = [] }: { prefix?: string[] }) {
           label="Trình độ (học hàm, học vị)"
           extra="Dùng để xưng hô trong văn bản."
         >
-          <Select allowClear options={QUALIFICATIONS.map((value) => ({ value, label: value }))} />
+          <QualificationSelect />
         </Form.Item>
       </Col>
     </Row>

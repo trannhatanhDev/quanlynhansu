@@ -1,6 +1,5 @@
 import {
   GENDER_LABELS,
-  QUALIFICATIONS,
   addYearsToIsoDate,
   appointmentSchema,
   formatVietnameseDate,
@@ -58,6 +57,10 @@ const toBuffer = async (workbook: ExcelJS.Workbook) =>
   Buffer.from(await workbook.xlsx.writeBuffer());
 
 export async function buildTemplate(prisma: PrismaClient): Promise<Buffer> {
+  const qualifications = await prisma.qualification.findMany({
+    where: { deletedAt: null, active: true },
+    orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
+  });
   const [units, positions] = await Promise.all([
     prisma.unit.findMany({ where: { deletedAt: null }, orderBy: { name: 'asc' } }),
     prisma.position.findMany({
@@ -78,7 +81,7 @@ export async function buildTemplate(prisma: PrismaClient): Promise<Buffer> {
       'Đơn vị ghi theo tên viết tắt, chức vụ ghi theo mã (xem sheet "Danh mục").',
       'Bỏ trống "Đơn vị bổ nhiệm": lấy đơn vị công tác. Bỏ trống "Số năm nhiệm kỳ": 5 năm.',
       'Bỏ trống "Ngày hết nhiệm kỳ": ngày bổ nhiệm cộng số năm nhiệm kỳ.',
-      `Trình độ: ${QUALIFICATIONS.join(', ')} (hoặc để trống).`,
+      'Trình độ: chọn trong sheet "Danh mục" hoặc để trống.',
       'Giới tính: Nam, Nữ hoặc Khác. Kiêm nhiệm: Có hoặc Không.',
       'Người đã có trong hệ thống: thông tin cá nhân không bị ghi đè, chỉ thêm lần bổ nhiệm mới.',
     ].map((line) => [line]),
@@ -91,15 +94,19 @@ export async function buildTemplate(prisma: PrismaClient): Promise<Buffer> {
     { header: '', width: 4 },
     { header: 'Đơn vị (viết tắt)', width: 20 },
     { header: 'Tên đơn vị', width: 40 },
+    { header: '', width: 4 },
+    { header: 'Trình độ', width: 16 },
   ];
   catalog.getRow(1).font = { bold: true };
-  for (let i = 0; i < Math.max(units.length, positions.length); i++) {
+  for (let i = 0; i < Math.max(units.length, positions.length, qualifications.length); i++) {
     catalog.addRow([
       positions[i]?.code ?? '',
       positions[i]?.name ?? '',
       '',
       units[i]?.shortName ?? '',
       units[i]?.name ?? '',
+      '',
+      qualifications[i]?.name ?? '',
     ]);
   }
   return toBuffer(workbook);
@@ -163,6 +170,8 @@ async function readRows(buffer: Buffer): Promise<RawRow[]> {
 interface Catalog {
   units: Map<string, number>;
   positions: Map<string, number>;
+  /** Khoá đã bỏ dấu chấm, khoảng trắng -> tên trong danh mục. */
+  qualifications: Map<string, string>;
 }
 
 const key = (value: string) => value.toLocaleLowerCase('vi');
@@ -178,7 +187,6 @@ type ParsedRow = { person: PersonInput; appointment: AppointmentInput } | { erro
 
 /** Bỏ qua khác biệt hoa thường, dấu chấm, khoảng trắng: "ths." là "ThS". */
 const loose = (value: string) => key(value).replace(/[s.]/g, '');
-const QUALIFICATION_BY_KEY = new Map<string, string>(QUALIFICATIONS.map((q) => [loose(q), q]));
 
 function parseRow(raw: RawRow, catalog: Catalog): ParsedRow {
   const errors: string[] = [];
@@ -210,15 +218,20 @@ function parseRow(raw: RawRow, catalog: Catalog): ParsedRow {
       ? addYearsToIsoDate(raw.startDate, termYears)
       : '');
 
+  const qualification = raw.qualifications
+    ? catalog.qualifications.get(loose(raw.qualifications))
+    : undefined;
+  if (raw.qualifications && !qualification) {
+    errors.push(`Trình độ "${raw.qualifications}" không có trong danh mục`);
+  }
+
   const person = personSchema.safeParse({
     nationalId: raw.nationalId,
     fullName: raw.fullName,
     gender,
     dob: raw.dob || null,
     unitId,
-    qualifications: raw.qualifications
-      ? (QUALIFICATION_BY_KEY.get(loose(raw.qualifications)) ?? raw.qualifications)
-      : null,
+    qualifications: qualification ?? null,
     retirementDate: raw.retirementDate || null,
   });
   const appointment = appointmentSchema.safeParse({
@@ -287,13 +300,15 @@ export async function importPersons(
   commit: boolean,
 ): Promise<ImportResult> {
   const rawRows = await readRows(buffer);
-  const [units, positions] = await Promise.all([
+  const [units, positions, qualifications] = await Promise.all([
     prisma.unit.findMany({ where: { deletedAt: null } }),
     prisma.position.findMany({ where: { deletedAt: null, active: true } }),
+    prisma.qualification.findMany({ where: { deletedAt: null, active: true } }),
   ]);
   const catalog: Catalog = {
     units: new Map(units.map((u) => [key(u.shortName), u.id])),
     positions: new Map(positions.map((p) => [key(p.code), p.id])),
+    qualifications: new Map(qualifications.map((q) => [loose(q.name), q.name])),
   };
 
   const rows: ImportRowResult[] = [];

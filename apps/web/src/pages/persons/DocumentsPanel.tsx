@@ -1,5 +1,4 @@
 import {
-  QUALIFICATIONS,
   formatVietnameseDate,
   type AppointmentDto,
   type DocumentDto,
@@ -13,7 +12,7 @@ import { Alert, Button, Descriptions, Form, Input, InputNumber, Modal, Select, T
 import { useState } from 'react';
 import { api } from '../../api/client';
 import { useCan, useSave } from '../../api/hooks';
-import { DateField } from '../../components/fields';
+import { DateField, QualificationSelect } from '../../components/fields';
 
 type Values = Record<string, string | number | null | undefined>;
 
@@ -26,7 +25,7 @@ const toStrings = (values: Values) =>
 function FieldInput({ field, ...props }: { field: TemplateField; id?: string }) {
   // Xưng hô chọn theo danh mục trình độ.
   if (field.known && (field.name === 'trinh_do' || field.name === 'ong_ba')) {
-    return <Select {...props} options={QUALIFICATIONS.map((value) => ({ value, label: value }))} />;
+    return <QualificationSelect {...props} />;
   }
   if (field.type === 'date') return <DateField {...props} />;
   if (field.type === 'number') return <InputNumber {...props} style={{ width: '100%' }} />;

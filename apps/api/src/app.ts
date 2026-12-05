@@ -3,7 +3,11 @@ import type { AppContext } from './lib/context.js';
 import { authenticate, requireAppHeader, requireLogin } from './middleware/auth.js';
 import { errorHandler, notFoundHandler } from './middleware/error-handler.js';
 import { authRoutes } from './modules/auth/auth.routes.js';
-import { positionRoutes, unitRoutes } from './modules/catalog/catalog.routes.js';
+import {
+  positionRoutes,
+  qualificationRoutes,
+  unitRoutes,
+} from './modules/catalog/catalog.routes.js';
 import { documentRoutes, signerRoutes } from './modules/documents/documents.routes.js';
 import { templateRoutes } from './modules/templates/templates.routes.js';
 import { fileRoutes, personFileRoutes } from './modules/files/files.routes.js';
@@ -26,6 +30,7 @@ function apiRoutes(context: AppContext): Router {
   router.use('/users', requireLogin, userRoutes(context));
   router.use('/units', requireLogin, unitRoutes(context));
   router.use('/positions', requireLogin, positionRoutes(context));
+  router.use('/qualifications', requireLogin, qualificationRoutes(context));
   router.use('/persons/:personId/files', requireLogin, personFileRoutes(context));
   router.use('/persons', requireLogin, personRoutes(context));
   router.use('/files', requireLogin, fileRoutes(context));
