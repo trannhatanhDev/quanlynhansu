@@ -97,8 +97,19 @@ function AppointmentModal({
 }
 
 export function PersonDetailPage() {
-  const { id } = useParams();
+  const { id = '' } = useParams();
   const location = useLocation();
+  const back = `/ho-so${(location.state as { from?: string } | null)?.from ?? ''}`;
+  return (
+    <Flex vertical gap={16}>
+      <Link to={back}>← Danh sách hồ sơ</Link>
+      <PersonProfile id={id} />
+    </Flex>
+  );
+}
+
+/** Dùng cả ở trang hồ sơ và tab "Thông tin cá nhân" của bổ nhiệm lại. */
+export function PersonProfile({ id }: { id: string }) {
   const can = useCan();
   const [editing, setEditing] = useState(false);
   // undefined: đóng; null: thêm mới
@@ -114,7 +125,6 @@ export function PersonDetailPage() {
     { success: 'Đã cập nhật trạng thái.', invalidate: ['person', 'persons'] },
   );
 
-  const back = `/ho-so${(location.state as { from?: string } | null)?.from ?? ''}`;
   if (error) return <Alert type="error" showIcon title={error.message} />;
   if (!person) return <Spin />;
 
@@ -123,7 +133,6 @@ export function PersonDetailPage() {
 
   return (
     <Flex vertical gap={16}>
-      <Link to={back}>← Danh sách hồ sơ</Link>
       <Flex justify="space-between" align="center" wrap gap={8}>
         <Typography.Title level={3} style={{ margin: 0 }}>
           {person.fullName} {person.deactivated && <Tag>Ngừng sử dụng</Tag>}

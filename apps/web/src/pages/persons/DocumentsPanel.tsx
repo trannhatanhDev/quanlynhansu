@@ -32,10 +32,19 @@ function FieldInput({ field, ...props }: { field: TemplateField; id?: string }) 
   return <Input {...props} />;
 }
 
-function CreateDocumentModal({ person, onClose }: { person: PersonDetail; onClose: () => void }) {
+export function CreateDocumentModal({
+  person,
+  onClose,
+  caseTarget,
+}: {
+  person: PersonDetail;
+  onClose: () => void;
+  /** Tạo từ một bước quy trình: cố định lần bổ nhiệm, chỉ liệt kê mẫu của bước. */
+  caseTarget?: { caseId: number; stepNo: number; appointmentId: number };
+}) {
   const [form] = Form.useForm<Values>();
   const [appointmentId, setAppointmentId] = useState(
-    person.appointments.find((a) => a.status === 'ACTIVE')?.id,
+    caseTarget?.appointmentId ?? person.appointments.find((a) => a.status === 'ACTIVE')?.id,
   );
   const [templateId, setTemplateId] = useState<number>();
   // Khác null: đang ở bước xem lại.
@@ -46,10 +55,12 @@ function CreateDocumentModal({ person, onClose }: { person: PersonDetail; onClos
     queryFn: () => api.get<TemplateDto[]>('/templates'),
   });
   const draft = useQuery({
-    queryKey: ['document-form', appointmentId, templateId],
+    queryKey: ['document-form', appointmentId, templateId, caseTarget],
     queryFn: () =>
       api.get<DocumentFormDto>(
-        `/documents/form?appointmentId=${appointmentId}&templateId=${templateId}`,
+        `/documents/form?appointmentId=${appointmentId}&templateId=${templateId}${
+          caseTarget ? `&caseId=${caseTarget.caseId}&stepNo=${caseTarget.stepNo}` : ''
+        }`,
       ),
     enabled: !!appointmentId && !!templateId,
     staleTime: 0,
@@ -58,8 +69,14 @@ function CreateDocumentModal({ person, onClose }: { person: PersonDetail; onClos
 
   const create = useSave(
     (values: Record<string, string>) =>
-      api.post<{ id: number }>('/documents', { appointmentId, templateId, values }),
-    { success: 'Đã tạo văn bản.', invalidate: ['documents'], onDone: onClose },
+      api.post<{ id: number }>('/documents', {
+        appointmentId,
+        templateId,
+        values,
+        caseId: caseTarget?.caseId,
+        stepNo: caseTarget?.stepNo,
+      }),
+    { success: 'Đã tạo văn bản.', invalidate: ['documents', 'reappointment'], onDone: onClose },
   );
 
   const fields = draft.data?.fields.filter((f) => f.list === null) ?? [];
@@ -122,6 +139,7 @@ function CreateDocumentModal({ person, onClose }: { person: PersonDetail; onClos
           <Form.Item label="Lần bổ nhiệm">
             <Select
               aria-label="Lần bổ nhiệm"
+              disabled={!!caseTarget}
               value={appointmentId}
               onChange={setAppointmentId}
               options={person.appointments.map((a) => ({
@@ -138,7 +156,11 @@ function CreateDocumentModal({ person, onClose }: { person: PersonDetail; onClos
               value={templateId}
               onChange={setTemplateId}
               options={templates.data
-                ?.filter((t) => t.active)
+                ?.filter(
+                  (t) =>
+                    t.active &&
+                    (!caseTarget || t.stepNo === null || t.stepNo === caseTarget.stepNo),
+                )
                 .map((t) => ({
                   value: t.id,
                   label: `${t.code} – ${t.name}${t.current ? '' : ' (chưa có file mẫu)'}`,

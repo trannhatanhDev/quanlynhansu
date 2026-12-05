@@ -1,0 +1,117 @@
+import {
+  CASE_STATUS_LABELS,
+  REAPPOINT_STEPS,
+  formatVietnameseDate,
+  type ReappointmentRow,
+} from '@qlns/shared';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { Alert, Flex, Input, Select, Table, Tag, Typography } from 'antd';
+import { Link, useLocation, useSearchParams } from 'react-router';
+import { api } from '../../api/client';
+import { usePositions } from '../../api/hooks';
+import { UnitSelect } from '../../components/fields';
+
+function progress(row: ReappointmentRow) {
+  if (!row.caseStatus || !row.currentStep) return <Tag>Chưa mở quy trình</Tag>;
+  const step = REAPPOINT_STEPS[row.currentStep - 1];
+  return (
+    <>
+      Bước {row.currentStep}: {step?.name}{' '}
+      {row.caseStatus !== 'IN_PROGRESS' && (
+        <Tag color="orange">{CASE_STATUS_LABELS[row.caseStatus]}</Tag>
+      )}
+    </>
+  );
+}
+
+export function ReappointmentListPage() {
+  const location = useLocation();
+  const [params, setParams] = useSearchParams();
+  const { data: positions = [] } = usePositions();
+  // Bộ lọc nằm trên URL để quay lại từ trang chi tiết vẫn giữ nguyên.
+  const query = params.toString();
+  const { data, isFetching, error } = useQuery({
+    queryKey: ['reappointments', query],
+    queryFn: () =>
+      api.get<{ total: number; items: ReappointmentRow[] }>(`/reappointments?${query}`),
+    placeholderData: keepPreviousData,
+  });
+
+  const setFilter = (changes: Record<string, string | number | undefined>) => {
+    const next = new URLSearchParams(params);
+    for (const [key, value] of Object.entries({ page: undefined, ...changes })) {
+      if (value === undefined || value === '') next.delete(key);
+      else next.set(key, String(value));
+    }
+    setParams(next, { replace: true });
+  };
+  const numberParam = (key: string) => Number(params.get(key)) || undefined;
+
+  return (
+    <>
+      <Typography.Title level={3}>Bổ nhiệm lại: Quản lý các cá nhân</Typography.Title>
+      <Flex gap={8} wrap style={{ marginBottom: 16 }}>
+        <Input.Search
+          allowClear
+          placeholder="Họ tên hoặc đủ 12 số CCCD"
+          defaultValue={params.get('q') ?? ''}
+          onSearch={(q) => setFilter({ q: q.trim() })}
+          style={{ width: 280 }}
+        />
+        <div style={{ width: 240 }}>
+          <UnitSelect
+            value={numberParam('unitId')}
+            onChange={(unitId) => setFilter({ unitId })}
+            placeholder="Lọc theo đơn vị"
+          />
+        </div>
+        <Select
+          allowClear
+          showSearch={{ optionFilterProp: 'label' }}
+          placeholder="Lọc theo chức vụ"
+          style={{ width: 220 }}
+          value={numberParam('positionId')}
+          onChange={(positionId) => setFilter({ positionId })}
+          options={positions.map((p) => ({ value: p.id, label: p.name }))}
+        />
+      </Flex>
+
+      {error && <Alert type="error" showIcon title={error.message} style={{ marginBottom: 12 }} />}
+      <Table<ReappointmentRow>
+        rowKey="appointmentId"
+        loading={isFetching}
+        dataSource={data?.items}
+        scroll={{ x: true }}
+        pagination={{
+          total: data?.total,
+          current: numberParam('page') ?? 1,
+          pageSize: numberParam('pageSize') ?? 20,
+          showSizeChanger: true,
+          showTotal: (total) => `Tổng ${total} chức vụ đang giữ`,
+          onChange: (page, pageSize) => setFilter({ page, pageSize }),
+        }}
+        columns={[
+          {
+            title: 'Họ và tên',
+            dataIndex: 'fullName',
+            render: (name: string, row) => (
+              <Link to={`/bo-nhiem-lai/${row.appointmentId}`} state={{ from: location.search }}>
+                {name}
+              </Link>
+            ),
+          },
+          { title: 'Chức vụ', dataIndex: 'positionName' },
+          { title: 'Đơn vị', dataIndex: 'unitName' },
+          { title: 'Hết nhiệm kỳ', dataIndex: 'endDate', render: formatVietnameseDate },
+          {
+            title: 'Số ngày còn lại',
+            dataIndex: 'daysLeft',
+            render: (days: number) =>
+              days < 0 ? <Tag color="red">Đã hết {-days} ngày</Tag> : days,
+          },
+          { title: 'Bước hiện tại', render: (_, row) => progress(row) },
+        ]}
+      />
+    </>
+  );
+}

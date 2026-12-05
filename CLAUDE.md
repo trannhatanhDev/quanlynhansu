@@ -65,12 +65,12 @@ Danh mục chức vụ: cần quyền quản lý danh mục (mặc định chỉ
 | 8. Quyết định | Công văn phản hồi của ĐHĐN | `QD08` Quyết định bổ nhiệm lại | Đã ban hành |
 
 Quy tắc chung:
-- Trạng thái bước: chưa làm → đang soạn → đã phát hành → hoàn thành.
+- Trạng thái bước: chưa làm → đang soạn → đã phát hành → hoàn thành. "Đang soạn" tự chuyển khi nhập dữ liệu, tạo văn bản hoặc upload; "đã phát hành" do người xử lý bấm, kèm số và ngày văn bản; "hoàn thành" tick tay. Bước đã hoàn thành bị khóa sửa, muốn sửa phải mở lại.
 - Mỗi bước có khu vực **upload minh chứng** (nhiều file) và ô **tick "Hoàn thành"**. Chuyên viên quản lý nhân sự tự tick; app không tự chuyển trạng thái hoàn thành và không cần Lãnh đạo xác nhận.
 - Chỉ tick được khi bước có ít nhất 1 file minh chứng và các bước trước đã hoàn thành. Cột "Căn cứ" ở bảng trên là hướng dẫn, người tick tự đối chiếu; thiếu văn bản đầu vào hoặc số liệu thì cảnh báo, hỏi xác nhận, ghi chú lý do.
 - Ghi người tick, thời điểm. Bỏ tick = mở lại bước: cần quyền "Mở lại bước", ghi lý do; các bước sau giữ dữ liệu, gắn cờ "cần rà soát".
 - Bước sau chỉ mở khi bước trước đã tick Hoàn thành.
-- Cấp trên không đồng ý → kết thúc hoặc tạm dừng hồ sơ, ghi lý do.
+- Cấp trên không đồng ý → kết thúc hoặc tạm dừng hồ sơ, ghi lý do. Chuyên viên ghi kết quả "không đồng ý" (không tick được); người có quyền dừng hồ sơ chọn tạm dừng (mở tiếp được) hoặc kết thúc.
 - Dữ liệu đã nhập (số, ngày văn bản đến/đi) tự đưa sang văn bản bước sau, không nhập lại.
 - Tick Hoàn thành bước 8 (bắt buộc đã nhập số, ngày quyết định) → tự tạo bản ghi bổ nhiệm mới trong lịch sử, cập nhật ngày hết nhiệm kỳ.
 
@@ -88,7 +88,7 @@ Tham chiếu Nghị định 259/2026/NĐ-CP, Điều 34–40 (viên chức quả
 **Phải đối chiếu văn bản gốc, quy định của Đảng và quy định của ĐHĐN trước khi dùng thật.** Mọi con số đưa vào cấu hình.
 - Bước 1 phải xong chậm nhất 90 ngày trước khi hết nhiệm kỳ.
 - Quyết định (bước 8) ban hành trước ngày hết hạn ít nhất 01 ngày làm việc; quá hạn thì gắn cờ.
-- Còn đến tuổi nghỉ hưu dưới 24 tháng (nhiệm kỳ 5 năm) hoặc 18 tháng (3 năm): cảnh báo thuộc diện kéo dài, không mở quy trình bổ nhiệm lại.
+- Còn đến tuổi nghỉ hưu dưới 24 tháng (nhiệm kỳ 5 năm) hoặc 18 tháng (3 năm): cảnh báo thuộc diện kéo dài, không mở quy trình bổ nhiệm lại. Số tháng tính từ ngày hết nhiệm kỳ đến ngày nghỉ hưu. Hồ sơ chưa có ngày nghỉ hưu: cảnh báo, vẫn mở được khi xác nhận và ghi lý do.
 - Tạm hoãn (đi học/công tác nước ngoài hoặc điều trị nội trú từ 3 tháng, thai sản, đang điều tra/thanh tra): ghi lý do, thời gian.
 - Hồ sơ minh chứng có checklist theo Điều 34, cảnh báo giấy tờ hết hiệu lực.
 

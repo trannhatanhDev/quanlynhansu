@@ -1,7 +1,8 @@
 # Ứng dụng Quản lý bổ nhiệm
 
 Đặc tả: [CLAUDE.md](CLAUDE.md). Đã có: khung dự án (P0); đăng nhập, phân quyền, đơn vị, danh mục chức vụ, hồ sơ cá nhân,
-minh chứng, nhập/xuất Excel (P1); quản lý mẫu và sinh văn bản (P2).
+minh chứng, nhập/xuất Excel (P1); quản lý mẫu và sinh văn bản (P2);
+quy trình bổ nhiệm lại bước 1–4 (P3).
 
 ## Yêu cầu
 

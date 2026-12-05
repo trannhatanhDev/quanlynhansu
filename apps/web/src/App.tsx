@@ -11,6 +11,8 @@ import { DashboardPage } from './pages/DashboardPage';
 import { LoginPage } from './pages/LoginPage';
 import { PersonDetailPage } from './pages/persons/PersonDetailPage';
 import { PersonsPage } from './pages/persons/PersonsPage';
+import { ReappointmentDetailPage } from './pages/reappointment/ReappointmentDetailPage';
+import { ReappointmentListPage } from './pages/reappointment/ReappointmentListPage';
 import { PlaceholderPage } from './pages/PlaceholderPage';
 
 export function App() {
@@ -46,7 +48,8 @@ export function App() {
         <Route path="ho-so" element={<PersonsPage />} />
         <Route path="ho-so/:id" element={<PersonDetailPage />} />
         <Route path="bo-nhiem-moi" element={<PlaceholderPage title="Bổ nhiệm mới" />} />
-        <Route path="bo-nhiem-lai" element={<PlaceholderPage title="Bổ nhiệm lại" />} />
+        <Route path="bo-nhiem-lai" element={<ReappointmentListPage />} />
+        <Route path="bo-nhiem-lai/:id" element={<ReappointmentDetailPage />} />
         <Route path="quan-tri" element={<AdminPage />} />
         <Route path="doi-mat-khau" element={<ChangePasswordPage />} />
         <Route path="*" element={<PlaceholderPage title="Không tìm thấy trang" note="" />} />

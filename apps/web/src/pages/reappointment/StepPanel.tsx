@@ -1,0 +1,378 @@
+import {
+  LAST_AVAILABLE_STEP,
+  MAX_UPLOAD_BYTES,
+  REAPPOINT_STEPS,
+  STEP_STATUS_LABELS,
+  UPLOAD_EXTENSIONS,
+  formatVietnameseDate,
+  type CaseDto,
+  type CaseStepDto,
+  type PersonDetail,
+  type ReappointmentDetail,
+  type StepFileDto,
+} from '@qlns/shared';
+import { useQuery } from '@tanstack/react-query';
+import {
+  Alert,
+  Button,
+  Card,
+  Checkbox,
+  Flex,
+  Form,
+  Input,
+  Modal,
+  Popconfirm,
+  Radio,
+  Table,
+  Tag,
+  Typography,
+  Upload,
+} from 'antd';
+import { useState } from 'react';
+import { api } from '../../api/client';
+import { useCan, useSave } from '../../api/hooks';
+import { DateField } from '../../components/fields';
+import { CreateDocumentModal } from '../persons/DocumentsPanel';
+import { ReasonModal } from './ReasonModal';
+
+const INVALIDATE = ['reappointment', 'reappointments', 'documents'];
+
+export function StepPanel({
+  detail,
+  caseData,
+  step,
+  readOnly,
+}: {
+  detail: ReappointmentDetail;
+  caseData: CaseDto;
+  step: CaseStepDto;
+  readOnly: boolean;
+}) {
+  const can = useCan();
+  const definition = REAPPOINT_STEPS[step.stepNo - 1]!;
+  const base = `/reappointments/cases/${caseData.id}/steps/${step.stepNo}`;
+  const open = !readOnly && caseData.status === 'IN_PROGRESS' && detail.inEditScope;
+  const available = step.stepNo <= LAST_AVAILABLE_STEP;
+  const editable =
+    open &&
+    available &&
+    step.unlocked &&
+    step.status !== 'COMPLETED' &&
+    can('reappointment:process');
+  const canReopen = open && step.status === 'COMPLETED' && can('reappointment:reopen');
+
+  const [confirming, setConfirming] = useState(false);
+  const [reopening, setReopening] = useState(false);
+  const [creating, setCreating] = useState(false);
+
+  const saveInput = useSave((values: object) => api.put(`${base}/input`, values), {
+    success: 'Đã lưu văn bản đầu vào.',
+    invalidate: INVALIDATE,
+  });
+  const issue = useSave((values: object) => api.put(`${base}/output`, values), {
+    success: 'Đã ghi nhận phát hành.',
+    invalidate: INVALIDATE,
+  });
+  const upload = useSave(
+    (files: File[]) => {
+      const body = new FormData();
+      for (const file of files) body.append('files', file);
+      return api.post(`${base}/files`, body);
+    },
+    { success: 'Đã tải lên.', invalidate: INVALIDATE },
+  );
+  const remove = useSave((id: number) => api.delete(`/reappointments/files/${id}`), {
+    success: 'Đã xoá file.',
+    invalidate: INVALIDATE,
+  });
+  const download = useSave((f: StepFileDto) =>
+    api.download(`/reappointments/files/${f.id}`, f.originalName),
+  );
+  const complete = useSave(
+    (confirmation: { confirm: boolean; note: string }) =>
+      api.post(`${base}/complete`, confirmation),
+    {
+      success: `Đã hoàn thành bước ${step.stepNo}.`,
+      invalidate: INVALIDATE,
+      onDone: () => setConfirming(false),
+    },
+  );
+  const reviewed = useSave(() => api.post(`${base}/reviewed`), {
+    success: 'Đã đánh dấu rà soát.',
+    invalidate: INVALIDATE,
+  });
+  const reopen = useSave((reason: string) => api.post(`${base}/reopen`, { reason }), {
+    success: 'Đã mở lại bước.',
+    invalidate: INVALIDATE,
+    onDone: () => setReopening(false),
+  });
+
+  const person = useQuery({
+    queryKey: ['person', String(detail.personId)],
+    queryFn: () => api.get<PersonDetail>(`/persons/${detail.personId}`),
+    enabled: creating,
+  });
+
+  const tick = () => {
+    if (step.warnings.length) setConfirming(true);
+    else complete.mutate({ confirm: false, note: '' });
+  };
+
+  return (
+    <Flex vertical gap={16}>
+      <Flex gap={8} align="center" wrap>
+        <Typography.Title level={4} style={{ margin: 0 }}>
+          Bước {step.stepNo}: {definition.name}
+        </Typography.Title>
+        <Tag color={step.status === 'COMPLETED' ? 'green' : undefined}>
+          {STEP_STATUS_LABELS[step.status]}
+        </Tag>
+        {step.needsReview && <Tag color="red">Cần rà soát</Tag>}
+      </Flex>
+
+      {!available && (
+        <Alert type="info" showIcon title="Bước này sẽ được xây dựng ở giai đoạn P4, P5." />
+      )}
+      {available && !step.unlocked && (
+        <Alert type="info" showIcon title="Bước mở khi các bước trước đã hoàn thành." />
+      )}
+      {step.doneBy && step.doneAt && (
+        <Typography.Text type="secondary">
+          {step.doneBy} tick Hoàn thành lúc {new Date(step.doneAt).toLocaleString('vi-VN')}
+        </Typography.Text>
+      )}
+      {step.note && <Alert type="warning" showIcon title={step.note} />}
+
+      {definition.input && (
+        <Card size="small" title={`Văn bản đầu vào: ${definition.input}`}>
+          <Form
+            key={JSON.stringify(step.input)}
+            name="step-input"
+            layout="inline"
+            disabled={!editable}
+            initialValues={step.input}
+            onFinish={(values) => saveInput.mutate(values)}
+            style={{ rowGap: 8 }}
+          >
+            <Form.Item name="number" label="Số văn bản đến">
+              <Input maxLength={64} />
+            </Form.Item>
+            <Form.Item name="date" label="Ngày văn bản đến">
+              <DateField />
+            </Form.Item>
+            {definition.hasResult && (
+              <Form.Item name="result" label="Kết quả">
+                <Radio.Group
+                  options={[
+                    { value: 'AGREE', label: 'Đồng ý' },
+                    { value: 'DISAGREE', label: 'Không đồng ý' },
+                  ]}
+                />
+              </Form.Item>
+            )}
+            {editable && (
+              <Button htmlType="submit" loading={saveInput.isPending}>
+                Lưu
+              </Button>
+            )}
+          </Form>
+          {step.input.result === 'DISAGREE' && (
+            <Alert
+              type="error"
+              showIcon
+              style={{ marginTop: 12 }}
+              title="Cấp trên không đồng ý. Người có quyền dừng hồ sơ chọn tạm dừng hoặc kết thúc."
+            />
+          )}
+        </Card>
+      )}
+
+      {editable && (
+        <div>
+          <Button onClick={() => setCreating(true)}>Tạo văn bản của bước</Button>
+        </div>
+      )}
+
+      <Card size="small" title="Phát hành">
+        <Form
+          key={JSON.stringify(step.output)}
+          name="step-output"
+          layout="inline"
+          disabled={!editable}
+          initialValues={step.output}
+          onFinish={(values) => issue.mutate(values)}
+          style={{ rowGap: 8 }}
+        >
+          <Form.Item
+            name="number"
+            label="Số văn bản"
+            rules={[{ required: true, message: 'Bắt buộc nhập' }]}
+          >
+            <Input maxLength={64} />
+          </Form.Item>
+          <Form.Item
+            name="date"
+            label="Ngày văn bản"
+            rules={[{ required: true, message: 'Bắt buộc nhập' }]}
+          >
+            <DateField />
+          </Form.Item>
+          {editable && (
+            <Button htmlType="submit" loading={issue.isPending}>
+              Đánh dấu đã phát hành
+            </Button>
+          )}
+        </Form>
+      </Card>
+
+      <Card size="small" title="Minh chứng (gồm bản đã ký)">
+        {editable && (
+          <Flex gap={8} align="center" wrap style={{ marginBottom: 12 }}>
+            <Upload
+              multiple
+              showUploadList={false}
+              accept={UPLOAD_EXTENSIONS.map((e) => `.${e}`).join(',')}
+              beforeUpload={(file, list) => {
+                if (file === list[0]) upload.mutate(list);
+                return false;
+              }}
+            >
+              <Button loading={upload.isPending}>Tải file lên</Button>
+            </Upload>
+            <Typography.Text type="secondary">
+              PDF, DOCX, JPG, PNG; mỗi file tối đa {MAX_UPLOAD_BYTES / 1024 / 1024} MB.
+            </Typography.Text>
+          </Flex>
+        )}
+        <Table<StepFileDto>
+          size="small"
+          rowKey="id"
+          dataSource={step.files}
+          pagination={false}
+          scroll={{ x: true }}
+          columns={[
+            { title: 'Tên file', dataIndex: 'originalName' },
+            { title: 'Người tải lên', dataIndex: 'uploadedBy' },
+            {
+              title: 'Thời điểm',
+              dataIndex: 'createdAt',
+              render: (value: string) => new Date(value).toLocaleString('vi-VN'),
+            },
+            {
+              title: '',
+              render: (_, file) => (
+                <Flex gap={4}>
+                  {can('file:export') && (
+                    <Button type="link" size="small" onClick={() => download.mutate(file)}>
+                      Tải về
+                    </Button>
+                  )}
+                  {editable && (
+                    <Popconfirm title="Xoá file này?" onConfirm={() => remove.mutate(file.id)}>
+                      <Button type="link" size="small" danger>
+                        Xoá
+                      </Button>
+                    </Popconfirm>
+                  )}
+                </Flex>
+              ),
+            },
+          ]}
+        />
+      </Card>
+
+      <Flex gap={12} align="center" wrap>
+        <Checkbox
+          checked={step.status === 'COMPLETED'}
+          disabled={!editable || step.files.length === 0 || step.input.result === 'DISAGREE'}
+          onChange={tick}
+        >
+          Hoàn thành
+        </Checkbox>
+        <Typography.Text type="secondary">Căn cứ để tick: {definition.basis}.</Typography.Text>
+        {editable && step.files.length === 0 && (
+          <Typography.Text type="warning">Cần ít nhất một file minh chứng.</Typography.Text>
+        )}
+        {canReopen && (
+          <Button danger onClick={() => setReopening(true)}>
+            Mở lại bước
+          </Button>
+        )}
+        {open && step.needsReview && step.unlocked && step.status === 'COMPLETED' && (
+          <Button onClick={() => reviewed.mutate(undefined)}>Đã rà soát</Button>
+        )}
+      </Flex>
+
+      {confirming && (
+        <ConfirmModal
+          warnings={step.warnings}
+          loading={complete.isPending}
+          onCancel={() => setConfirming(false)}
+          onConfirm={(note) => complete.mutate({ confirm: true, note })}
+        />
+      )}
+      {reopening && (
+        <ReasonModal
+          title={`Mở lại bước ${step.stepNo}`}
+          loading={reopen.isPending}
+          onCancel={() => setReopening(false)}
+          onSubmit={(reason) => reopen.mutate(reason)}
+        />
+      )}
+      {creating && person.data && (
+        <CreateDocumentModal
+          person={person.data}
+          onClose={() => setCreating(false)}
+          caseTarget={{
+            caseId: caseData.id,
+            stepNo: step.stepNo,
+            appointmentId: detail.appointmentId,
+          }}
+        />
+      )}
+      {step.status !== 'NOT_STARTED' && step.output.date && (
+        <Typography.Text type="secondary">
+          Đã phát hành: {step.output.number} ngày {formatVietnameseDate(step.output.date)}
+        </Typography.Text>
+      )}
+    </Flex>
+  );
+}
+
+function ConfirmModal({
+  warnings,
+  loading,
+  onCancel,
+  onConfirm,
+}: {
+  warnings: string[];
+  loading: boolean;
+  onCancel: () => void;
+  onConfirm: (note: string) => void;
+}) {
+  const [note, setNote] = useState('');
+  return (
+    <Modal
+      title="Còn thiếu dữ liệu"
+      open
+      onCancel={onCancel}
+      okText="Vẫn hoàn thành"
+      okButtonProps={{ disabled: !note.trim() }}
+      confirmLoading={loading}
+      onOk={() => onConfirm(note.trim())}
+    >
+      <ul>
+        {warnings.map((warning) => (
+          <li key={warning}>{warning}</li>
+        ))}
+      </ul>
+      <Input.TextArea
+        aria-label="Lý do"
+        placeholder="Ghi lý do (bắt buộc)"
+        rows={3}
+        value={note}
+        onChange={(e) => setNote(e.target.value)}
+      />
+    </Modal>
+  );
+}
