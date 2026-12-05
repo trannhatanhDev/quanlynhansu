@@ -1,0 +1,257 @@
+# Ứng dụng Quản lý bổ nhiệm
+
+Tài liệu đặc tả cho Claude Code. Giao tiếp, giao diện, thông báo lỗi dùng tiếng Việt; tên biến, bảng dùng tiếng Anh.
+
+## 1. Mục tiêu và phạm vi
+- Trang quản trị: ADMIN tạo tài khoản Trưởng phòng, Chuyên viên quản lý nhân sự và gán quyền theo từng chức năng (mục 8.1).
+- Admin tạo, quản lý hồ sơ từng cá nhân được bổ nhiệm.
+- **Phân hệ 1 – Bổ nhiệm mới:** CHƯA xây dựng. Chỉ để menu "Đang phát triển", thiết kế để thêm loại quy trình sau này.
+- **Phân hệ 2 – Bổ nhiệm lại:** quy trình 8 bước, sinh văn bản từ mẫu Word.
+- Admin import mẫu văn bản trên trang quản lý.
+- Dashboard thống kê chi tiết nhân sự cho cán bộ nhân sự: cảnh báo hết hạn nhiệm kỳ, timeline giữ chức vụ, quy hoạch chức vụ theo nhiệm kỳ (mục 4.5).
+- Ngoài phạm vi: ký số, bỏ phiếu điện tử, tích hợp hệ thống khác, quy trình kéo dài thời gian giữ chức vụ (chỉ cảnh báo).
+
+## 2. Công nghệ
+- Monorepo pnpm workspaces: `apps/web`, `apps/api`, `packages/shared`.
+- Web: React + Vite + TypeScript, Ant Design (locale vi_VN), TanStack Query, React Router.
+- API: Node.js LTS + Express + TypeScript, Zod (validate), Prisma.
+- CSDL: **MySQL 8** (dữ liệu quan hệ rõ, cần transaction và báo cáo). Không dùng MongoDB.
+- Sinh Word: `docxtemplater` + `pizzip`.
+- Sinh Excel: `exceljs`, tự viết phần thay placeholder; kiểm tra giữ được ô gộp, định dạng, thiết lập in của mẫu.
+- Tác vụ định kỳ: `node-cron`. Test: Vitest + Supertest. Triển khai: Docker Compose.
+
+## 3. Kiến trúc
+```
+React SPA ──REST/JSON──> Express API ──Prisma──> MySQL
+                            ├── rules/      (quy tắc thời hạn, tỷ lệ phiếu: hàm thuần)
+                            ├── workflow/   (máy trạng thái các bước)
+                            ├── documents/  (merge mẫu .docx, .xlsx)
+                            ├── mailer/     (email báo cáo)
+                            ├── jobs/       (cảnh báo hằng ngày)
+                            └── storage/    (volume: templates/, generated/, attachments/)
+```
+Mỗi module: `routes → service → repository`. Quy tắc nghiệp vụ không viết trong route hoặc UI.
+
+## 4. Nghiệp vụ
+
+### 4.1. Hồ sơ cá nhân (mẫu quản lý)
+| Trường | Kiểu | Ghi chú |
+|---|---|---|
+| Họ và tên | text | bắt buộc |
+| Chức vụ được bổ nhiệm | chọn từ danh mục | bắt buộc; admin tạo sẵn danh mục, không nhập tự do |
+| Thời gian bổ nhiệm | date | ngày bắt đầu nhiệm kỳ |
+| Số quyết định | text | bắt buộc |
+| Ngày ban hành quyết định | date | bắt buộc |
+| Thời gian hết nhiệm kỳ | date | gợi ý = bắt đầu + số năm nhiệm kỳ, cho sửa theo quyết định |
+| File hồ sơ minh chứng | nhiều file | PDF, DOCX, JPG, PNG |
+
+Bổ sung phục vụ trộn văn bản và cảnh báo: đơn vị công tác, ngày sinh, giới tính, trình độ, ngày nghỉ hưu, số năm nhiệm kỳ (mặc định 5).
+Một người có nhiều lần bổ nhiệm (lưu lịch sử). Danh sách có tìm kiếm, lọc, nhập/xuất Excel.
+Danh mục chức vụ: cần quyền quản lý danh mục (mặc định chỉ ADMIN) để thêm, sửa, ngừng sử dụng (không xóa chức vụ đã dùng). Nhập Excel có chức vụ ngoài danh mục thì báo lỗi dòng đó.
+
+### 4.2. Quy trình bổ nhiệm lại
+| Bước | Đầu vào (upload, ghi số và ngày) | App sinh ra | Căn cứ để tick Hoàn thành |
+|---|---|---|---|
+| 1. Thông báo | Hồ sơ cá nhân | `CV01` Công văn thông báo hết thời hạn bổ nhiệm | Đã phát hành |
+| 2. Xin chủ trương Đảng ủy Trường | Tờ trình phản hồi của đơn vị | `TT02` Tờ trình gửi Đảng ủy Trường | Đã trình |
+| 3. Xin chủ trương ĐHĐN | Biên bản họp Đảng ủy | `TT03` Tờ trình gửi ĐHĐN | Đảng ủy đồng ý |
+| 4. Kế hoạch | Công văn phản hồi của ĐHĐN | `KH04` Kế hoạch bổ nhiệm lại | ĐHĐN đồng ý |
+| 5. Hội nghị, kiểm phiếu | Kế hoạch; báo cáo tự đánh giá | `BB05_*` Biên bản hội nghị, biên bản kiểm phiếu; `TH05` Bảng tổng hợp | Đủ kết quả các hội nghị |
+| 6. Xin ý kiến Đảng ủy Trường | Bảng tổng hợp | `TT06` Tờ trình | Có ý kiến đồng ý (upload) |
+| 7. Đề nghị ĐHĐN phê duyệt | Ý kiến Đảng ủy | `TT07` Tờ trình | Đã trình |
+| 8. Quyết định | Công văn phản hồi của ĐHĐN | `QD08` Quyết định bổ nhiệm lại | Đã ban hành |
+
+Quy tắc chung:
+- Trạng thái bước: chưa làm → đang soạn → đã phát hành → hoàn thành.
+- Mỗi bước có khu vực **upload minh chứng** (nhiều file) và ô **tick "Hoàn thành"**. Chuyên viên quản lý nhân sự tự tick; app không tự chuyển trạng thái hoàn thành và không cần Trưởng phòng xác nhận.
+- Chỉ tick được khi bước có ít nhất 1 file minh chứng và các bước trước đã hoàn thành. Cột "Căn cứ" ở bảng trên là hướng dẫn, người tick tự đối chiếu; thiếu văn bản đầu vào hoặc số liệu thì cảnh báo, hỏi xác nhận, ghi chú lý do.
+- Ghi người tick, thời điểm. Bỏ tick = mở lại bước: cần quyền "Mở lại bước", ghi lý do; các bước sau giữ dữ liệu, gắn cờ "cần rà soát".
+- Bước sau chỉ mở khi bước trước đã tick Hoàn thành.
+- Cấp trên không đồng ý → kết thúc hoặc tạm dừng hồ sơ, ghi lý do.
+- Dữ liệu đã nhập (số, ngày văn bản đến/đi) tự đưa sang văn bản bước sau, không nhập lại.
+- Tick Hoàn thành bước 8 (bắt buộc đã nhập số, ngày quyết định) → tự tạo bản ghi bổ nhiệm mới trong lịch sử, cập nhật ngày hết nhiệm kỳ.
+
+### 4.3. Bước 5: hội nghị và phiếu
+- Danh sách hội nghị cấu hình được, lấy theo Kế hoạch. Mặc định: (a) hội nghị cán bộ chủ chốt; (b) ý kiến cấp ủy bằng văn bản; (c) tập thể lãnh đạo.
+- Mỗi hội nghị: thời gian, địa điểm, chủ trì, thư ký, thành phần, ban kiểm phiếu.
+- Số liệu phiếu: triệu tập, có mặt, phát ra, thu về, hợp lệ, không hợp lệ, đồng ý, không đồng ý.
+- Kiểm tra: có mặt ≤ triệu tập; thu về ≤ phát ra; hợp lệ + không hợp lệ = thu về; đồng ý + không đồng ý = hợp lệ.
+- Tỷ lệ đồng ý: hội nghị (a) tính trên số **có mặt**; (c) tính trên số **được triệu tập**.
+- Phân loại `>50%`, `=50%`, `<50%`; cách xử lý khác nhau giữa các hội nghị. App gợi ý, người dùng xác nhận.
+- `TH05`: một bảng gồm mọi hội nghị, số phiếu, tỷ lệ, kết luận; xuất theo định dạng mẫu đã import (Word hoặc Excel), kèm nút xuất dữ liệu ra Excel.
+
+### 4.4. Thời hạn và cảnh báo
+Tham chiếu Nghị định 259/2026/NĐ-CP, Điều 34–40 (viên chức quản lý).
+**Phải đối chiếu văn bản gốc, quy định của Đảng và quy định của ĐHĐN trước khi dùng thật.** Mọi con số đưa vào cấu hình.
+- Bước 1 phải xong chậm nhất 90 ngày trước khi hết nhiệm kỳ.
+- Quyết định (bước 8) ban hành trước ngày hết hạn ít nhất 01 ngày làm việc; quá hạn thì gắn cờ.
+- Còn đến tuổi nghỉ hưu dưới 24 tháng (nhiệm kỳ 5 năm) hoặc 18 tháng (3 năm): cảnh báo thuộc diện kéo dài, không mở quy trình bổ nhiệm lại.
+- Tạm hoãn (đi học/công tác nước ngoài hoặc điều trị nội trú từ 3 tháng, thai sản, đang điều tra/thanh tra): ghi lý do, thời gian.
+- Hồ sơ minh chứng có checklist theo Điều 34, cảnh báo giấy tờ hết hiệu lực.
+
+### 4.5. Dashboard thống kê nhân sự
+**A. Tổng quan**
+- Thẻ số liệu: tổng người giữ chức vụ; sắp hết nhiệm kỳ; quá hạn; đang bổ nhiệm lại; đã bổ nhiệm lại trong năm.
+- Thống kê theo đơn vị, chức vụ, giới tính, độ tuổi, trình độ.
+- Biểu đồ: số hồ sơ theo bước (1–8); số hết nhiệm kỳ theo tháng/quý.
+- Số liệu bổ nhiệm mới hiển thị "Chưa triển khai".
+
+**B. Cảnh báo hết hạn nhiệm kỳ**
+- Cảnh báo sớm **ít nhất 90 ngày** trước ngày hết nhiệm kỳ. Mặc định 3 mức: 180 ngày (chuẩn bị), 120 ngày (sắp đến hạn thông báo), 90 ngày (khẩn). Cấu hình được, mức khẩn không nhỏ hơn 90.
+- Quá mốc 90 ngày mà chưa phát hành `CV01`: gắn cờ "Trễ hạn thông báo". Quá ngày hết nhiệm kỳ chưa có quyết định: "Quá hạn".
+- Bảng cảnh báo: họ tên, chức vụ, đơn vị, ngày hết nhiệm kỳ, số ngày còn lại, bước hiện tại, màu mức cảnh báo; có nút mở quy trình bổ nhiệm lại.
+- Job chạy hằng ngày, hiển thị thông báo trong app (không tự gửi email; email báo cáo gửi thủ công theo mục 4.6).
+
+**C. Timeline cá nhân**
+- Chọn một người, xem các giai đoạn bổ nhiệm, bổ nhiệm lại, giữ chức vụ theo trục thời gian.
+- Mỗi mốc: chức vụ, đơn vị, từ ngày, đến ngày, số và ngày quyết định, file minh chứng.
+- Phân biệt: đã kết thúc, đang giữ, đang làm quy trình; thể hiện chức vụ kiêm nhiệm và khoảng trống.
+- Cho nhập bổ sung lịch sử trước khi dùng app.
+
+**D. Quy hoạch chức vụ theo nhiệm kỳ**
+- Người có quyền quản lý nhiệm kỳ (mặc định ADMIN) tạo danh mục nhiệm kỳ quy hoạch (ví dụ 2025–2030).
+- Mỗi bản ghi: người, chức vụ quy hoạch (chọn từ danh mục), đơn vị, nhiệm kỳ, số và ngày quyết định phê duyệt, trạng thái (đang quy hoạch, bổ sung, đưa ra khỏi quy hoạch, đã bổ nhiệm), file minh chứng. Nhập tay hoặc từ Excel.
+- Xem theo chức vụ (ai được quy hoạch) và theo người (quy hoạch chức vụ nào); chỉ rõ chức vụ chưa có người kế cận.
+- Hiển thị cả trên timeline cá nhân.
+
+Mọi mục lọc được theo đơn vị, chức vụ, năm/nhiệm kỳ; bấm số liệu mở danh sách; xuất Excel.
+
+### 4.6. Gửi email báo cáo cho Trưởng phòng
+- Nút **"Gửi email báo cáo"** trên Dashboard, người có quyền này mới thấy (mặc định Chuyên viên).
+- Bấm nút → màn xem trước (người nhận, tiêu đề, nội dung, tệp đính kèm, ghi chú thêm) → xác nhận gửi.
+- Người nhận: Trưởng phòng đang hoạt động, phụ trách đơn vị trong phạm vi báo cáo; lấy từ tài khoản, không nhập địa chỉ tự do.
+- Dữ liệu lấy **tại thời điểm bấm gửi**, trong phạm vi đơn vị của người gửi; ghi rõ ngày giờ chốt số liệu.
+- Nội dung: số liệu tổng quan; hồ sơ quá hạn, trễ thông báo, sắp hết nhiệm kỳ (180/120/90 ngày); tiến độ từng hồ sơ bổ nhiệm lại theo bước; các bước vừa hoàn thành, ai tick; link vào app.
+- Đính kèm Excel chi tiết. Không kèm file minh chứng, phiếu chi tiết và dữ liệu quy hoạch.
+- Gửi qua hàng đợi, thử lại khi lỗi; hiển thị trạng thái đã gửi/thất bại. "Đã gửi" nghĩa là máy chủ thư đã nhận.
+- Chặn bấm đúp và gửi lặp trong 5 phút (cấu hình được). Lưu lịch sử: người gửi, người nhận, thời điểm, bản chụp số liệu, kết quả.
+- Email gửi qua lớp `mailer` có thể thay thế: SMTP (`nodemailer`) hoặc Microsoft Graph. Cấu hình và secrets trong `.env`; có nút gửi thử cho ADMIN. Môi trường phát triển dùng máy chủ thư giả (Mailpit).
+
+## 5. Mô hình dữ liệu
+| Bảng | Trường chính |
+|---|---|
+| users | username, full_name, email, password_hash, role_id, unit_id, active |
+| roles, permissions | code, name; resource, action |
+| role_permissions, user_permissions | role_id/user_id, permission_id, allow |
+| user_units | user_id, unit_id (đơn vị phụ trách) |
+| units | name, short_name, parent_id |
+| positions | code, name, active |
+| persons | full_name, gender, dob, unit_id, qualifications, retirement_date |
+| appointments | person_id, position_id, unit_id, start_date, end_date, term_years, decision_no, decision_date, status |
+| position_history | person_id, position_id, unit_id, from_date, to_date, concurrent, source_appointment_id, note |
+| planning_terms | name, from_year, to_year, active |
+| plannings | person_id, position_id, unit_id, term_id, decision_no, decision_date, status |
+| cases | type (REAPPOINT; NEW để sau), appointment_id, current_step, status, notify_due, decision_due |
+| case_steps | case_id, step_no, status, done_by, done_at, needs_review, note |
+| external_docs | case_step_id, kind, number, date, result, file_id |
+| meetings | case_id, type, held_at, location, chair, secretary, members (JSON) |
+| votes | meeting_id, summoned, present, issued, collected, valid, invalid, agree, disagree, conclusion |
+| files | owner_type, owner_id, original_name, path, mime, size |
+| templates | code, name, doc_type, step_no (null = dùng chung), active |
+| template_versions | template_id, version, file_id, placeholders (JSON: tên, nhãn, kiểu, bắt buộc) |
+| documents | case_id, template_version_id, number, date, data_snapshot (JSON), file_id, created_by |
+| email_logs | sender_id, recipients, subject, data_snapshot (JSON), status, error, sent_at |
+| settings, holidays, audit_logs | cấu hình, ngày nghỉ, nhật ký |
+
+Không xóa cứng; dùng `deleted_at`.
+
+## 6. Sinh văn bản từ mẫu Word, Excel
+- Trang **Quản trị → Mẫu văn bản**: mỗi mã mẫu (`CV01`, `TT02`, `TT03`, `KH04`, `BB05_*`, `TH05`, `TT06`, `TT07`, `QD08`) một dòng, có nút **Import**, Tải về, Xem trường, Lịch sử phiên bản. Cần quyền quản lý mẫu (mặc định chỉ ADMIN) để import.
+- **Tự bổ sung mẫu mới** (không cần sửa code): nút "Thêm mẫu" nhập mã (không trùng), tên, loại văn bản, bước áp dụng (1–8 hoặc "dùng chung"), file `.docx`/`.xlsx`. Danh sách mã ở trên chỉ là dữ liệu khởi tạo, không hard-code.
+  - Một bước có thể có nhiều mẫu; tab quy trình liệt kê mọi mẫu đang dùng của bước đó để chọn tạo.
+  - Placeholder ngoài từ điển: người import đặt nhãn, kiểu (chữ, ngày, số), bắt buộc hay không; khi tạo văn bản, form hiện ô để nhập tay. Báo cho người import biết để phát hiện lỗi gõ sai tên trường.
+  - Cho sửa thông tin, thay file (phiên bản mới), ngừng sử dụng. Không xóa mẫu đã sinh văn bản.
+- Nhận `.docx` và `.xlsx` (không nhận file có macro). Văn bản xuất ra cùng định dạng với mẫu.
+- Mẫu `.xlsx` (ví dụ bảng tổng hợp phiếu `TH05`): cùng cú pháp `{ten_truong}` trong ô; danh sách lặp theo dòng, giữ định dạng dòng mẫu, công thức tổng phải bao đủ các dòng thêm. Bước chưa có mẫu thì khóa nút tạo văn bản, báo rõ.
+- File mẫu để phát triển đặt trong `samples/`. Placeholder dạng `{ho_ten}`, bảng lặp `{#danh_sach}...{/danh_sach}`.
+- Import mẫu → quét placeholder → đối chiếu từ điển trường → báo trường lạ.
+- Quy trình: chọn hồ sơ và mẫu → form tự điền → người dùng sửa, bổ sung → xem lại → xuất .docx hoặc .xlsx theo mẫu.
+- Giữ nguyên định dạng mẫu (thể thức NĐ 30/2020/NĐ-CP; văn bản Đảng theo hướng dẫn riêng). Code không tự đổi font, lề.
+- Thiếu trường bắt buộc thì chặn xuất, liệt kê trường thiếu. Số, ký hiệu văn bản để trống nếu chưa cấp.
+- Lưu `data_snapshot` và phiên bản mẫu để tái tạo được.
+- Từ điển trường ban đầu: `ho_ten, ong_ba, ngay_sinh, trinh_do, chuc_vu, don_vi, so_qd_cu, ngay_qd_cu, so_van_ban_den, ngay_van_ban_den, tu_ngay, den_ngay, thoi_han, so_van_ban, ngay_ky, nguoi_ky, chuc_vu_nguoi_ky`.
+
+## 7. Màn hình
+1. Dashboard (mục 4.5): Tổng quan, Cảnh báo, Timeline, Quy hoạch.
+2. Hồ sơ cá nhân: danh sách, thêm/sửa, file minh chứng, timeline bổ nhiệm.
+3. Bổ nhiệm mới: "Đang phát triển".
+4. Bổ nhiệm lại → trang **Quản lý các cá nhân** (mục 7.1).
+5. Quản trị: mẫu văn bản, người dùng, phân quyền, đơn vị, danh mục chức vụ, nhiệm kỳ quy hoạch, cấu hình.
+
+### 7.1. Phân hệ bổ nhiệm lại: Quản lý các cá nhân
+**Danh sách**
+- Hiện các cá nhân đang giữ chức vụ, **sắp theo ngày hết nhiệm kỳ tăng dần** (mặc định): quá hạn chưa có quyết định nằm trên cùng, rồi đến người sắp hết hạn nhất.
+- Cột: họ tên, chức vụ, đơn vị, ngày hết nhiệm kỳ, số ngày còn lại, màu cảnh báo, bước hiện tại ("Chưa mở quy trình" nếu chưa có).
+- Một người kiêm nhiệm nhiều chức vụ: mỗi chức vụ một dòng.
+- Tìm theo tên; lọc theo đơn vị, chức vụ, mức cảnh báo; phân trang và sắp xếp ở server.
+
+**Chi tiết** (bấm vào một dòng; URL riêng, quay lại giữ nguyên bộ lọc)
+- Tab **Thông tin cá nhân**: các trường ở mục 4.1, file minh chứng, timeline giữ chức vụ.
+- Tab **Quy trình xử lý bổ nhiệm**: thanh 8 bước; mỗi bước có đầu vào, tạo văn bản, upload minh chứng (gồm bản đã ký), tick Hoàn thành.
+- Chưa có quy trình: nút "Mở quy trình bổ nhiệm lại" (người có quyền xử lý); thuộc diện kéo dài hoặc tạm hoãn thì báo lý do.
+- Xem lại được các quy trình của nhiệm kỳ trước (chỉ đọc).
+
+## 8. Bảo mật
+- Đăng nhập nội bộ, mật khẩu băm argon2, session cookie httpOnly; để sẵn lớp adapter cho SSO Microsoft 365 sau này.
+- Phân quyền theo mục 8.1. Cá nhân được bổ nhiệm không đăng nhập ở bản đầu.
+- Thông tin quy hoạch là dữ liệu nhạy cảm: chỉ người được gán quyền xem quy hoạch mới xem; ghi log cả thao tác xem, xuất.
+- Dữ liệu nhân sự là dữ liệu cá nhân: file không public, tải qua API có kiểm tra quyền, ghi audit log.
+- Kiểm tra loại/kích thước file upload; secrets trong `.env` (không commit); chỉ chạy mạng nội bộ/VPN; backup DB và storage hằng ngày.
+- Không commit dữ liệu thật. Seed dùng dữ liệu giả.
+
+### 8.1. Phân quyền
+Vai trò: `ADMIN` (quản trị hệ thống), `MANAGER` (Trưởng phòng), `SPECIALIST` (Chuyên viên quản lý nhân sự).
+
+ADMIN: tạo, sửa, khóa tài khoản; đặt lại mật khẩu; gán vai trò, đơn vị phụ trách và quyền. Mỗi vai trò có bộ quyền mặc định, ADMIN chỉnh thêm/bớt cho từng người trên bảng tích chọn (chức năng × thao tác).
+
+Quyền mặc định (X = có; ADMIN đổi được):
+| Chức năng | Thao tác | Trưởng phòng | Chuyên viên |
+|---|---|---|---|
+| Dashboard, cảnh báo, timeline | xem | X | X |
+| Hồ sơ cá nhân, minh chứng | xem | X | X |
+| Hồ sơ cá nhân, minh chứng | thêm, sửa, nhập Excel |  | X |
+| Hồ sơ cá nhân | ngừng sử dụng | X |  |
+| Bổ nhiệm lại (8 bước) | xem | X | X |
+| Bổ nhiệm lại | xử lý bước, upload minh chứng, tick Hoàn thành, nhập phiếu, tạo văn bản |  | X |
+| Bổ nhiệm lại | mở lại bước, dừng hồ sơ | X |  |
+| Quy hoạch | xem | X |  |
+| Quy hoạch | thêm, sửa |  |  |
+| Xuất Excel, tải file | thực hiện | X | X |
+| Email báo cáo | gửi |  | X |
+| Email báo cáo | xem lịch sử gửi | X | X |
+| Mẫu văn bản, danh mục, nhiệm kỳ, cấu hình | quản lý |  |  |
+| Tài khoản, phân quyền | quản lý |  |  |
+
+- ADMIN có toàn bộ quyền; hai dòng quản trị và quyền sửa quy hoạch mặc định chỉ ADMIN có. Riêng quyền quản lý tài khoản, phân quyền không gán cho vai trò khác.
+- API kiểm tra quyền và phạm vi đơn vị ở mọi request; UI ẩn menu, nút không có quyền.
+- Đổi quyền hoặc khóa tài khoản có hiệu lực ngay; ghi audit log. Không cho khóa ADMIN cuối cùng.
+
+## 9. Lộ trình thực hiện
+Làm từng giai đoạn; xong thì chạy test, tóm tắt và **dừng chờ xác nhận**.
+- [ ] P0: khung monorepo, Docker Compose (MySQL), Prisma schema, seed. Nếu đã có code theo đặc tả cũ thì rà soát, đề xuất migration trước.
+- [ ] P1: đăng nhập, phân quyền, đơn vị, danh mục chức vụ, hồ sơ cá nhân, upload minh chứng.
+- [ ] P2: import mẫu và sinh văn bản (thử với `CV01`).
+- [ ] P3: quy trình bước 1–4.
+- [ ] P4: bước 5 (hội nghị, phiếu, tổng hợp).
+- [ ] P5: bước 6–8, cập nhật lịch sử bổ nhiệm.
+- [ ] P6: quy tắc thời hạn, cảnh báo, dashboard tổng quan, timeline.
+- [ ] P6b: quản lý quy hoạch theo nhiệm kỳ.
+- [ ] P6c: email báo cáo cho Trưởng phòng, lịch sử gửi.
+- [ ] P7: audit log, backup, hướng dẫn triển khai.
+
+## 10. Tiêu chí nghiệm thu
+- Không tick được khi chưa có minh chứng hoặc bước trước chưa hoàn thành.
+- Danh sách Quản lý các cá nhân sắp đúng theo ngày hết nhiệm kỳ trên toàn bộ dữ liệu, không chỉ trong một trang.
+- Thêm một mẫu mới có trường lạ trên giao diện và sinh được văn bản mà không sửa code.
+- Chạy trọn 8 bước với dữ liệu giả, sinh đủ văn bản.
+- Cảnh báo xuất hiện đúng ở các mốc 180/120/90 ngày; timeline khớp lịch sử quyết định.
+- Test biên: đúng 90 ngày; đúng 24/18 tháng; phiếu đúng 50%; hạn quyết định rơi sau ngày nghỉ.
+- Văn bản xuất ra mở được bằng Word hoặc Excel, không còn placeholder, đúng định dạng mẫu.
+- Email báo cáo đến đúng Trưởng phòng, số liệu khớp Dashboard tại thời điểm gửi.
+- Người không có quyền không xem, tải được hồ sơ; gọi thẳng API cũng bị từ chối.
+- Đổi quyền trên trang quản trị có tác dụng ngay.
+
+## 11. Quy ước cho Claude Code
+- Đọc hết tài liệu, đề xuất kế hoạch P0 trước khi viết code.
+- Nghiệp vụ chưa rõ thì hỏi, không tự suy đoán quy định.
+- TypeScript strict; commit nhỏ theo từng tính năng.

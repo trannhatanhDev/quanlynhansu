@@ -1,0 +1,32 @@
+/**
+ * Giá trị khởi tạo cho bảng settings (CLAUDE.md mục 4.4, 4.5, 4.6).
+ * Phải đối chiếu văn bản gốc trước khi dùng thật.
+ */
+export const DEFAULT_SETTINGS = [
+  {
+    key: 'alert.levels_days',
+    value: { prepare: 180, notify: 120, urgent: 90 },
+    description: 'Mức cảnh báo hết nhiệm kỳ (ngày)',
+  },
+  {
+    key: 'reappointment.notify_due_days',
+    value: 90,
+    description: 'Bước 1 phải xong trước ngày hết nhiệm kỳ (ngày)',
+  },
+  {
+    key: 'reappointment.decision_due_working_days',
+    value: 1,
+    description: 'Quyết định ban hành trước ngày hết hạn (ngày làm việc)',
+  },
+  {
+    key: 'retirement.min_months_by_term',
+    value: { '5': 24, '3': 18 },
+    description: 'Số tháng tối thiểu đến tuổi nghỉ hưu theo nhiệm kỳ (năm)',
+  },
+  { key: 'appointment.default_term_years', value: 5, description: 'Số năm nhiệm kỳ mặc định' },
+  {
+    key: 'email_report.resend_block_minutes',
+    value: 5,
+    description: 'Chặn gửi lặp email báo cáo (phút)',
+  },
+] as const;
