@@ -166,6 +166,19 @@ export interface DashboardOverview {
   /** Số lần hết nhiệm kỳ theo tháng (12 tháng tới), theo quý. */
   byMonth: CountItem[];
   byQuarter: CountItem[];
+  /** Xu hướng số lần hết nhiệm kỳ theo tháng: 12 tháng trước đến 24 tháng sau. */
+  trend: TrendPoint[];
+}
+
+export interface TrendPoint {
+  /** MM/YYYY */
+  label: string;
+  /** Số lần bổ nhiệm hết nhiệm kỳ trong tháng. */
+  total: number;
+  /** Trong đó đã kết thúc (đã bổ nhiệm lại hoặc thôi giữ chức vụ). */
+  ended: number;
+  /** Tháng hiện tại. */
+  current: boolean;
 }
 
 // ---------------------------------------------------------------------------

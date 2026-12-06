@@ -30,7 +30,7 @@ import { Link } from 'react-router';
 import { api } from '../api/client';
 import { useSave, usePositions } from '../api/hooks';
 import { UnitSelect } from '../components/fields';
-import { BarList, ColumnChart, DonutChart } from './dashboard/Charts';
+import { BarList, ColumnChart, DonutChart, TrendChart } from './dashboard/Charts';
 import { TimelineView } from './dashboard/TimelineView';
 
 const LEVEL_COLORS: Record<AlertLevel, string> = {
@@ -265,6 +265,12 @@ export function DashboardPage() {
                         '#531dab',
                       )}
                     </Row>
+                    <Card
+                      size="small"
+                      title="Xu hướng số lần hết nhiệm kỳ (12 tháng trước đến 24 tháng sau)"
+                    >
+                      <TrendChart points={overview.data.trend} />
+                    </Card>
                     <Row gutter={[16, 16]}>
                       <Col xs={24} xl={12}>
                         <Card size="small" title="Hồ sơ đang xử lý theo bước">

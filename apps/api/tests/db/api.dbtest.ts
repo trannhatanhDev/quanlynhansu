@@ -1673,6 +1673,11 @@ describe('dashboard, cảnh báo, thông báo, timeline', () => {
     expect(res.body.byGender).toEqual([{ label: 'Nữ', count: 4 }]);
     expect(res.body.byAge.find((a: { label: string }) => a.label === '40–49').count).toBe(4);
     expect(res.body.byMonth).toHaveLength(12);
+    const trend = res.body.trend as { total: number; current: boolean }[];
+    expect(trend).toHaveLength(37);
+    expect(trend.filter((p) => p.current)).toHaveLength(1);
+    expect(trend.findIndex((p) => p.current)).toBe(12);
+    expect(trend.reduce((sum, p) => sum + p.total, 0)).toBe(4);
     // Lọc theo năm hết nhiệm kỳ.
     const year = Number(dayShift(400).slice(0, 4));
     const filtered = await specialist

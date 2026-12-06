@@ -1,4 +1,4 @@
-import type { CountItem } from '@qlns/shared';
+import type { CountItem, TrendPoint } from '@qlns/shared';
 import { Empty, Flex, Typography } from 'antd';
 import { useState } from 'react';
 
@@ -214,5 +214,106 @@ export function BarList({ items, empty }: { items: CountItem[]; empty?: string }
         </div>
       ))}
     </Flex>
+  );
+}
+
+/** Biểu đồ đường: tổng số lần hết nhiệm kỳ theo tháng và phần đã kết thúc; đường đứt đánh dấu tháng hiện tại. */
+export function TrendChart({ points }: { points: TrendPoint[] }) {
+  const max = Math.max(...points.map((p) => p.total), 0);
+  if (max === 0) return <Empty description="Chưa có dữ liệu hết nhiệm kỳ trong giai đoạn này" />;
+  const step = 26;
+  const left = 30;
+  const top = 16;
+  const plot = 150;
+  const width = left + points.length * step + 10;
+  const height = top + plot + 36;
+  const ceiling = Math.max(max, 4);
+  const x = (i: number) => left + i * step + step / 2;
+  const y = (v: number) => top + plot - (v / ceiling) * plot;
+  const line = (pick: (p: TrendPoint) => number) =>
+    points.map((p, i) => `${i === 0 ? 'M' : 'L'}${x(i)},${y(pick(p))}`).join(' ');
+  const area = `${line((p) => p.total)} L${x(points.length - 1)},${y(0)} L${x(0)},${y(0)} Z`;
+  const currentIndex = points.findIndex((p) => p.current);
+  const ticks = [0, 0.25, 0.5, 0.75, 1].map((g) => Math.round(g * ceiling));
+
+  return (
+    <div>
+      <svg viewBox={`0 0 ${width} ${height}`} width="100%" role="img" aria-label="Biểu đồ đường">
+        {ticks.map((t) => (
+          <g key={t}>
+            <line x1={left} x2={width - 6} y1={y(t)} y2={y(t)} stroke="#f0f0f0" />
+            <text x={left - 6} y={y(t) + 4} textAnchor="end" fontSize="10" fill="#8c8c8c">
+              {t}
+            </text>
+          </g>
+        ))}
+        {currentIndex >= 0 && (
+          <g>
+            <line
+              x1={x(currentIndex)}
+              x2={x(currentIndex)}
+              y1={top}
+              y2={top + plot}
+              stroke="#fa541c"
+              strokeDasharray="4 3"
+            />
+            <text x={x(currentIndex)} y={top - 4} textAnchor="middle" fontSize="10" fill="#fa541c">
+              Hiện tại
+            </text>
+          </g>
+        )}
+        <path d={area} fill="#1677ff" opacity="0.08" />
+        <path
+          d={line((p) => p.total)}
+          fill="none"
+          stroke="#1677ff"
+          strokeWidth="2.5"
+          strokeLinejoin="round"
+        />
+        <path
+          d={line((p) => p.ended)}
+          fill="none"
+          stroke="#52c41a"
+          strokeWidth="2"
+          strokeDasharray="5 3"
+        />
+        {points.map((p, i) => (
+          <g key={p.label}>
+            <circle
+              cx={x(i)}
+              cy={y(p.total)}
+              r={p.current ? 4.5 : 3.2}
+              fill="#1677ff"
+              stroke="#fff"
+              strokeWidth="1.5"
+            >
+              <title>{`${p.label}: ${p.total} lần hết nhiệm kỳ, ${p.ended} đã kết thúc`}</title>
+            </circle>
+            {i % 3 === 0 && (
+              <text x={x(i)} y={top + plot + 16} textAnchor="middle" fontSize="10" fill="#8c8c8c">
+                {p.label}
+              </text>
+            )}
+          </g>
+        ))}
+      </svg>
+      <Flex gap={16} justify="center">
+        <Flex align="center" gap={6}>
+          <span style={{ width: 18, height: 3, background: '#1677ff', display: 'inline-block' }} />
+          <Typography.Text>Hết nhiệm kỳ</Typography.Text>
+        </Flex>
+        <Flex align="center" gap={6}>
+          <span
+            style={{
+              width: 18,
+              height: 0,
+              borderTop: '2px dashed #52c41a',
+              display: 'inline-block',
+            }}
+          />
+          <Typography.Text>Đã kết thúc (bổ nhiệm lại hoặc thôi giữ chức vụ)</Typography.Text>
+        </Flex>
+      </Flex>
+    </div>
   );
 }

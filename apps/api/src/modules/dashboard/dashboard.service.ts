@@ -171,6 +171,45 @@ const tally = (values: string[], order?: string[]): CountItem[] => {
     : items.sort((x, y) => y.count - x.count || x.label.localeCompare(y.label, 'vi'));
 };
 
+/** Số lần hết nhiệm kỳ theo tháng, tính cả lần đã kết thúc; không lọc theo năm để thấy cả xu hướng. */
+async function trendPoints(
+  prisma: PrismaClient,
+  actor: Actor,
+  filters: DashboardFilters,
+  today: string,
+) {
+  const firstOfMonth = `${today.slice(0, 7)}-01`;
+  const from = addMonths(firstOfMonth, -12);
+  const to = addMonths(firstOfMonth, 25);
+  const where: Prisma.AppointmentWhereInput = {
+    deletedAt: null,
+    person: { AND: [viewableWhere(actor), { deactivatedAt: null }] },
+    endDate: { gte: new Date(`${from}T00:00:00Z`), lt: new Date(`${to}T00:00:00Z`) },
+    ...(filters.positionId && { positionId: filters.positionId }),
+  };
+  if (filters.unitId) {
+    const units = await prisma.unit.findMany({
+      where: { deletedAt: null },
+      select: { id: true, parentId: true },
+    });
+    where.unitId = { in: [...expandUnits([filters.unitId], units)] };
+  }
+  const rows = await prisma.appointment.findMany({
+    where,
+    select: { endDate: true, status: true },
+  });
+  return Array.from({ length: 37 }, (_, i) => {
+    const month = addMonths(from, i).slice(0, 7);
+    const inMonth = rows.filter((r) => toIso(r.endDate).startsWith(month));
+    return {
+      label: `${month.slice(5)}/${month.slice(0, 4)}`,
+      total: inMonth.length,
+      ended: inMonth.filter((r) => r.status === 'ENDED').length,
+      current: month === today.slice(0, 7),
+    };
+  });
+}
+
 export async function overview(
   prisma: PrismaClient,
   actor: Actor,
@@ -208,7 +247,9 @@ export async function overview(
   }));
   const inProgress = alerts.filter((r) => r.caseStatus === 'IN_PROGRESS');
 
+  const trend = await trendPoints(prisma, actor, filters, today);
   return {
+    trend,
     cards: {
       total: people.length,
       expiring: alerts.filter((r) => r.level && r.level !== 'OVERDUE').length,
