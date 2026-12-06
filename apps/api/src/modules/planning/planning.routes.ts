@@ -44,9 +44,17 @@ export function planningTermRoutes({ prisma }: AppContext): Router {
     res.json(rows satisfies PlanningTermDto[]);
   });
 
+  const assertNameFree = async (name: string, exceptId?: number) => {
+    const clash = await prisma.planningTerm.findFirst({
+      where: { name, deletedAt: null, ...(exceptId && { id: { not: exceptId } }) },
+    });
+    if (clash) throw new AppError(409, 'DUPLICATE', 'Nhiệm kỳ quy hoạch này đã có trong danh mục.');
+  };
+
   router.post('/', manage, async (req, res) => {
     const actor = actorOf(req);
     const data = planningTermSchema.parse(req.body);
+    await assertNameFree(data.name);
     const row = await prisma.planningTerm.create({ data, select });
     await audit(prisma, {
       userId: actor.userId,
@@ -67,6 +75,7 @@ export function planningTermRoutes({ prisma }: AppContext): Router {
     if (!(await prisma.planningTerm.findFirst({ where: { id, deletedAt: null } }))) {
       throw new AppError(404, 'NOT_FOUND', 'Không tìm thấy nhiệm kỳ quy hoạch.');
     }
+    await assertNameFree(data.name, id);
     const row = await prisma.planningTerm.update({ where: { id }, data, select });
     await audit(prisma, {
       userId: actor.userId,

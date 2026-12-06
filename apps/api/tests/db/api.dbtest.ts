@@ -539,6 +539,7 @@ describe('Excel', () => {
       .post('/api/planning-terms')
       .send({ ...term, toYear: 2020 })
       .expect(400);
+    await admin.post('/api/planning-terms').send(term).expect(409);
     const body = personBody('001080000020', ids.faculty, 'Có Quy Hoạch');
     const planning = {
       positionId: ids.position,
