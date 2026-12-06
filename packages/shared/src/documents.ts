@@ -42,6 +42,7 @@ export const FIELD_DICTIONARY = {
   den_ngay: field('Đến ngày', 'date'),
   thoi_han: field('Thời hạn bổ nhiệm (năm)'),
   so_van_ban: field('Số văn bản', 'text', false),
+  ky_hieu_van_ban: field('Ký hiệu văn bản', 'text', false),
   ngay_ky: field('Ngày ký', 'date', false),
   ngay_thang_ky: field('Ngày ký (dạng "ngày … tháng … năm …")', 'date', false),
   nguoi_ky: field('Người ký'),

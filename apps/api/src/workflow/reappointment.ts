@@ -19,7 +19,7 @@ export interface StepState {
     date: string | null;
     result: StepResult | null;
   };
-  output: { number: string | null; date: string | null };
+  output: { number: string | null; symbol: string | null; date: string | null };
 }
 
 const conflict = (code: string, message: string) => new AppError(409, code, message);

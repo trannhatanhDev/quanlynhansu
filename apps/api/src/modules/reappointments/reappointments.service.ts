@@ -147,7 +147,11 @@ function toState(step: CaseRow['steps'][number], evidenceCount: number): StepSta
       date: toIsoOrNull(input?.date ?? null),
       result: (input?.result as StepResult | null) ?? null,
     },
-    output: { number: step.outputNumber, date: toIsoOrNull(step.outputDate) },
+    output: {
+      number: step.outputNumber,
+      symbol: step.outputSymbol,
+      date: toIsoOrNull(step.outputDate),
+    },
   };
 }
 
@@ -436,14 +440,19 @@ export async function issueStep(
   actor: Actor,
   caseId: number,
   stepNo: number,
-  output: { number: string; date: string },
+  output: { number: string; symbol: string | null; date: string },
 ) {
   await prisma.$transaction(async (tx) => {
     const { row, states, stepId } = await loadCase(tx, actor, caseId);
     assertEditable(row.status, states, stepNo);
     await tx.caseStep.update({
       where: { id: stepId(stepNo) },
-      data: { status: 'ISSUED', outputNumber: output.number, outputDate: toDate(output.date) },
+      data: {
+        status: 'ISSUED',
+        outputNumber: output.number,
+        outputSymbol: output.symbol,
+        outputDate: toDate(output.date),
+      },
     });
     await log(tx, actor, 'step_issue', caseId, { stepNo, ...output });
   });

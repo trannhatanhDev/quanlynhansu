@@ -60,7 +60,7 @@ const make = (statuses: StepStatusCode[]): StepState[] =>
     needsReview: false,
     evidenceCount: 1,
     input: { number: '1', symbol: 'TTr', date: '2026-01-01', result: 'AGREE' as const },
-    output: { number: '2', date: '2026-01-02' },
+    output: { number: '2', symbol: 'QĐ', date: '2026-01-02' },
   }));
 const ok = { confirm: false, note: '' };
 
@@ -83,7 +83,7 @@ describe('máy trạng thái', () => {
 
   it('thiếu số liệu thì phải xác nhận và ghi lý do', () => {
     const steps = make(['DRAFTING']);
-    steps[0]!.output = { number: null, date: null };
+    steps[0]!.output = { number: null, symbol: null, date: null };
     expect(() => assertCanComplete('IN_PROGRESS', steps, 1, ok)).toThrow(/xác nhận/);
     expect(() => assertCanComplete('IN_PROGRESS', steps, 1, { confirm: true, note: '' })).toThrow();
     expect(() =>

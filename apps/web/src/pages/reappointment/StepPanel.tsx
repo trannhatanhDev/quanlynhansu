@@ -213,6 +213,9 @@ export function StepPanel({
           >
             <Input maxLength={64} />
           </Form.Item>
+          <Form.Item name="symbol" label="Ký hiệu văn bản">
+            <Input maxLength={64} />
+          </Form.Item>
           <Form.Item
             name="date"
             label="Ngày văn bản"
@@ -335,7 +338,8 @@ export function StepPanel({
       )}
       {step.status !== 'NOT_STARTED' && step.output.date && (
         <Typography.Text type="secondary">
-          Đã phát hành: {step.output.number} ngày {formatVietnameseDate(step.output.date)}
+          Đã phát hành: {[step.output.number, step.output.symbol].filter(Boolean).join('/')} ngày{' '}
+          {formatVietnameseDate(step.output.date)}
         </Typography.Text>
       )}
     </Flex>

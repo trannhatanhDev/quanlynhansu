@@ -425,6 +425,7 @@ model Case {
 model CaseStep {
   /// Số, ngày văn bản đã phát hành của bước.
   outputNumber String?    @map("output_number") @db.VarChar(64)
+  outputSymbol String?    @map("output_symbol") @db.VarChar(64)
   outputDate   DateTime?  @map("output_date") @db.Date
   id           Int        @id @default(autoincrement())
   caseId       Int        @map("case_id")

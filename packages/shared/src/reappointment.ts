@@ -84,6 +84,7 @@ export const stepInputSchema = z.object({
 export const stepOutputSchema = z.object({
   number: z.string({ error: 'Bắt buộc nhập' }).trim().min(1, 'Bắt buộc nhập').max(64),
   date: isoDate,
+  symbol: number,
 });
 export const completeStepSchema = z.object({
   /** Đã xem cảnh báo thiếu dữ liệu và vẫn xác nhận. */
@@ -157,7 +158,7 @@ export interface CaseStepDto {
     date: string | null;
     result: StepResult | null;
   };
-  output: { number: string | null; date: string | null };
+  output: { number: string | null; symbol: string | null; date: string | null };
   files: StepFileDto[];
   /** Bước trước đã hoàn thành nên được thao tác. */
   unlocked: boolean;

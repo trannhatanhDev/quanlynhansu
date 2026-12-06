@@ -614,7 +614,9 @@ describe('quy trình bổ nhiệm lại', () => {
   const upload = (step: number) =>
     specialist.post(url(step, 'files')).attach('files', pdf, 'minh-chung.pdf');
   const issue = (step: number) =>
-    specialist.put(url(step, 'output')).send({ number: `VB-${step}`, date: '2026-12-01' });
+    specialist
+      .put(url(step, 'output'))
+      .send({ number: `VB-${step}`, symbol: 'KH-TCHC', date: '2026-12-01' });
   const input = (step: number, result?: string) =>
     specialist
       .put(url(step, 'input'))
@@ -772,7 +774,7 @@ describe('quy trình bổ nhiệm lại', () => {
       needsReview: true,
       unlocked: false,
     });
-    expect(body.current.steps[2].output.number).toBe('VB-3');
+    expect(body.current.steps[2].output).toMatchObject({ number: 'VB-3', symbol: 'KH-TCHC' });
     expect((await upload(4)).status).toBe(409);
     await complete(1).expect(204);
     await specialist.post(url(2, 'reviewed')).expect(204);

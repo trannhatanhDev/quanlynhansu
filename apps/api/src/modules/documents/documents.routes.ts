@@ -104,6 +104,7 @@ export function documentRoutes({ prisma, storageDir }: AppContext): Router {
         ky_hieu_van_ban_den: state.input.symbol ?? '',
         ngay_van_ban_den: state.input.date ?? '',
         so_van_ban: state.output.number ?? '',
+        ky_hieu_van_ban: state.output.symbol ?? '',
         ngay_ky: state.output.date ?? '',
         ngay_thang_ky: state.output.date ?? '',
       };
