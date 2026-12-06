@@ -1,11 +1,68 @@
-import { ALERT_FLAG_LABELS, ALERT_LEVEL_LABELS } from '@qlns/shared';
+import {
+  ALERT_FLAG_LABELS,
+  ALERT_LEVEL_LABELS,
+  alertSettingsSchema,
+  type AlertSettings,
+} from '@qlns/shared';
 import ExcelJS from 'exceljs';
 import { Router } from 'express';
 import { audit } from '../../lib/audit.js';
 import { actorOf, idParam, type AppContext } from '../../lib/context.js';
 import { requirePermission } from '../../middleware/auth.js';
 import { runAlertJob } from '../notifications/notifications.service.js';
-import { alertRows, overview, parseFilters, personTimeline } from './dashboard.service.js';
+import {
+  alertRows,
+  loadDeadlineSettings,
+  overview,
+  parseFilters,
+  personTimeline,
+} from './dashboard.service.js';
+
+/** Cấu hình mức cảnh báo, hạn bước 1, hạn quyết định, ngày nghỉ lễ. */
+export function alertSettingsRoutes({ prisma }: AppContext): Router {
+  const router = Router();
+  router.use(requirePermission('setting:manage'));
+
+  router.get('/', async (_req, res) => {
+    const s = await loadDeadlineSettings(prisma);
+    const body: AlertSettings = {
+      levels: s.levels,
+      notifyDueDays: s.notifyDueDays,
+      decisionWorkingDays: s.decisionWorkingDays,
+      holidays: s.holidays,
+    };
+    res.json(body);
+  });
+
+  router.put('/', async (req, res) => {
+    const actor = actorOf(req);
+    const v = alertSettingsSchema.parse(req.body);
+    const entries: [string, unknown][] = [
+      ['alert.levels_days', v.levels],
+      ['reappointment.notify_due_days', v.notifyDueDays],
+      ['reappointment.decision_due_working_days', v.decisionWorkingDays],
+      ['alert.holidays', v.holidays],
+    ];
+    for (const [key, value] of entries) {
+      await prisma.setting.upsert({
+        where: { key },
+        update: { value: value as never },
+        create: { key, value: value as never, description: key },
+      });
+    }
+    await audit(prisma, {
+      userId: actor.userId,
+      action: 'update',
+      resource: 'setting',
+      resourceId: 'alerts',
+      detail: v as never,
+      ip: actor.ip,
+    });
+    res.json(v);
+  });
+
+  return router;
+}
 
 export function dashboardRoutes({ prisma }: AppContext): Router {
   const router = Router();

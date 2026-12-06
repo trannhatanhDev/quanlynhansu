@@ -1723,6 +1723,28 @@ describe('dashboard, cảnh báo, thông báo, timeline', () => {
     expect((await outsider.get('/api/notifications').expect(200)).body.unread).toBeGreaterThan(0);
   });
 
+  it('cấu hình cảnh báo: chỉ quản lý cấu hình, mức khẩn không dưới 90', async () => {
+    await specialist.get('/api/settings/alerts').expect(403);
+    const current = (await admin.get('/api/settings/alerts').expect(200)).body;
+    expect(current.levels).toEqual({ prepare: 180, notify: 120, urgent: 90 });
+    await admin
+      .put('/api/settings/alerts')
+      .send({ ...current, levels: { prepare: 180, notify: 120, urgent: 60 } })
+      .expect(400);
+    await admin
+      .put('/api/settings/alerts')
+      .send({ ...current, holidays: ['2026-13-40'] })
+      .expect(400);
+    await admin
+      .put('/api/settings/alerts')
+      .send({ ...current, holidays: ['2027-01-01'] })
+      .expect(200);
+    expect((await admin.get('/api/settings/alerts').expect(200)).body.holidays).toEqual([
+      '2027-01-01',
+    ]);
+    await admin.put('/api/settings/alerts').send(current).expect(200);
+  });
+
   it('timeline: lịch sử bổ nhiệm bổ sung, khoảng trống, kiêm nhiệm', async () => {
     const { personId } = people.D!;
     const old = (startDate: string, endDate: string, extra: object = {}) =>

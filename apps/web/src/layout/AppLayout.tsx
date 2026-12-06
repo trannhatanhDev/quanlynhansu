@@ -3,6 +3,7 @@ import { Button, Flex, Layout, Menu, Typography } from 'antd';
 import { Link, Outlet, useLocation } from 'react-router';
 import { api } from '../api/client';
 import { useSave } from '../api/hooks';
+import { NotificationBell } from '../pages/dashboard/NotificationBell';
 
 /** Menu chỉ hiện mục người dùng có quyền; API vẫn kiểm tra lại ở mọi request. */
 const MENU = [
@@ -41,6 +42,7 @@ export function AppLayout({ user }: { user: CurrentUser }) {
       </Layout.Sider>
       <Layout>
         <Flex justify="end" align="center" gap={12} wrap style={{ padding: '12px 24px 0' }}>
+          {!user.mustChangePassword && <NotificationBell />}
           <Typography.Text>
             {user.fullName} ({ROLE_NAMES[user.roleCode]})
           </Typography.Text>

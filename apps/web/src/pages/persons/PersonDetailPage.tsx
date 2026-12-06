@@ -38,6 +38,7 @@ import {
   suggestEndDate,
   suggestRetirement,
 } from '../../components/person-forms';
+import { TimelineView } from '../dashboard/TimelineView';
 import { DocumentsPanel } from './DocumentsPanel';
 import { FilesPanel } from './FilesPanel';
 
@@ -100,11 +101,11 @@ function AppointmentModal({
       <Form
         form={form}
         layout="vertical"
-        initialValues={appointment ?? { termYears: 5, concurrent: false }}
+        initialValues={appointment ?? { termYears: 5, concurrent: false, status: 'ACTIVE' }}
         onValuesChange={(changed) => suggestEndDate(form, changed)}
         onFinish={(values) => save.mutate(values)}
       >
-        <AppointmentFields withStatus={!!appointment} currentPositionId={appointment?.positionId} />
+        <AppointmentFields withStatus currentPositionId={appointment?.positionId} />
       </Form>
     </Modal>
   );
@@ -439,6 +440,12 @@ export function PersonProfile({ id }: { id: string }) {
       </Card>
 
       <RatingsCard person={person} editable={editable} />
+
+      {can('dashboard:view') && (
+        <Card title="Timeline giữ chức vụ">
+          <TimelineView personId={person.id} />
+        </Card>
+      )}
 
       {can('planning:view') && (
         <PlanningCard personId={person.id} editable={editable && can('planning:write')} />

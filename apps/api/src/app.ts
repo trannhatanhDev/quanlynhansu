@@ -8,7 +8,7 @@ import {
   qualificationRoutes,
   unitRoutes,
 } from './modules/catalog/catalog.routes.js';
-import { dashboardRoutes } from './modules/dashboard/dashboard.routes.js';
+import { alertSettingsRoutes, dashboardRoutes } from './modules/dashboard/dashboard.routes.js';
 import { notificationRoutes } from './modules/notifications/notifications.routes.js';
 import { documentRoutes, signerRoutes } from './modules/documents/documents.routes.js';
 import { templateRoutes } from './modules/templates/templates.routes.js';
@@ -48,6 +48,7 @@ function apiRoutes(context: AppContext): Router {
   router.use('/meeting-types', requireLogin, meetingTypeRoutes(context));
   router.use('/meetings', requireLogin, meetingRoutes(context));
   router.use('/reappointments', requireLogin, reappointmentRoutes(context));
+  router.use('/settings/alerts', requireLogin, alertSettingsRoutes(context));
   router.use('/settings/signer', requireLogin, signerRoutes(context));
   return router;
 }

@@ -222,3 +222,24 @@ export function timelineGaps(
   }
   return gaps;
 }
+
+// ---------------------------------------------------------------------------
+// Cấu hình cảnh báo (Quản trị → Cấu hình)
+// ---------------------------------------------------------------------------
+
+import { z } from 'zod';
+import { isValidIsoDate } from './dates.js';
+
+const days = z.number({ error: 'Bắt buộc nhập' }).int().min(0).max(1000);
+export const alertSettingsSchema = z
+  .object({
+    levels: z.object({ prepare: days, notify: days, urgent: days }),
+    notifyDueDays: days,
+    decisionWorkingDays: z.number().int().min(0).max(30),
+    holidays: z.array(z.string().refine(isValidIsoDate, 'Ngày nghỉ không hợp lệ')).max(200),
+  })
+  .refine((v) => validLevels(v.levels), {
+    path: ['levels'],
+    message: 'Mức khẩn không nhỏ hơn 90 ngày; các mức phải giảm dần (chuẩn bị ≥ thông báo ≥ khẩn)',
+  });
+export type AlertSettings = z.infer<typeof alertSettingsSchema>;
