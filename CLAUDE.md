@@ -123,6 +123,7 @@ Tham chiếu Nghị định 259/2026/NĐ-CP, Điều 34–40 (viên chức quả
 - Mỗi bản ghi: người, chức vụ quy hoạch (chọn từ danh mục), đơn vị, nhiệm kỳ, số và ngày quyết định phê duyệt, trạng thái (đang quy hoạch, bổ sung, đưa ra khỏi quy hoạch, đã bổ nhiệm), file minh chứng. Nhập tay hoặc từ Excel.
 - Xem theo chức vụ (ai được quy hoạch) và theo người (quy hoạch chức vụ nào); chỉ rõ chức vụ chưa có người kế cận.
 - Hiển thị cả trên timeline cá nhân.
+- Triển khai P6b: menu **Quy hoạch** (quyền xem quy hoạch) có hai cách xem: theo chức vụ (người đang giữ, người kế cận) và theo người. **Chưa có người kế cận** = chức vụ (theo đơn vị) đang có người giữ nhưng số người ở trạng thái đang quy hoạch hoặc bổ sung trong nhiệm kỳ đang xem ít hơn mức tối thiểu (cấu hình `planning.min_successors`, mặc định 1): hiện cảnh báo trên màn hình, thẻ ở dashboard và thông báo cho người có quyền xem quy hoạch. Mỗi bản ghi có file minh chứng, nhập từ Excel (xem trước báo lỗi từng dòng), xuất Excel. Cùng người, chức vụ, đơn vị, nhiệm kỳ chỉ một bản ghi. Khi người được quy hoạch đã giữ đúng chức vụ, hệ thống chỉ **gợi ý** chuyển sang "Đã bổ nhiệm". Mọi thao tác xem danh sách, xuất, nhập, đổi trạng thái đều ghi nhật ký.
 
 Mọi mục lọc được theo đơn vị, chức vụ, năm/nhiệm kỳ; bấm số liệu mở danh sách; xuất Excel.
 
