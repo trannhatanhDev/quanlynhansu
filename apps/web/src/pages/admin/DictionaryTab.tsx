@@ -27,9 +27,10 @@ export function DictionaryTab() {
               bạn khai báo nhãn, kiểu; người tạo văn bản nhập tay.
             </li>
             <li>
-              Ngày in dạng dd/mm/yyyy; riêng{' '}
-              <Typography.Text code>{'{ngay_thang_ky}'}</Typography.Text> in dạng "ngày … tháng …
-              năm …".
+              Ngày in theo quy ước văn bản hành chính: ngày luôn 2 chữ số, tháng 01 và 02 giữ số 0,
+              từ tháng 3 bỏ số 0 (05/01/2026, 09/3/2026, 10/12/2026). Riêng{' '}
+              <Typography.Text code>{'{ngay_thang_ky}'}</Typography.Text> in dạng "ngày 05 tháng 3
+              năm 2026".
             </li>
             <li>
               Trường "Văn bản đến", "Văn bản đi" chỉ tự điền khi tạo văn bản từ một bước của quy

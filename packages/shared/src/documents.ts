@@ -73,10 +73,10 @@ export const FIELD_NOTES: Record<KnownField, { group: string; source: string; ex
   ngay_qd_cu: {
     group: 'Lần bổ nhiệm',
     source: 'Ngày ban hành quyết định của lần bổ nhiệm',
-    example: '01/09/2022',
+    example: '01/9/2022',
   },
-  tu_ngay: { group: 'Lần bổ nhiệm', source: 'Ngày bổ nhiệm', example: '01/09/2022' },
-  den_ngay: { group: 'Lần bổ nhiệm', source: 'Ngày hết nhiệm kỳ', example: '31/08/2027' },
+  tu_ngay: { group: 'Lần bổ nhiệm', source: 'Ngày bổ nhiệm', example: '01/9/2022' },
+  den_ngay: { group: 'Lần bổ nhiệm', source: 'Ngày hết nhiệm kỳ', example: '31/8/2027' },
   thoi_han: { group: 'Lần bổ nhiệm', source: 'Số năm nhiệm kỳ, luôn 2 chữ số', example: '05' },
   so_van_ban_den: {
     group: 'Văn bản đến của bước',

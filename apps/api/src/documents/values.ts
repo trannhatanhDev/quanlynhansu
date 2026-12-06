@@ -4,16 +4,19 @@ import { AppError } from '../lib/app-error.js';
 
 const parts = (iso: string) => iso.split('-') as [string, string, string];
 
+/** Quy ước văn bản hành chính: ngày luôn 2 chữ số; tháng 01, 02 giữ số 0, từ tháng 3 bỏ số 0. */
+const monthText = (month: string) => (Number(month) >= 3 ? String(Number(month)) : month);
+
 function formatDate(name: string, iso: string): string {
   if (name === 'ngay_thang_ky') {
     // Chưa có ngày ký thì chừa chỗ để ghi tay.
     if (!iso) return 'ngày      tháng      năm      ';
     const [year, month, day] = parts(iso);
-    return `ngày ${day} tháng ${month} năm ${year}`;
+    return `ngày ${day} tháng ${monthText(month)} năm ${year}`;
   }
   if (!iso) return '';
   const [year, month, day] = parts(iso);
-  return `${day}/${month}/${year}`;
+  return `${day}/${monthText(month)}/${year}`;
 }
 
 export function formatValues(

@@ -89,6 +89,12 @@ describe('giá trị form', () => {
     expect(formatValues(fields, { ...base, ngay_thang_ky: '2026-01-05' }).ngay_thang_ky).toBe(
       'ngày 05 tháng 01 năm 2026',
     );
+    // Từ tháng 3 bỏ số 0 ở tháng, ngày vẫn 2 chữ số.
+    const sign = (iso: string) =>
+      formatValues(fields, { ...base, ngay_thang_ky: iso }).ngay_thang_ky;
+    expect(sign('2026-02-28')).toBe('ngày 28 tháng 02 năm 2026');
+    expect(sign('2026-03-05')).toBe('ngày 05 tháng 3 năm 2026');
+    expect(sign('2026-12-01')).toBe('ngày 01 tháng 12 năm 2026');
     expect(formatValues(fields, base).ngay_thang_ky).toMatch(/^ngày\s+tháng\s+năm\s+$/);
   });
 });
@@ -152,5 +158,17 @@ describe('Excel', () => {
 
   it('dịch tham chiếu công thức', () => {
     expect(shiftFormula('SUM(C3:C3)+A9+$B$2&"A9"', 3, 2)).toBe('SUM(C3:C5)+A11+$B$2&"A9"');
+  });
+});
+
+describe('ngày dạng dd/m/yyyy', () => {
+  it('tháng 01, 02 giữ số 0; từ tháng 3 bỏ số 0', () => {
+    const fields = describeFields({ scalars: ['ngay_ky'], lists: {} });
+    const out = (iso: string) => formatValues(fields, { ngay_ky: iso }).ngay_ky;
+    expect(out('2026-01-09')).toBe('09/01/2026');
+    expect(out('2026-02-10')).toBe('10/02/2026');
+    expect(out('2026-03-09')).toBe('09/3/2026');
+    expect(out('2026-09-30')).toBe('30/9/2026');
+    expect(out('2026-10-05')).toBe('05/10/2026');
   });
 });
