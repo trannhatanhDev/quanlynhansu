@@ -167,6 +167,16 @@ export function documentRoutes({ prisma, storageDir, pdfConverter }: AppContext)
     const meetingCount = req.query.caseId
       ? (await loadMeetings(prisma, idParam(req.query.caseId))).length
       : 0;
+    // Biên bản họp Đảng ủy (đầu vào bước 3) dùng được ở mọi bước của quy trình.
+    const partyMinutes = req.query.caseId
+      ? await prisma.externalDoc.findFirst({
+          where: {
+            kind: 'INPUT',
+            deletedAt: null,
+            caseStep: { caseId: idParam(req.query.caseId), stepNo: 3 },
+          },
+        })
+      : null;
     const year = Number(todayIso().slice(0, 4));
     const ratingText = (ratings: { year: number; rating: RatingCode }[], y: number) => {
       const found = ratings.find((x) => x.year === y);
@@ -203,6 +213,9 @@ export function documentRoutes({ prisma, storageDir, pdfConverter }: AppContext)
       nam_3: String(documentYear - 3),
       nguoi_ky: signerName,
       chuc_vu_nguoi_ky: signerTitle,
+      so_bb_dang_uy: partyMinutes?.number ?? '',
+      ky_hieu_bb_dang_uy: partyMinutes?.symbol ?? '',
+      ngay_bb_dang_uy: toIsoOrNull(partyMinutes?.date ?? null) ?? '',
       so_hoi_nghi: String(meetingCount),
       ...(meeting ? meetingValues(meeting) : {}),
       ...fromCase,

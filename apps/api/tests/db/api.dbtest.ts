@@ -1164,7 +1164,7 @@ describe('bước 5: hội nghị, phiếu, tổng hợp', () => {
   it('biên bản: số liệu, thành phần, ban kiểm phiếu tự điền; bảng lặp là dòng của bảng Word', async () => {
     const cell = (text: string) => `<w:tc><w:p><w:r><w:t>${text}</w:t></w:r></w:p></w:tc>`;
     const file = makeDocx(
-      '<w:p><w:r><w:t>{loai_hoi_nghi}|{thoi_gian_hop}|{dia_diem}|{co_mat}|{dong_y}|{ty_le_dong_y}|{mau_so_ty_le}|{ket_luan_hoi_nghi}</w:t></w:r></w:p>' +
+      '<w:p><w:r><w:t>{loai_hoi_nghi}|{thoi_gian_hop}|{dia_diem}|{co_mat}|{dong_y}|{ty_le_dong_y}|{mau_so_ty_le}|{ket_luan_hoi_nghi}|{so_bb_dang_uy}|{ky_hieu_bb_dang_uy}|{ngay_bb_dang_uy}</w:t></w:r></w:p>' +
         `<w:tbl><w:tr>${cell('{#thanh_phan}{stt}')}${cell('{ho_ten}')}${cell('{chuc_vu}{/thanh_phan}')}</w:tr></w:tbl>` +
         `<w:p><w:r><w:t>BKP:</w:t></w:r></w:p><w:tbl><w:tr>${cell('{#ban_kiem_phieu}{ho_ten}')}${cell('{vai_tro}{/ban_kiem_phieu}')}</w:tr></w:tbl>`,
     );
@@ -1179,6 +1179,9 @@ describe('bước 5: hội nghị, phiếu, tổng hợp', () => {
       ty_le_dong_y: '83,33%',
       mau_so_ty_le: 'số có mặt',
       ket_luan_hoi_nghi: 'Trên 50%',
+      // Biên bản họp Đảng ủy ghi ở bước 3.
+      so_bb_dang_uy: 'DEN-3',
+      ngay_bb_dang_uy: '2026-11-20',
     });
     const body = { appointmentId, templateId, caseId, stepNo: 5, values: form.body.values };
     const missing = await specialist.post('/api/documents').send(body).expect(400);

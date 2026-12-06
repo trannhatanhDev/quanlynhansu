@@ -44,6 +44,9 @@ export const FIELD_DICTIONARY = {
   so_van_ban_den: field('Số văn bản đến'),
   ky_hieu_van_ban_den: field('Ký hiệu văn bản đến', 'text', false),
   ngay_van_ban_den: field('Ngày văn bản đến', 'date'),
+  so_bb_dang_uy: field('Số biên bản họp Đảng ủy', 'text', false),
+  ky_hieu_bb_dang_uy: field('Ký hiệu biên bản họp Đảng ủy', 'text', false),
+  ngay_bb_dang_uy: field('Ngày biên bản họp Đảng ủy', 'date', false),
   nhiem_ky: field('Nhiệm kỳ (ví dụ 2025-2030)', 'text', false),
   tu_ngay: field('Từ ngày', 'date'),
   den_ngay: field('Đến ngày', 'date'),
@@ -125,6 +128,22 @@ export const FIELD_NOTES: Record<KnownField, { group: string; source: string; ex
     group: 'Lần bổ nhiệm',
     source: 'Ngày ban hành quyết định của lần bổ nhiệm',
     example: '01/9/2022',
+  },
+  so_bb_dang_uy: {
+    group: 'Văn bản đến',
+    source:
+      'Số văn bản đến ghi ở bước 3 (Biên bản họp Đảng ủy) của quy trình; chỉ tự điền khi tạo từ quy trình',
+    example: '12',
+  },
+  ky_hieu_bb_dang_uy: {
+    group: 'Biên bản họp Đảng ủy (bước 3)',
+    source: 'Ký hiệu văn bản đến ghi ở bước 3 của quy trình',
+    example: 'BB-ĐU',
+  },
+  ngay_bb_dang_uy: {
+    group: 'Biên bản họp Đảng ủy (bước 3)',
+    source: 'Ngày văn bản đến ghi ở bước 3 của quy trình',
+    example: '05/3/2026',
   },
   nhiem_ky: {
     group: 'Lần bổ nhiệm',
