@@ -252,7 +252,7 @@ Làm từng giai đoạn; xong thì chạy test, tóm tắt và **dừng chờ x
 - [ ] P6: quy tắc thời hạn, cảnh báo, dashboard tổng quan, timeline.
 - [ ] P6b: quản lý quy hoạch theo nhiệm kỳ.
 - [ ] P6c: email báo cáo cho Lãnh đạo, lịch sử gửi.
-- [ ] P7: audit log, backup, hướng dẫn triển khai.
+- [x] P7: audit log, backup, hướng dẫn triển khai.
 
 ## 10. Tiêu chí nghiệm thu
 - Không tick được khi chưa có minh chứng hoặc bước trước chưa hoàn thành.
