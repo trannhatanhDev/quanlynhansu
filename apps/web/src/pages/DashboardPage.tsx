@@ -3,7 +3,6 @@ import {
   ALERT_LEVEL_LABELS,
   type AlertLevel,
   type AlertRow,
-  type CountItem,
   type DashboardOverview,
   type PersonListItem,
   formatVietnameseDate,
@@ -31,6 +30,7 @@ import { Link } from 'react-router';
 import { api } from '../api/client';
 import { useSave, usePositions } from '../api/hooks';
 import { UnitSelect } from '../components/fields';
+import { BarList, ColumnChart, DonutChart } from './dashboard/Charts';
 import { TimelineView } from './dashboard/TimelineView';
 
 const LEVEL_COLORS: Record<AlertLevel, string> = {
@@ -41,37 +41,6 @@ const LEVEL_COLORS: Record<AlertLevel, string> = {
 };
 
 type CardFilter = 'all' | 'expiring' | 'overdue' | 'inProgress' | 'retirement';
-
-/** Biểu đồ cột ngang đơn giản (không cần thư viện biểu đồ). */
-function Bars({ items, empty }: { items: CountItem[]; empty?: string }) {
-  const max = Math.max(1, ...items.map((i) => i.count));
-  if (items.every((i) => i.count === 0)) return <Empty description={empty ?? 'Chưa có dữ liệu'} />;
-  return (
-    <Flex vertical gap={6}>
-      {items.map((item) => (
-        <Flex key={item.label} align="center" gap={8}>
-          <div style={{ width: 150, flex: 'none', fontSize: 13 }} title={item.label}>
-            <Typography.Text ellipsis style={{ maxWidth: 150 }}>
-              {item.label}
-            </Typography.Text>
-          </div>
-          <div style={{ flex: 1, background: '#f0f0f0', borderRadius: 4, height: 16 }}>
-            <div
-              style={{
-                width: `${(item.count / max) * 100}%`,
-                background: '#1677ff',
-                borderRadius: 4,
-                height: 16,
-                minWidth: item.count ? 4 : 0,
-              }}
-            />
-          </div>
-          <span style={{ width: 32, textAlign: 'right' }}>{item.count}</span>
-        </Flex>
-      ))}
-    </Flex>
-  );
-}
 
 function Filters({
   value,
@@ -299,42 +268,46 @@ export function DashboardPage() {
                     <Row gutter={[16, 16]}>
                       <Col xs={24} xl={12}>
                         <Card size="small" title="Hồ sơ đang xử lý theo bước">
-                          <Bars items={overview.data.bySteps} empty="Chưa có hồ sơ đang xử lý" />
+                          <ColumnChart
+                            items={overview.data.bySteps}
+                            color="#722ed1"
+                            empty="Chưa có hồ sơ đang xử lý"
+                          />
                         </Card>
                       </Col>
                       <Col xs={24} xl={12}>
                         <Card size="small" title="Hết nhiệm kỳ theo tháng (12 tháng tới)">
-                          <Bars items={overview.data.byMonth} />
+                          <ColumnChart items={overview.data.byMonth} />
                         </Card>
                       </Col>
                       <Col xs={24} xl={12}>
                         <Card size="small" title="Hết nhiệm kỳ theo quý (năm nay)">
-                          <Bars items={overview.data.byQuarter} />
+                          <ColumnChart items={overview.data.byQuarter} color="#fa8c16" />
                         </Card>
                       </Col>
                       <Col xs={24} xl={12}>
                         <Card size="small" title="Theo đơn vị">
-                          <Bars items={overview.data.byUnit} />
+                          <DonutChart items={overview.data.byUnit} />
                         </Card>
                       </Col>
                       <Col xs={24} xl={12}>
                         <Card size="small" title="Theo chức vụ">
-                          <Bars items={overview.data.byPosition} />
+                          <BarList items={overview.data.byPosition} />
                         </Card>
                       </Col>
                       <Col xs={24} xl={12}>
                         <Card size="small" title="Theo giới tính">
-                          <Bars items={overview.data.byGender} />
+                          <DonutChart items={overview.data.byGender} />
                         </Card>
                       </Col>
                       <Col xs={24} xl={12}>
                         <Card size="small" title="Theo độ tuổi">
-                          <Bars items={overview.data.byAge} />
+                          <ColumnChart items={overview.data.byAge} color="#13c2c2" />
                         </Card>
                       </Col>
                       <Col xs={24} xl={12}>
                         <Card size="small" title="Theo trình độ">
-                          <Bars items={overview.data.byQualification} />
+                          <DonutChart items={overview.data.byQualification} />
                         </Card>
                       </Col>
                     </Row>
