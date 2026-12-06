@@ -51,6 +51,75 @@ export const FIELD_DICTIONARY = {
 } as const;
 
 export type KnownField = keyof typeof FIELD_DICTIONARY;
+
+/** Nguồn dữ liệu và ví dụ của từng trường, để hiện ở trang từ điển trong Quản trị. */
+export const FIELD_NOTES: Record<KnownField, { group: string; source: string; example: string }> = {
+  ho_ten: { group: 'Hồ sơ cá nhân', source: 'Hồ sơ cá nhân', example: 'Nguyễn Văn A' },
+  ong_ba: { group: 'Hồ sơ cá nhân', source: 'Ô Trình độ của hồ sơ', example: 'PGS. TS.' },
+  trinh_do: { group: 'Hồ sơ cá nhân', source: 'Ô Trình độ của hồ sơ', example: 'TS.' },
+  ngay_sinh: { group: 'Hồ sơ cá nhân', source: 'Hồ sơ cá nhân', example: '05/12/1975' },
+  chuc_vu: { group: 'Lần bổ nhiệm', source: 'Lần bổ nhiệm được chọn', example: 'Trưởng khoa' },
+  don_vi: { group: 'Lần bổ nhiệm', source: 'Đơn vị của lần bổ nhiệm', example: 'Khoa Công nghệ' },
+  so_qd_cu: { group: 'Lần bổ nhiệm', source: 'Số quyết định của lần bổ nhiệm', example: '123' },
+  ky_hieu_qd_cu: {
+    group: 'Lần bổ nhiệm',
+    source: 'Ký hiệu quyết định của lần bổ nhiệm',
+    example: 'QĐ-ĐHSP',
+  },
+  ngay_qd_cu: {
+    group: 'Lần bổ nhiệm',
+    source: 'Ngày ban hành quyết định của lần bổ nhiệm',
+    example: '01/09/2022',
+  },
+  tu_ngay: { group: 'Lần bổ nhiệm', source: 'Ngày bổ nhiệm', example: '01/09/2022' },
+  den_ngay: { group: 'Lần bổ nhiệm', source: 'Ngày hết nhiệm kỳ', example: '31/08/2027' },
+  thoi_han: { group: 'Lần bổ nhiệm', source: 'Số năm nhiệm kỳ, luôn 2 chữ số', example: '05' },
+  so_van_ban_den: {
+    group: 'Văn bản đến của bước',
+    source: 'Ô Văn bản đầu vào của bước (chỉ khi tạo từ bước)',
+    example: '45',
+  },
+  ky_hieu_van_ban_den: {
+    group: 'Văn bản đến của bước',
+    source: 'Ô Văn bản đầu vào của bước (chỉ khi tạo từ bước)',
+    example: 'TTr-ĐHSP',
+  },
+  ngay_van_ban_den: {
+    group: 'Văn bản đến của bước',
+    source: 'Ô Văn bản đầu vào của bước (chỉ khi tạo từ bước)',
+    example: '20/11/2026',
+  },
+  so_van_ban: {
+    group: 'Văn bản đi của bước',
+    source: 'Ô Phát hành của bước; tạo ngoài quy trình thì nhập tay',
+    example: '67',
+  },
+  ky_hieu_van_ban: {
+    group: 'Văn bản đi của bước',
+    source: 'Ô Phát hành của bước; tạo ngoài quy trình thì nhập tay',
+    example: 'KH-TCHC',
+  },
+  ngay_ky: {
+    group: 'Văn bản đi của bước',
+    source: 'Ô Phát hành của bước; tạo ngoài quy trình thì nhập tay',
+    example: '01/12/2026',
+  },
+  ngay_thang_ky: {
+    group: 'Văn bản đi của bước',
+    source: 'Cùng nguồn với Ngày ký; để trống thì chừa chỗ ghi tay',
+    example: 'ngày 01 tháng 12 năm 2026',
+  },
+  nguoi_ky: {
+    group: 'Người ký',
+    source: 'Quản trị → Cấu hình → Người ký',
+    example: 'Nguyễn Văn B',
+  },
+  chuc_vu_nguoi_ky: {
+    group: 'Người ký',
+    source: 'Quản trị → Cấu hình → Người ký',
+    example: 'Hiệu trưởng',
+  },
+};
 export const isKnownField = (name: string): name is KnownField =>
   Object.hasOwn(FIELD_DICTIONARY, name);
 

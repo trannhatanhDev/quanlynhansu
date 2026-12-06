@@ -1,6 +1,7 @@
 import { Empty, Tabs, Typography } from 'antd';
 import { useSearchParams } from 'react-router';
 import { useCan } from '../../api/hooks';
+import { DictionaryTab } from './DictionaryTab';
 import { PositionsTab, QualificationsTab, UnitsTab } from './CatalogTabs';
 import { SettingsTab } from './SettingsTab';
 import { TemplatesTab } from './TemplatesTab';
@@ -21,7 +22,10 @@ export function AdminPage() {
         ]
       : []),
     ...(can('template:manage')
-      ? [{ key: 'mau', label: 'Mẫu văn bản', children: <TemplatesTab /> }]
+      ? [
+          { key: 'mau', label: 'Mẫu văn bản', children: <TemplatesTab /> },
+          { key: 'tu-dien', label: 'Từ điển trường', children: <DictionaryTab /> },
+        ]
       : []),
     ...(can('setting:manage')
       ? [{ key: 'cau-hinh', label: 'Cấu hình', children: <SettingsTab /> }]
