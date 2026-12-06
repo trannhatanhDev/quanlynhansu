@@ -531,6 +531,54 @@ describe('Excel', () => {
     await manager.get('/api/persons/retirement-date?dob=1970-06-15&gender=MALE').expect(403);
   });
 
+  it('quy hoạch nhập kèm khi thêm hồ sơ: cần quyền, xem chỉ người được phép', async () => {
+    const term = { name: '2025-2030', fromYear: 2025, toYear: 2030, active: true };
+    await specialist.post('/api/planning-terms').send(term).expect(403);
+    const termId = (await admin.post('/api/planning-terms').send(term).expect(201)).body.id;
+    await admin
+      .post('/api/planning-terms')
+      .send({ ...term, toYear: 2020 })
+      .expect(400);
+    const body = personBody('001080000020', ids.faculty, 'Có Quy Hoạch');
+    const planning = {
+      positionId: ids.position,
+      unitId: ids.faculty,
+      termId,
+      decisionNo: '15',
+      decisionSymbol: 'QĐ-ĐU',
+      decisionDate: '2025-03-04',
+    };
+    // Chuyên viên mặc định chưa có quyền ghi quy hoạch.
+    const denied = await specialist
+      .post('/api/persons')
+      .send({ ...body, planning })
+      .expect(403);
+    expect(denied.body.error.code).toBe('FORBIDDEN');
+    expect(await prisma.person.count({ where: { nationalId: '001080000020' } })).toBe(0);
+    const created = await admin
+      .post('/api/persons')
+      .send({ ...body, planning })
+      .expect(201);
+    const list = (await manager.get(`/api/plannings?personId=${created.body.id}`).expect(200)).body;
+    expect(list).toHaveLength(1);
+    expect(list[0]).toMatchObject({
+      termName: '2025-2030',
+      positionName: 'Trưởng khoa',
+      decisionNo: '15',
+      decisionSymbol: 'QĐ-ĐU',
+      decisionDate: '2025-03-04',
+      status: 'PLANNED',
+    });
+    await specialist.get(`/api/plannings?personId=${created.body.id}`).expect(403);
+    await admin
+      .post('/api/persons')
+      .send({
+        ...personBody('001080000021', ids.faculty),
+        planning: { ...planning, termId: 99999 },
+      })
+      .expect(400);
+  });
+
   it('nhật ký không chứa số CCCD', async () => {
     const logs = await prisma.auditLog.findMany({ select: { detail: true } });
     expect(logs.length).toBeGreaterThan(0);

@@ -1,6 +1,18 @@
 import { formatVietnameseDate, type PersonDetail, type PersonListItem } from '@qlns/shared';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { Alert, Button, Flex, Form, Input, Modal, Select, Table, Tag, Typography } from 'antd';
+import {
+  Alert,
+  Button,
+  Checkbox,
+  Flex,
+  Form,
+  Input,
+  Modal,
+  Select,
+  Table,
+  Tag,
+  Typography,
+} from 'antd';
 import { useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { api } from '../../api/client';
@@ -9,6 +21,7 @@ import { UnitSelect } from '../../components/fields';
 import {
   AppointmentFields,
   PersonFields,
+  PlanningFields,
   suggestEndDate,
   suggestRetirement,
 } from '../../components/person-forms';
@@ -17,6 +30,8 @@ import { ImportModal } from './ImportModal';
 function CreateModal({ open, onClose }: { open: boolean; onClose: () => void }) {
   const [form] = Form.useForm();
   const navigate = useNavigate();
+  const can = useCan();
+  const [hasPlanning, setHasPlanning] = useState(false);
   const create = useSave((values: unknown) => api.post<PersonDetail>('/persons', values), {
     success: 'Đã thêm hồ sơ.',
     invalidate: ['persons'],
@@ -33,6 +48,7 @@ function CreateModal({ open, onClose }: { open: boolean; onClose: () => void }) 
       confirmLoading={create.isPending}
       width={800}
       destroyOnHidden
+      afterClose={() => setHasPlanning(false)}
     >
       <Form
         form={form}
@@ -47,11 +63,35 @@ function CreateModal({ open, onClose }: { open: boolean; onClose: () => void }) 
             form.setFieldValue(['appointment', 'unitId'], changed.person.unitId);
           }
         }}
-        onFinish={(values) => create.mutate(values)}
+        onFinish={(values) =>
+          create.mutate({ ...values, planning: hasPlanning ? values.planning : null })
+        }
       >
         <PersonFields prefix={['person']} />
         <Typography.Title level={5}>Bổ nhiệm hiện tại</Typography.Title>
         <AppointmentFields prefix={['appointment']} />
+        {can('planning:write') && (
+          <>
+            <Typography.Title level={5}>Quy hoạch</Typography.Title>
+            <Checkbox
+              checked={hasPlanning}
+              onChange={(e) => {
+                setHasPlanning(e.target.checked);
+                // Gợi ý theo bổ nhiệm hiện tại; sửa được.
+                if (e.target.checked) {
+                  form.setFieldValue(
+                    ['planning', 'unitId'],
+                    form.getFieldValue(['appointment', 'unitId']),
+                  );
+                }
+              }}
+              style={{ marginBottom: 12 }}
+            >
+              Có thông tin quy hoạch
+            </Checkbox>
+            {hasPlanning && <PlanningFields prefix={['planning']} />}
+          </>
+        )}
       </Form>
     </Modal>
   );

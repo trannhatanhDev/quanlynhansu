@@ -1,11 +1,13 @@
 import {
   APPOINTMENT_STATUS_LABELS,
   GENDER_LABELS,
+  PLANNING_STATUS_LABELS,
   RATINGS,
   RATING_LABELS,
   formatVietnameseDate,
   type AppointmentDto,
   type PersonDetail,
+  type PlanningDto,
   type RatingCode,
 } from '@qlns/shared';
 import { useQuery } from '@tanstack/react-query';
@@ -104,6 +106,43 @@ function AppointmentModal({
         <AppointmentFields withStatus={!!appointment} currentPositionId={appointment?.positionId} />
       </Form>
     </Modal>
+  );
+}
+
+/** Quy hoạch chức vụ của người này (chỉ người có quyền xem quy hoạch). */
+function PlanningCard({ personId }: { personId: number }) {
+  const { data, isLoading } = useQuery({
+    queryKey: ['plannings', personId],
+    queryFn: () => api.get<PlanningDto[]>(`/plannings?personId=${personId}`),
+  });
+  return (
+    <Card title="Quy hoạch chức vụ">
+      <Table<PlanningDto>
+        size="small"
+        rowKey="id"
+        loading={isLoading}
+        dataSource={data}
+        pagination={false}
+        scroll={{ x: true }}
+        locale={{ emptyText: 'Chưa có thông tin quy hoạch' }}
+        columns={[
+          { title: 'Chức vụ quy hoạch', dataIndex: 'positionName' },
+          { title: 'Đơn vị', dataIndex: 'unitName' },
+          { title: 'Nhiệm kỳ', dataIndex: 'termName' },
+          {
+            title: 'Văn bản',
+            render: (_, p) =>
+              [p.decisionNo, p.decisionSymbol].filter(Boolean).join('/') +
+              (p.decisionDate ? ` ngày ${formatVietnameseDate(p.decisionDate)}` : ''),
+          },
+          {
+            title: 'Trạng thái',
+            dataIndex: 'status',
+            render: (status: PlanningDto['status']) => PLANNING_STATUS_LABELS[status],
+          },
+        ]}
+      />
+    </Card>
   );
 }
 
@@ -310,6 +349,8 @@ export function PersonProfile({ id }: { id: string }) {
       </Card>
 
       <RatingsCard person={person} editable={editable} />
+
+      {can('planning:view') && <PlanningCard personId={person.id} />}
 
       <Card
         title="Lịch sử bổ nhiệm"

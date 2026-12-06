@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { isValidIsoDate } from './dates.js';
+import { planningSchema } from './planning.js';
 import { ROLE_CODES } from './roles.js';
 
 export const PASSWORD_MIN_LENGTH = 10;
@@ -184,6 +185,8 @@ export const appointmentSchema = z
 export const createPersonSchema = z.object({
   person: personSchema,
   appointment: appointmentSchema,
+  /** Quy hoạch nhập kèm (cần quyền thêm, sửa quy hoạch). */
+  planning: planningSchema.nullish().transform((v) => v ?? null),
 });
 
 export const personQuerySchema = z.object({

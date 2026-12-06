@@ -2,6 +2,7 @@ import {
   VOTE_BASES,
   VOTE_BASE_LABELS,
   type MeetingTypeDto,
+  type PlanningTermDto,
   type PositionDto,
   type QualificationDto,
   type UnitDto,
@@ -23,6 +24,7 @@ import { useState } from 'react';
 import { api } from '../../api/client';
 import { usePositions, useQualifications, useSave, useUnits } from '../../api/hooks';
 import { UnitSelect } from '../../components/fields';
+import { usePlanningTerms } from '../../components/person-forms';
 import { useMeetingTypes } from '../reappointment/MeetingsCard';
 
 const required = [{ required: true, message: 'Bắt buộc nhập' }];
@@ -339,6 +341,71 @@ export function MeetingTypesTab() {
           </Form.Item>
           <Form.Item name="sortOrder" label="Thứ tự">
             <InputNumber min={0} max={999} precision={0} />
+          </Form.Item>
+          <Form.Item name="active" label="Đang sử dụng" valuePropName="checked">
+            <Switch />
+          </Form.Item>
+        </EditModal>
+      )}
+    </Flex>
+  );
+}
+
+export function PlanningTermsTab() {
+  const { data, isLoading } = usePlanningTerms();
+  const [editing, setEditing] = useState<PlanningTermDto | null | undefined>();
+
+  return (
+    <Flex vertical gap={12} align="start">
+      <Button type="primary" onClick={() => setEditing(null)}>
+        Thêm nhiệm kỳ quy hoạch
+      </Button>
+      <Table<PlanningTermDto>
+        style={{ width: '100%' }}
+        rowKey="id"
+        loading={isLoading}
+        dataSource={data}
+        pagination={false}
+        columns={[
+          { title: 'Nhiệm kỳ', dataIndex: 'name' },
+          { title: 'Từ năm', dataIndex: 'fromYear' },
+          { title: 'Đến năm', dataIndex: 'toYear' },
+          {
+            title: 'Trạng thái',
+            dataIndex: 'active',
+            render: (active: boolean) =>
+              active ? <Tag color="green">Đang dùng</Tag> : <Tag>Ngừng sử dụng</Tag>,
+          },
+          {
+            title: '',
+            render: (_, row) => (
+              <Button type="link" size="small" onClick={() => setEditing(row)}>
+                Sửa
+              </Button>
+            ),
+          },
+        ]}
+      />
+      {editing !== undefined && (
+        <EditModal
+          title={editing ? 'Sửa nhiệm kỳ quy hoạch' : 'Thêm nhiệm kỳ quy hoạch'}
+          url={
+            editing
+              ? { method: 'put', path: `/planning-terms/${editing.id}` }
+              : { method: 'post', path: '/planning-terms' }
+          }
+          invalidate="planning-terms"
+          initialValues={editing ?? { active: true }}
+          onClose={() => setEditing(undefined)}
+        >
+          <Form.Item name="name" label="Tên nhiệm kỳ (ví dụ 2025-2030)" rules={required}>
+            <Input maxLength={64} />
+          </Form.Item>
+          <Form.Item name="fromYear" label="Từ năm" rules={required}>
+            <InputNumber min={2000} max={2100} precision={0} controls={false} />
+          </Form.Item>
+          <Form.Item name="toYear" label="Đến năm" rules={required}>
+            <InputNumber min={2000} max={2100} precision={0} controls={false} />
           </Form.Item>
           <Form.Item name="active" label="Đang sử dụng" valuePropName="checked">
             <Switch />

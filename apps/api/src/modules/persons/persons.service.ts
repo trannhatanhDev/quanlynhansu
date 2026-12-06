@@ -5,6 +5,7 @@ import type {
   PersonInput,
   PersonListItem,
   PersonQuery,
+  PlanningInput,
   RatingCode,
 } from '@qlns/shared';
 import type { Prisma, PrismaClient } from '../../generated/prisma/client.js';
@@ -12,6 +13,7 @@ import { AppError } from '../../lib/app-error.js';
 import { audit } from '../../lib/audit.js';
 import { inScope, type Actor } from '../../lib/context.js';
 import { toDate, toDateOrNull, toIso, toIsoOrNull } from '../../lib/date.js';
+import { createPlanning } from '../planning/planning.service.js';
 import { expandUnits } from '../auth/access.js';
 
 type Db = Prisma.TransactionClient;
@@ -323,9 +325,11 @@ export async function createPerson(
   actor: Actor,
   person: PersonInput,
   appointment: AppointmentInput,
+  planning: PlanningInput | null = null,
 ): Promise<PersonDetail> {
   return prisma.$transaction(async (tx) => {
     const id = await createPersonRecord(tx, actor, person, appointment);
+    if (planning) await createPlanning(tx, actor, id, planning);
     await log(tx, actor, 'create', id);
     return toDetail(actor, await findViewable(tx, actor, id));
   });

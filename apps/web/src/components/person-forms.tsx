@@ -4,7 +4,9 @@ import {
   GENDERS,
   GENDER_LABELS,
   addYearsToIsoDate,
+  type PlanningTermDto,
 } from '@qlns/shared';
+import { useQuery } from '@tanstack/react-query';
 import { Checkbox, Col, Form, Input, InputNumber, Row, Select, type FormInstance } from 'antd';
 import { api } from '../api/client';
 import { usePositions } from '../api/hooks';
@@ -228,6 +230,58 @@ export function AppointmentFields({
           </Form.Item>
         </Col>
       )}
+    </Row>
+  );
+}
+
+export const usePlanningTerms = () =>
+  useQuery({
+    queryKey: ['planning-terms'],
+    queryFn: () => api.get<PlanningTermDto[]>('/planning-terms'),
+  });
+
+/** Thông tin quy hoạch: chức vụ, đơn vị, nhiệm kỳ quy hoạch, số, ký hiệu, ngày ban hành văn bản. */
+export function PlanningFields({ prefix = [] }: { prefix?: string[] }) {
+  const { data: positions = [] } = usePositions();
+  const { data: terms = [] } = usePlanningTerms();
+  return (
+    <Row gutter={16}>
+      <Col xs={24} md={12}>
+        <Form.Item name={path(prefix, 'positionId')} label="Chức vụ quy hoạch" rules={required}>
+          <Select
+            showSearch={{ optionFilterProp: 'label' }}
+            options={positions.filter((p) => p.active).map((p) => ({ value: p.id, label: p.name }))}
+          />
+        </Form.Item>
+      </Col>
+      <Col xs={24} md={12}>
+        <Form.Item name={path(prefix, 'unitId')} label="Đơn vị quy hoạch" rules={required}>
+          <UnitSelect />
+        </Form.Item>
+      </Col>
+      <Col xs={24} md={8}>
+        <Form.Item name={path(prefix, 'termId')} label="Nhiệm kỳ quy hoạch" rules={required}>
+          <Select
+            placeholder="Chọn nhiệm kỳ"
+            options={terms.filter((t) => t.active).map((t) => ({ value: t.id, label: t.name }))}
+          />
+        </Form.Item>
+      </Col>
+      <Col xs={24} md={6}>
+        <Form.Item name={path(prefix, 'decisionNo')} label="Số văn bản">
+          <Input maxLength={64} autoComplete="off" />
+        </Form.Item>
+      </Col>
+      <Col xs={24} md={5}>
+        <Form.Item name={path(prefix, 'decisionSymbol')} label="Ký hiệu">
+          <Input maxLength={64} autoComplete="off" />
+        </Form.Item>
+      </Col>
+      <Col xs={24} md={5}>
+        <Form.Item name={path(prefix, 'decisionDate')} label="Ngày ban hành">
+          <DateField />
+        </Form.Item>
+      </Col>
     </Row>
   );
 }

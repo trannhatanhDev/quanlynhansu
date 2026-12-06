@@ -14,6 +14,7 @@ import { fileRoutes, personFileRoutes } from './modules/files/files.routes.js';
 import { healthRoutes } from './modules/health/health.routes.js';
 import type { DatabasePing } from './modules/health/health.service.js';
 import { meetingRoutes, meetingTypeRoutes } from './modules/meetings/meetings.routes.js';
+import { planningRoutes, planningTermRoutes } from './modules/planning/planning.routes.js';
 import { personRoutes } from './modules/persons/persons.routes.js';
 import { reappointmentRoutes } from './modules/reappointments/reappointments.routes.js';
 import { userRoutes } from './modules/users/users.routes.js';
@@ -38,6 +39,8 @@ function apiRoutes(context: AppContext): Router {
   router.use('/files', requireLogin, fileRoutes(context));
   router.use('/templates', requireLogin, templateRoutes(context));
   router.use('/documents', requireLogin, documentRoutes(context));
+  router.use('/planning-terms', requireLogin, planningTermRoutes(context));
+  router.use('/plannings', requireLogin, planningRoutes(context));
   router.use('/meeting-types', requireLogin, meetingTypeRoutes(context));
   router.use('/meetings', requireLogin, meetingRoutes(context));
   router.use('/reappointments', requireLogin, reappointmentRoutes(context));

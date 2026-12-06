@@ -2,7 +2,13 @@ import { Empty, Tabs, Typography } from 'antd';
 import { useSearchParams } from 'react-router';
 import { useCan } from '../../api/hooks';
 import { DictionaryTab } from './DictionaryTab';
-import { MeetingTypesTab, PositionsTab, QualificationsTab, UnitsTab } from './CatalogTabs';
+import {
+  MeetingTypesTab,
+  PlanningTermsTab,
+  PositionsTab,
+  QualificationsTab,
+  UnitsTab,
+} from './CatalogTabs';
 import { SettingsTab } from './SettingsTab';
 import { TemplatesTab } from './TemplatesTab';
 import { UsersTab } from './UsersTab';
@@ -21,6 +27,9 @@ export function AdminPage() {
           { key: 'trinh-do', label: 'Danh mục trình độ', children: <QualificationsTab /> },
           { key: 'hoi-nghi', label: 'Loại hội nghị', children: <MeetingTypesTab /> },
         ]
+      : []),
+    ...(can('planning_term:manage')
+      ? [{ key: 'quy-hoach', label: 'Nhiệm kỳ quy hoạch', children: <PlanningTermsTab /> }]
       : []),
     ...(can('template:manage')
       ? [

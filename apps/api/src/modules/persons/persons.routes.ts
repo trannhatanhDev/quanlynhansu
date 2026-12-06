@@ -51,8 +51,10 @@ export function personRoutes({ prisma }: AppContext): Router {
   });
 
   router.post('/', write, async (req, res) => {
-    const { person, appointment } = createPersonSchema.parse(req.body);
-    res.status(201).json(await service.createPerson(prisma, actorOf(req), person, appointment));
+    const { person, appointment, planning } = createPersonSchema.parse(req.body);
+    res
+      .status(201)
+      .json(await service.createPerson(prisma, actorOf(req), person, appointment, planning));
   });
 
   // Gợi ý ngày nghỉ hưu theo lộ trình trong cấu hình (mặc định theo NĐ 135/2020/NĐ-CP).
