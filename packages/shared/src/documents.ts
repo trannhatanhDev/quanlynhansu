@@ -51,6 +51,9 @@ export const FIELD_DICTIONARY = {
   so_van_ban: field('Số văn bản', 'text', false),
   ky_hieu_van_ban: field('Ký hiệu văn bản', 'text', false),
   nam: field('Năm (dòng "Đà Nẵng, ngày … tháng … năm …")'),
+  nam_1: field('Năm -1 (năm liền trước)', 'text', false),
+  nam_2: field('Năm -2', 'text', false),
+  nam_3: field('Năm -3', 'text', false),
   ngay_ky: field('Ngày ký', 'date', false),
   ngay_thang_ky: field('Ngày ký (dạng "ngày … tháng … năm …")', 'date', false),
   nguoi_ky: field('Người ký'),
@@ -145,6 +148,21 @@ export const FIELD_NOTES: Record<KnownField, { group: string; source: string; ex
     group: 'Văn bản đi của bước',
     source: 'Năm của Ngày ký; chưa có ngày ký thì lấy năm hiện tại. Sửa được trên form',
     example: '2026',
+  },
+  nam_1: {
+    group: 'Văn bản đi của bước',
+    source: 'Năm của {nam} trừ 1; sửa được trên form',
+    example: '2025',
+  },
+  nam_2: {
+    group: 'Văn bản đi của bước',
+    source: 'Năm của {nam} trừ 2; sửa được trên form',
+    example: '2024',
+  },
+  nam_3: {
+    group: 'Văn bản đi của bước',
+    source: 'Năm của {nam} trừ 3; sửa được trên form',
+    example: '2023',
   },
   ngay_thang_ky: {
     group: 'Văn bản đi của bước',

@@ -129,6 +129,7 @@ export function documentRoutes({ prisma, storageDir, pdfConverter }: AppContext)
       const found = ratings.find((x) => x.year === y);
       return found ? RATING_LABELS[found.rating] : '';
     };
+    const documentYear = Number((fromCase.ngay_ky || todayIso()).slice(0, 4));
     const { name: signerName, title: signerTitle } = await signer();
     const known: Record<string, string> = {
       ho_ten: person.fullName,
@@ -153,7 +154,10 @@ export function documentRoutes({ prisma, storageDir, pdfConverter }: AppContext)
       den_ngay: toIso(appointment.endDate),
       thoi_han: String(appointment.termYears).padStart(2, '0'),
       // Năm ký; chưa có ngày ký thì năm hiện tại.
-      nam: (fromCase.ngay_ky || todayIso()).slice(0, 4),
+      nam: String(documentYear),
+      nam_1: String(documentYear - 1),
+      nam_2: String(documentYear - 2),
+      nam_3: String(documentYear - 3),
       nguoi_ky: signerName,
       chuc_vu_nguoi_ky: signerTitle,
       ...fromCase,
