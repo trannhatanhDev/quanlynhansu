@@ -71,6 +71,7 @@ function CaseView({
         caseData={caseData}
         step={step}
         readOnly={readOnly}
+        onNavigate={readOnly ? undefined : setSelected}
       />
     </Flex>
   );

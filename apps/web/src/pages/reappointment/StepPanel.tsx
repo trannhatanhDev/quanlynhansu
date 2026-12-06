@@ -20,16 +20,18 @@ import {
   Checkbox,
   Flex,
   Form,
+  Grid,
   Input,
   Modal,
   Popconfirm,
   Radio,
   Table,
   Tag,
+  Tooltip,
   Typography,
   Upload,
 } from 'antd';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { api } from '../../api/client';
 import { useCan, useSave } from '../../api/hooks';
 import { DateField } from '../../components/fields';
@@ -43,11 +45,14 @@ export function StepPanel({
   caseData,
   step,
   readOnly,
+  onNavigate,
 }: {
   detail: ReappointmentDetail;
   caseData: CaseDto;
   step: CaseStepDto;
   readOnly: boolean;
+  /** Chuyển sang xem bước khác; không truyền thì không hiện thanh chuyển bước. */
+  onNavigate?: (stepNo: number) => void;
 }) {
   const can = useCan();
   const definition = REAPPOINT_STEPS[step.stepNo - 1]!;
@@ -65,6 +70,8 @@ export function StepPanel({
   const [confirming, setConfirming] = useState(false);
   const [reopening, setReopening] = useState(false);
   const [creating, setCreating] = useState(false);
+  const goNext = useRef(false);
+  const screens = Grid.useBreakpoint();
 
   const saveInput = useSave((values: object) => api.put(`${base}/input`, values), {
     success: 'Đã lưu văn bản đầu vào.',
@@ -95,7 +102,12 @@ export function StepPanel({
     {
       success: `Đã hoàn thành bước ${step.stepNo}.`,
       invalidate: INVALIDATE,
-      onDone: () => setConfirming(false),
+      onDone: () => {
+        setConfirming(false);
+        // Bấm "Sang bước" khi chưa tick: hoàn thành xong thì chuyển bước.
+        if (goNext.current) onNavigate?.(step.stepNo + 1);
+        goNext.current = false;
+      },
     },
   );
   const reviewed = useSave(() => api.post(`${base}/reviewed`), {
@@ -118,6 +130,31 @@ export function StepPanel({
     queryFn: () => api.get<PersonDetail>(`/persons/${detail.personId}`),
     enabled: creating,
   });
+
+  const hasPrev = step.stepNo > 1;
+  const hasNext = step.stepNo < REAPPOINT_STEPS.length;
+  const completed = step.status === 'COMPLETED';
+  // Đã phát hành, đủ minh chứng, cấp trên không từ chối: sang bước sau sẽ tự tick Hoàn thành.
+  const ready =
+    editable &&
+    step.status === 'ISSUED' &&
+    step.files.length > 0 &&
+    step.input.result !== 'DISAGREE';
+  const nextHint = !hasNext
+    ? ''
+    : completed || ready
+      ? `Bước ${step.stepNo + 1}: ${REAPPOINT_STEPS[step.stepNo]!.name}`
+      : step.status === 'ISSUED' || step.status === 'DRAFTING'
+        ? 'Cần phát hành văn bản và tải đủ minh chứng của bước này trước.'
+        : 'Hoàn thành bước này trước.';
+
+  const goToNext = () => {
+    if (completed) onNavigate?.(step.stepNo + 1);
+    else {
+      goNext.current = true;
+      tick();
+    }
+  };
 
   const tick = () => {
     if (step.warnings.length) setConfirming(true);
@@ -307,7 +344,10 @@ export function StepPanel({
         <Checkbox
           checked={step.status === 'COMPLETED'}
           disabled={!editable || step.files.length === 0 || step.input.result === 'DISAGREE'}
-          onChange={tick}
+          onChange={() => {
+            goNext.current = false;
+            tick();
+          }}
         >
           Hoàn thành
         </Checkbox>
@@ -329,7 +369,10 @@ export function StepPanel({
         <ConfirmModal
           warnings={step.warnings}
           loading={complete.isPending}
-          onCancel={() => setConfirming(false)}
+          onCancel={() => {
+            goNext.current = false;
+            setConfirming(false);
+          }}
           onConfirm={(note) => complete.mutate({ confirm: true, note })}
         />
       )}
@@ -351,6 +394,55 @@ export function StepPanel({
             appointmentId: detail.appointmentId,
           }}
         />
+      )}
+      {onNavigate && (
+        <>
+          {/* Chừa chỗ để thanh cố định ở đáy không che nội dung. */}
+          <div style={{ height: 56 }} />
+          <Flex
+            justify="space-between"
+            align="center"
+            gap={12}
+            style={{
+              position: 'fixed',
+              bottom: 0,
+              right: 0,
+              left: screens.lg ? 220 : 0,
+              zIndex: 20,
+              padding: '10px 24px',
+              background: '#fff',
+              borderTop: '1px solid #f0f0f0',
+              boxShadow: '0 -2px 8px rgba(0, 0, 0, 0.08)',
+            }}
+          >
+            {hasPrev ? (
+              <Tooltip title={`Bước ${step.stepNo - 1}: ${REAPPOINT_STEPS[step.stepNo - 2]!.name}`}>
+                <Button onClick={() => onNavigate(step.stepNo - 1)}>
+                  ← Về bước {step.stepNo - 1}
+                </Button>
+              </Tooltip>
+            ) : (
+              <span />
+            )}
+            <Typography.Text type="secondary">
+              Bước {step.stepNo}/{REAPPOINT_STEPS.length}
+            </Typography.Text>
+            {hasNext ? (
+              <Tooltip title={nextHint}>
+                <Button
+                  type="primary"
+                  disabled={!(completed || ready)}
+                  loading={complete.isPending}
+                  onClick={goToNext}
+                >
+                  Sang bước {step.stepNo + 1} →
+                </Button>
+              </Tooltip>
+            ) : (
+              <span />
+            )}
+          </Flex>
+        </>
       )}
       {step.status !== 'NOT_STARTED' && step.output.date && (
         <Typography.Text type="secondary">
