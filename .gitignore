@@ -14,3 +14,4 @@ apps/api/src/generated/
 # Font có bản quyền, tự chép vào máy chủ (xem docker/fonts/README.md)
 docker/fonts/*
 !docker/fonts/README.md
+backups/

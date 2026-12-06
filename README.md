@@ -78,3 +78,41 @@ Mỗi văn bản đã tạo có nút **Chuyển PDF/A**, sau đó **Xem trước
   (xem `docker/fonts/README.md`). Thiếu font thì dùng Liberation Serif thay thế, nét chữ hơi khác.
 - Chạy API trên máy (không Docker): cài LibreOffice và đặt `SOFFICE_PATH` nếu `soffice` không có trong PATH.
   Thiếu LibreOffice thì chỉ nút chuyển báo lỗi, các chức năng khác vẫn chạy.
+
+## Sao lưu và khôi phục
+
+Dữ liệu nằm trong hai volume Docker: CSDL MySQL (`mysql_data`) và file đính kèm, văn bản đã sinh, mẫu (`storage_data`). Hai script dưới đây sao lưu cả hai theo cùng một thời điểm.
+
+**Sao lưu** (Windows PowerShell; trên Linux dùng `./scripts/backup.sh`):
+
+```powershell
+.\scripts\backup.ps1                                   # ra thư mục backups\, giữ 14 bản gần nhất
+.\scripts\backup.ps1 -OutDir D:\NAS\qlns-backup -Keep 30
+```
+
+Mỗi bản là một thư mục `qlns-YYYYMMDD-HHMMSS` gồm `db.sql.gz`, `storage.tar.gz`, `manifest.txt` (kích thước và mã SHA-256). Bản dở dang tự bị xóa, không để lại bản hỏng trông như hợp lệ.
+
+**Khôi phục** (thay toàn bộ dữ liệu hiện tại):
+
+```powershell
+.\scripts\restore.ps1 -Backup .\backups\qlns-20261207-020000
+```
+
+- Kiểm tra mã SHA-256 trước, sai thì từ chối và không đụng tới dữ liệu.
+- Hỏi xác nhận (gõ `KHOI PHUC`); thêm `-Yes` khi chạy tự động.
+- Tự sao lưu trạng thái hiện tại thành `truoc-khoi-phuc-*` để quay lại nếu chọn nhầm (tắt bằng `-NoSafetyBackup`).
+- Tạm dừng API, web trong lúc khôi phục rồi khởi động lại. Nên khôi phục khi không ai đang dùng.
+
+**Sao lưu tự động hằng ngày.** Windows (chạy 02:00, giữ 30 bản; sửa đường dẫn cho đúng máy):
+
+```powershell
+schtasks /Create /TN "QLNS backup" /SC DAILY /ST 02:00 /TR "powershell -NoProfile -ExecutionPolicy Bypass -File D:\quanlynhansu\scripts\backup.ps1 -OutDir D:\NAS\qlns-backup -Keep 30"
+```
+
+Linux (cron): `0 2 * * * /đường/dẫn/quanlynhansu/scripts/backup.sh /mnt/backup/qlns 30`
+
+**Lưu ý an toàn**
+- Bản sao lưu chứa dữ liệu nhân sự nhạy cảm: đặt ở nơi chỉ người được phép truy cập, mã hóa ổ đĩa nếu có thể, không commit lên git (`backups/` đã được bỏ qua).
+- Sao lưu cùng máy chủ không đủ chống hỏng ổ cứng: chép định kỳ sang NAS hoặc máy khác.
+- **Thử khôi phục định kỳ** (ví dụ mỗi quý) trên một máy thử: `restore.ps1 -Project <tên dự án thử> -EnvFile <file .env của dự án thử>`.
+- Bộ script không sao lưu file `.env` (chứa bí mật) và font Times New Roman trong `docker/fonts/`: tự cất riêng.
