@@ -16,7 +16,7 @@ import {
   Descriptions,
   Flex,
   Form,
-  InputNumber,
+  Input,
   Modal,
   Popconfirm,
   Select,
@@ -103,7 +103,7 @@ function AppointmentModal({
 
 /** Xếp loại hằng năm: chỉ nhập Năm và Xếp loại; hệ thống giữ lịch sử mọi năm. */
 function RatingsCard({ person, editable }: { person: PersonDetail; editable: boolean }) {
-  const [form] = Form.useForm<{ year: number; rating: RatingCode }>();
+  const [form] = Form.useForm<{ year: string; rating: RatingCode }>();
   const save = useSave(
     (entry: { year: number; rating: RatingCode }) =>
       api.put(`/persons/${person.id}/ratings`, entry),
@@ -118,7 +118,7 @@ function RatingsCard({ person, editable }: { person: PersonDetail; editable: boo
     invalidate: ['person', 'persons'],
   });
   const rows = [...person.ratings].sort((x, y) => y.year - x.year);
-  const exists = (year?: number) => rows.some((r) => r.year === year);
+  const exists = (year?: string) => rows.some((r) => String(r.year) === year);
 
   return (
     <Card title="Lịch sử đánh giá xếp loại hằng năm">
@@ -126,15 +126,32 @@ function RatingsCard({ person, editable }: { person: PersonDetail; editable: boo
         <Form
           form={form}
           layout="inline"
-          onFinish={(values) => save.mutate(values)}
+          onFinish={(values) => save.mutate({ year: Number(values.year), rating: values.rating })}
           style={{ marginBottom: 12, rowGap: 8 }}
         >
-          <Form.Item name="year" label="Năm" rules={[{ required: true, message: 'Nhập năm' }]}>
-            <InputNumber
-              min={2000}
-              max={2100}
-              precision={0}
-              controls={false}
+          <Form.Item
+            name="year"
+            label="Năm"
+            // Chỉ nhận chữ số: ký tự khác bị bỏ ngay khi gõ hoặc dán.
+            normalize={(value: string) => (value ?? '').replace(/D/g, '').slice(0, 4)}
+            rules={[
+              { required: true, message: 'Nhập năm' },
+              { pattern: /^d{4}$/, message: 'Năm gồm đúng 4 chữ số (xxxx)' },
+              {
+                validator: (_, value?: string) =>
+                  !value ||
+                  /^d{4}$/.test(value) === false ||
+                  (Number(value) >= 2000 && Number(value) <= 2100)
+                    ? Promise.resolve()
+                    : Promise.reject(new Error('Năm từ 2000 đến 2100')),
+              },
+            ]}
+          >
+            <Input
+              maxLength={4}
+              inputMode="numeric"
+              placeholder="xxxx"
+              autoComplete="off"
               style={{ width: 90 }}
             />
           </Form.Item>
@@ -183,7 +200,9 @@ function RatingsCard({ person, editable }: { person: PersonDetail; editable: boo
                   <Button
                     type="link"
                     size="small"
-                    onClick={() => form.setFieldsValue({ year: row.year, rating: row.rating })}
+                    onClick={() =>
+                      form.setFieldsValue({ year: String(row.year), rating: row.rating })
+                    }
                   >
                     Sửa
                   </Button>
