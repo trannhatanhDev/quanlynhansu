@@ -1,6 +1,6 @@
 /** Kiểu dữ liệu API trả về cho web. */
 import type { RoleCode } from './roles.js';
-import type { APPOINTMENT_STATUSES, GENDERS } from './schemas.js';
+import type { APPOINTMENT_STATUSES, GENDERS, RatingCode } from './schemas.js';
 
 export interface CurrentUser {
   id: number;
@@ -88,6 +88,9 @@ export interface PersonDetail {
   unitName: string | null;
   qualifications: string | null;
   retirementDate: string | null;
+  jobCode: string | null;
+  jobTitle: string | null;
+  ratings: { year: number; rating: RatingCode }[];
   deactivated: boolean;
   /** Người đang đăng nhập có phụ trách đơn vị công tác chính hay không. */
   inEditScope: boolean;

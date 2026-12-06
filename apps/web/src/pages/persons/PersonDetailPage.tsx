@@ -1,6 +1,7 @@
 import {
   APPOINTMENT_STATUS_LABELS,
   GENDER_LABELS,
+  RATING_LABELS,
   formatVietnameseDate,
   type AppointmentDto,
   type PersonDetail,
@@ -24,7 +25,14 @@ import { useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router';
 import { api } from '../../api/client';
 import { useCan, useSave } from '../../api/hooks';
-import { AppointmentFields, PersonFields, suggestEndDate } from '../../components/person-forms';
+import {
+  AppointmentFields,
+  PersonFields,
+  currentRatingYears,
+  suggestEndDate,
+  withRatingValues,
+  withRatingYears,
+} from '../../components/person-forms';
 import { DocumentsPanel } from './DocumentsPanel';
 import { FilesPanel } from './FilesPanel';
 
@@ -48,8 +56,8 @@ function EditPersonModal({ person, onClose }: { person: PersonDetail; onClose: (
       <Form
         form={form}
         layout="vertical"
-        initialValues={person}
-        onFinish={(values) => save.mutate(values)}
+        initialValues={withRatingValues(person)}
+        onFinish={(values) => save.mutate(withRatingYears(values))}
       >
         <PersonFields />
       </Form>
@@ -170,6 +178,16 @@ export function PersonProfile({ id }: { id: string }) {
               children: person.qualifications ?? '—',
             },
             { key: 'ret', label: 'Ngày nghỉ hưu', children: date(person.retirementDate) || '—' },
+            { key: 'jobCode', label: 'Mã số chức danh', children: person.jobCode ?? '—' },
+            { key: 'jobTitle', label: 'Chức danh nghề nghiệp', children: person.jobTitle ?? '—' },
+            ...currentRatingYears().map((year) => {
+              const rating = person.ratings.find((r) => r.year === year)?.rating;
+              return {
+                key: `rating${year}`,
+                label: `Đánh giá xếp loại năm ${year}`,
+                children: rating ? `${rating} – ${RATING_LABELS[rating]}` : '—',
+              };
+            }),
           ]}
         />
       </Card>

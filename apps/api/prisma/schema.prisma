@@ -270,17 +270,43 @@ model Person {
   unitId         Int?      @map("unit_id")
   qualifications String?   @db.VarChar(191)
   retirementDate DateTime? @map("retirement_date") @db.Date
+  /// Mã số chức danh nghề nghiệp, ví dụ V.07.01.02.
+  jobCode        String?   @map("job_code") @db.VarChar(32)
+  jobTitle       String?   @map("job_title") @db.VarChar(191)
   createdAt      DateTime  @default(now()) @map("created_at")
   updatedAt      DateTime  @updatedAt @map("updated_at")
   deletedAt      DateTime? @map("deleted_at")
 
   unit            Unit?             @relation(fields: [unitId], references: [id])
+  ratings         PersonRating[]
   appointments    Appointment[]
   positionHistory PositionHistory[]
   plannings       Planning[]
 
   @@index([fullName])
   @@map("persons")
+}
+
+enum Rating {
+  HTXSNV
+  HTTNV
+  HTNV
+  KHTNV
+}
+
+/// Xếp loại đánh giá hằng năm của từng người.
+model PersonRating {
+  id        Int      @id @default(autoincrement())
+  personId  Int      @map("person_id")
+  year      Int
+  rating    Rating
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  person Person @relation(fields: [personId], references: [id])
+
+  @@unique([personId, year])
+  @@map("person_ratings")
 }
 
 /// Nguồn chính cho các nhiệm kỳ có quyết định.

@@ -1,10 +1,13 @@
 import {
   GENDER_LABELS,
+  RATINGS,
+  RATING_LABELS,
   addYearsToIsoDate,
   appointmentSchema,
   formatVietnameseDate,
   isValidIsoDate,
   personSchema,
+  ratingYears,
   type AppointmentInput,
   type ImportResult,
   type PersonInput,
@@ -16,7 +19,7 @@ import type { Prisma, PrismaClient } from '../../generated/prisma/client.js';
 import { AppError } from '../../lib/app-error.js';
 import { audit } from '../../lib/audit.js';
 import { inScope, type Actor } from '../../lib/context.js';
-import { toIso, toIsoOrNull } from '../../lib/date.js';
+import { todayIso, toIso, toIsoOrNull } from '../../lib/date.js';
 import { addAppointment, buildWhere, createPersonRecord } from './persons.service.js';
 
 export const MAX_IMPORT_ROWS = 2000;
@@ -41,8 +44,24 @@ const COLUMNS = [
   { key: 'concurrent', header: 'Kiêm nhiệm', width: 13 },
   // Thêm sau nên đặt cuối: file theo mẫu cũ (không có cột này) vẫn nhập được.
   { key: 'decisionSymbol', header: 'Ký hiệu quyết định', width: 20 },
+  { key: 'jobCode', header: 'Mã số chức danh', width: 18 },
+  { key: 'jobTitle', header: 'Chức danh nghề nghiệp', width: 32 },
+  { key: 'rating2', header: 'Xếp loại năm -2', width: 16 },
+  { key: 'rating1', header: 'Xếp loại năm -1', width: 16 },
+  { key: 'rating0', header: 'Xếp loại năm hiện tại', width: 20 },
 ] as const;
 type ColumnKey = (typeof COLUMNS)[number]['key'];
+
+/** Cột thêm sau: file theo mẫu cũ không có các cột này vẫn nhập được. */
+const OPTIONAL_KEYS: ColumnKey[] = [
+  'decisionSymbol',
+  'jobCode',
+  'jobTitle',
+  'rating2',
+  'rating1',
+  'rating0',
+];
+const RATING_KEYS = ['rating2', 'rating1', 'rating0'] as const;
 
 const DATE_KEYS: ColumnKey[] = ['dob', 'retirementDate', 'startDate', 'endDate', 'decisionDate'];
 
@@ -86,6 +105,7 @@ export async function buildTemplate(prisma: PrismaClient): Promise<Buffer> {
       'Bỏ trống "Ngày hết nhiệm kỳ": ngày bổ nhiệm cộng số năm nhiệm kỳ.',
       'Trình độ: chọn trong sheet "Danh mục" hoặc để trống.',
       'Giới tính: Nam, Nữ hoặc Khác. Kiêm nhiệm: Có hoặc Không.',
+      'Xếp loại năm -2, năm -1, năm hiện tại: HTXSNV, HTTNV, HTNV, KHTNV (hoặc ghi đủ tên) hoặc để trống.',
       'Người đã có trong hệ thống: thông tin cá nhân không bị ghi đè, chỉ thêm lần bổ nhiệm mới.',
     ].map((line) => [line]),
   );
@@ -147,7 +167,9 @@ async function readRows(buffer: Buffer): Promise<RawRow[]> {
   );
   if (
     !sheet ||
-    COLUMNS.some((c, i) => headers[i] !== c.header && !(c.key === 'decisionSymbol' && !headers[i]))
+    COLUMNS.some(
+      (c, i) => headers[i] !== c.header && !(OPTIONAL_KEYS.includes(c.key) && !headers[i]),
+    )
   ) {
     throw new AppError(
       400,
@@ -231,7 +253,22 @@ function parseRow(raw: RawRow, catalog: Catalog): ParsedRow {
     errors.push(`Trình độ "${raw.qualifications}" không có trong danh mục`);
   }
 
+  const years = ratingYears(Number(todayIso().slice(0, 4)));
+  const ratings = RATING_KEYS.flatMap((column, i) => {
+    const text = raw[column].trim();
+    if (!text) return [];
+    const code = RATINGS.find((c) => key(c) === key(text) || key(RATING_LABELS[c]) === key(text));
+    if (!code) {
+      errors.push(`${headerOf(column)}: phải là HTXSNV, HTTNV, HTNV hoặc KHTNV`);
+      return [];
+    }
+    return [{ year: years[i]!, rating: code }];
+  });
+
   const person = personSchema.safeParse({
+    jobCode: raw.jobCode || null,
+    jobTitle: raw.jobTitle || null,
+    ratings,
     nationalId: raw.nationalId,
     fullName: raw.fullName,
     gender,
@@ -372,6 +409,7 @@ export async function exportPersons(
     where: await buildWhere(prisma, actor, query),
     include: {
       unit: true,
+      ratings: true,
       appointments: {
         where: { deletedAt: null, status: 'ACTIVE' },
         include: { position: true, unit: true },
@@ -380,6 +418,7 @@ export async function exportPersons(
     orderBy: [{ fullName: 'asc' }, { id: 'asc' }],
   });
 
+  const exportYears = ratingYears(Number(todayIso().slice(0, 4)));
   const workbook = new ExcelJS.Workbook();
   const sheet = addDataSheet(workbook);
   const date = (value: Date | null) => formatVietnameseDate(toIsoOrNull(value));
@@ -392,6 +431,14 @@ export async function exportPersons(
       unit: p.unit?.shortName ?? '',
       qualifications: p.qualifications ?? '',
       retirementDate: date(p.retirementDate),
+      jobCode: p.jobCode ?? '',
+      jobTitle: p.jobTitle ?? '',
+      ...Object.fromEntries(
+        RATING_KEYS.map((column, i) => [
+          column,
+          p.ratings.find((r) => r.year === exportYears[i])?.rating ?? '',
+        ]),
+      ),
     };
     if (p.appointments.length === 0) sheet.addRow(base);
     for (const a of p.appointments) {

@@ -455,6 +455,48 @@ describe('Excel', () => {
     expect(other.getWorksheet('Hồ sơ')!.rowCount).toBe(1);
   });
 
+  it('chức danh nghề nghiệp và xếp loại 3 năm: nhập, báo sai mã, xuất đúng cột', async () => {
+    const year = new Date().getFullYear();
+    const extra = (rating: string) => [
+      '',
+      'V.07.01.02',
+      'Giảng viên cao cấp (hạng I)',
+      'HTXSNV',
+      'hoàn thành tốt nhiệm vụ',
+      rating,
+    ];
+    const sheet = await fill([
+      [...row('001080000003', 'Có Xếp Loại'), ...extra('')],
+      [...row('001080000004', 'Sai Xếp Loại'), ...extra('GIOI')],
+    ]);
+    const res = await specialist
+      .post('/api/persons/import?commit=true')
+      .attach('files', sheet, 'xl.xlsx')
+      .expect(200);
+    expect(res.body).toMatchObject({ created: 1, failed: 1 });
+    expect(res.body.rows[1].messages[0]).toContain('Xếp loại năm hiện tại');
+    const saved = await prisma.person.findUniqueOrThrow({
+      where: { nationalId: '001080000003' },
+      include: { ratings: { orderBy: { year: 'asc' } } },
+    });
+    expect(saved).toMatchObject({ jobCode: 'V.07.01.02', jobTitle: 'Giảng viên cao cấp (hạng I)' });
+    expect(saved.ratings.map((r) => [r.year, r.rating])).toEqual([
+      [year - 2, 'HTXSNV'],
+      [year - 1, 'HTTNV'],
+    ]);
+    const out = await binary(specialist, '/api/persons/export?q=001080000003').expect(200);
+    const workbook = new ExcelJS.Workbook();
+    await workbook.xlsx.load(out.body);
+    const cells = workbook.getWorksheet('Hồ sơ')!.getRow(2);
+    expect([17, 18, 19, 20, 21].map((i) => cells.getCell(i).text)).toEqual([
+      'V.07.01.02',
+      'Giảng viên cao cấp (hạng I)',
+      'HTXSNV',
+      'HTTNV',
+      '',
+    ]);
+  });
+
   it('nhật ký không chứa số CCCD', async () => {
     const logs = await prisma.auditLog.findMany({ select: { detail: true } });
     expect(logs.length).toBeGreaterThan(0);
@@ -575,6 +617,65 @@ describe('mẫu và văn bản', () => {
       .post('/api/documents')
       .send({ appointmentId, templateId: customId, values })
       .expect(404);
+  });
+
+  it('chức danh, xếp loại: lưu, sửa theo năm, xoá khi để trống, tự điền vào văn bản', async () => {
+    const year = new Date().getFullYear();
+    const get = async () => (await specialist.get(`/api/persons/${personId}`).expect(200)).body;
+    const current = await get();
+    const person = {
+      nationalId: current.nationalId,
+      fullName: current.fullName,
+      unitId: current.unitId,
+      jobCode: 'V.07.01.02',
+      jobTitle: 'Giảng viên cao cấp (hạng I)',
+      ratings: [
+        { year: year - 2, rating: 'HTNV' },
+        { year: year - 1, rating: 'HTTNV' },
+        { year, rating: 'HTXSNV' },
+      ],
+    };
+    await specialist.put(`/api/persons/${personId}`).send(person).expect(200);
+    expect(await get()).toMatchObject({
+      jobCode: 'V.07.01.02',
+      jobTitle: 'Giảng viên cao cấp (hạng I)',
+      ratings: [
+        { year: year - 2, rating: 'HTNV' },
+        { year: year - 1, rating: 'HTTNV' },
+        { year, rating: 'HTXSNV' },
+      ],
+    });
+    const bad = { ...person, ratings: [{ year, rating: 'TOT' }] };
+    await specialist.put(`/api/persons/${personId}`).send(bad).expect(400);
+
+    const template = await admin
+      .post('/api/templates')
+      .field('info', info('XL_01'))
+      .attach(
+        'files',
+        makeDocx(
+          '<w:p><w:r><w:t>{ma_so_chuc_danh}|{chuc_danh_nghe_nghiep}|{xep_loai_nam_2}|{xep_loai_nam_1}|{xep_loai_nam_hien_tai}</w:t></w:r></w:p>',
+        ),
+        'xl.docx',
+      )
+      .expect(201);
+    const form = await specialist
+      .get(`/api/documents/form?appointmentId=${appointmentId}&templateId=${template.body.id}`)
+      .expect(200);
+    expect(form.body.values).toMatchObject({
+      ma_so_chuc_danh: 'V.07.01.02',
+      chuc_danh_nghe_nghiep: 'Giảng viên cao cấp (hạng I)',
+      xep_loai_nam_2: 'Hoàn thành nhiệm vụ',
+      xep_loai_nam_1: 'Hoàn thành tốt nhiệm vụ',
+      xep_loai_nam_hien_tai: 'Hoàn thành xuất sắc nhiệm vụ',
+    });
+
+    // Để trống một năm thì xoá xếp loại của năm đó.
+    await specialist
+      .put(`/api/persons/${personId}`)
+      .send({ ...person, ratings: [{ year: year - 2, rating: null }] })
+      .expect(200);
+    expect((await get()).ratings.map((r: { year: number }) => r.year)).toEqual([year - 1, year]);
   });
 
   it('thay file tạo phiên bản mới, giữ khai báo trường; ngừng dùng thì không tạo được', async () => {

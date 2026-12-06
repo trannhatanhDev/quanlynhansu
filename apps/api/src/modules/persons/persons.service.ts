@@ -17,6 +17,7 @@ type Db = Prisma.TransactionClient;
 
 const include = {
   unit: true,
+  ratings: { orderBy: { year: 'asc' } },
   appointments: {
     where: { deletedAt: null },
     include: { position: true, unit: true },
@@ -94,6 +95,9 @@ export const toDetail = (actor: Actor, p: PersonRow): PersonDetail => ({
   unitName: p.unit?.name ?? null,
   qualifications: p.qualifications,
   retirementDate: toIsoOrNull(p.retirementDate),
+  jobCode: p.jobCode,
+  jobTitle: p.jobTitle,
+  ratings: p.ratings.map((r) => ({ year: r.year, rating: r.rating })),
   deactivated: !!p.deactivatedAt,
   inEditScope: inScope(actor, p.unitId),
   appointments: p.appointments.map(toAppointmentDto),
@@ -164,10 +168,31 @@ export async function listPersons(prisma: PrismaClient, actor: Actor, query: Per
 }
 
 const personData = (input: PersonInput) => ({
-  ...input,
+  nationalId: input.nationalId,
+  fullName: input.fullName,
+  gender: input.gender,
   dob: toDateOrNull(input.dob),
+  unitId: input.unitId,
+  qualifications: input.qualifications,
   retirementDate: toDateOrNull(input.retirementDate),
+  jobCode: input.jobCode,
+  jobTitle: input.jobTitle,
 });
+
+/** Ghi xếp loại của các năm được gửi lên; rating null thì xoá xếp loại năm đó. */
+async function saveRatings(db: Db, personId: number, ratings: PersonInput['ratings']) {
+  const byYear = new Map(ratings.map((r) => [r.year, r.rating]));
+  for (const [year, rating] of byYear) {
+    if (rating === null) await db.personRating.deleteMany({ where: { personId, year } });
+    else {
+      await db.personRating.upsert({
+        where: { personId_year: { personId, year } },
+        update: { rating },
+        create: { personId, year, rating },
+      });
+    }
+  }
+}
 
 async function assertUnit(db: Db, unitId: number) {
   if (!(await db.unit.findFirst({ where: { id: unitId, deletedAt: null } }))) {
@@ -282,6 +307,7 @@ export async function createPersonRecord(
   await assertNationalIdFree(db, person.nationalId);
   await assertQualification(db, person.qualifications);
   const { id } = await db.person.create({ data: personData(person) });
+  await saveRatings(db, id, person.ratings);
   await addAppointment(db, id, appointment);
   return id;
 }
@@ -315,6 +341,7 @@ export async function updatePerson(
     await assertUnit(tx, input.unitId);
     await assertNationalIdFree(tx, input.nationalId, id);
     await tx.person.update({ where: { id }, data: personData(input) });
+    await saveRatings(tx, id, input.ratings);
     await log(tx, actor, 'update', id);
     return toDetail(actor, await findViewable(tx, actor, id));
   });

@@ -1,5 +1,7 @@
 import {
   FIELD_DICTIONARY,
+  RATING_LABELS,
+  type RatingCode,
   createDocumentSchema,
   signerSchema,
   type DocumentDto,
@@ -122,10 +124,20 @@ export function documentRoutes({ prisma, storageDir, pdfConverter }: AppContext)
         ngay_thang_ky: state.output.date ?? '',
       };
     }
+    const year = Number(todayIso().slice(0, 4));
+    const ratingText = (ratings: { year: number; rating: RatingCode }[], y: number) => {
+      const found = ratings.find((x) => x.year === y);
+      return found ? RATING_LABELS[found.rating] : '';
+    };
     const { name: signerName, title: signerTitle } = await signer();
     const known: Record<string, string> = {
       ho_ten: person.fullName,
       // Nam là Ông, Nữ là Bà; giới tính khác hoặc chưa ghi thì để trống cho người tạo chọn.
+      ma_so_chuc_danh: person.jobCode ?? '',
+      chuc_danh_nghe_nghiep: person.jobTitle ?? '',
+      xep_loai_nam_2: ratingText(person.ratings, year - 2),
+      xep_loai_nam_1: ratingText(person.ratings, year - 1),
+      xep_loai_nam_hien_tai: ratingText(person.ratings, year),
       ong_ba: person.gender === 'MALE' ? 'Ông' : person.gender === 'FEMALE' ? 'Bà' : '',
       ngay_sinh: toIsoOrNull(person.dob) ?? '',
       trinh_do: person.qualifications ?? '',

@@ -3,7 +3,11 @@ import {
   APPOINTMENT_STATUS_LABELS,
   GENDERS,
   GENDER_LABELS,
+  RATINGS,
+  RATING_LABELS,
   addYearsToIsoDate,
+  ratingYears,
+  type PersonDetail,
 } from '@qlns/shared';
 import { Checkbox, Col, Form, Input, InputNumber, Row, Select, type FormInstance } from 'antd';
 import { usePositions } from '../api/hooks';
@@ -12,6 +16,29 @@ import { DateField, QualificationSelect, UnitSelect } from './fields';
 const required = [{ required: true, message: 'Bắt buộc nhập' }];
 
 const path = (prefix: string[], name: string) => [...prefix, name];
+
+/** Ba năm hiển thị: năm -2, năm -1, năm hiện tại. */
+export const currentRatingYears = () => ratingYears(new Date().getFullYear());
+
+/** Giá trị ban đầu của ô xếp loại: mỗi năm một phần tử, theo thứ tự năm -2, -1, hiện tại. */
+export function withRatingValues<T extends { ratings: PersonDetail['ratings'] }>(person: T) {
+  return {
+    ...person,
+    ratings: currentRatingYears().map((year) => ({
+      year,
+      rating: person.ratings.find((r) => r.year === year)?.rating,
+    })),
+  };
+}
+
+/** Bổ sung năm cho các ô xếp loại trước khi gửi lên máy chủ; ô để trống là xoá xếp loại năm đó. */
+export function withRatingYears<T extends { ratings?: { rating?: string | null }[] }>(person: T) {
+  const years = currentRatingYears();
+  return {
+    ...person,
+    ratings: years.map((year, i) => ({ year, rating: person.ratings?.[i]?.rating ?? null })),
+  };
+}
 
 export function PersonFields({ prefix = [] }: { prefix?: string[] }) {
   return (
@@ -62,6 +89,42 @@ export function PersonFields({ prefix = [] }: { prefix?: string[] }) {
           <QualificationSelect />
         </Form.Item>
       </Col>
+      <Col xs={24} md={8}>
+        <Form.Item
+          name={path(prefix, 'jobCode')}
+          label="Mã số chức danh nghề nghiệp"
+          extra="Ví dụ: V.07.01.02"
+        >
+          <Input maxLength={32} autoComplete="off" />
+        </Form.Item>
+      </Col>
+      <Col xs={24} md={16}>
+        <Form.Item
+          name={path(prefix, 'jobTitle')}
+          label="Chức danh nghề nghiệp"
+          extra="Ví dụ: Giảng viên cao cấp (hạng I)"
+        >
+          <Input maxLength={191} autoComplete="off" />
+        </Form.Item>
+      </Col>
+      {currentRatingYears().map((year, index) => (
+        <Col xs={24} md={8} key={year}>
+          <Form.Item
+            name={[...prefix, 'ratings', index, 'rating']}
+            label={`Đánh giá xếp loại năm ${year}`}
+          >
+            <Select
+              allowClear
+              popupMatchSelectWidth={false}
+              placeholder="Chưa có"
+              options={RATINGS.map((value) => ({
+                value,
+                label: `${value} – ${RATING_LABELS[value]}`,
+              }))}
+            />
+          </Form.Item>
+        </Col>
+      ))}
     </Row>
   );
 }

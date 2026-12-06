@@ -85,6 +85,31 @@ export const qualificationSchema = z.object({
   active: z.boolean().default(true),
 });
 
+/** Xếp loại đánh giá hằng năm. */
+export const RATINGS = ['HTXSNV', 'HTTNV', 'HTNV', 'KHTNV'] as const;
+export const RATING_LABELS = {
+  HTXSNV: 'Hoàn thành xuất sắc nhiệm vụ',
+  HTTNV: 'Hoàn thành tốt nhiệm vụ',
+  HTNV: 'Hoàn thành nhiệm vụ',
+  KHTNV: 'Không hoàn thành nhiệm vụ',
+} as const;
+export type RatingCode = (typeof RATINGS)[number];
+
+/** Ba năm đánh giá hiển thị: năm -2, năm -1, năm hiện tại. */
+export const ratingYears = (currentYear: number): [number, number, number] => [
+  currentYear - 2,
+  currentYear - 1,
+  currentYear,
+];
+
+const optionalText = (max: number) =>
+  z
+    .string()
+    .trim()
+    .max(max, `Tối đa ${max} ký tự`)
+    .nullish()
+    .transform((v) => v || null);
+
 export const personSchema = z.object({
   nationalId,
   fullName: text(191),
@@ -102,6 +127,23 @@ export const personSchema = z.object({
     .nullish()
     .transform((v) => v || null),
   retirementDate: optionalDate,
+  /** Mã số chức danh nghề nghiệp, ví dụ V.07.01.02. */
+  jobCode: optionalText(32),
+  /** Chức danh nghề nghiệp, ví dụ Giảng viên cao cấp (hạng I). */
+  jobTitle: optionalText(191),
+  /** Xếp loại theo năm; rating null = xoá xếp loại của năm đó. */
+  ratings: z
+    .array(
+      z.object({
+        year: z.number().int().min(2000).max(2100),
+        rating: z
+          .enum(RATINGS)
+          .nullish()
+          .transform((v) => v ?? null),
+      }),
+    )
+    .max(10)
+    .default([]),
 });
 
 export const appointmentSchema = z
