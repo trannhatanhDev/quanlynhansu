@@ -80,6 +80,7 @@ const toAppointmentDto = (a: PersonRow['appointments'][number]): AppointmentDto 
   termYears: a.termYears,
   decisionNo: a.decisionNo,
   decisionSymbol: a.decisionSymbol,
+  termLabel: a.termLabel,
   decisionDate: toIso(a.decisionDate),
   concurrent: a.concurrent,
   status: a.status,
@@ -279,6 +280,7 @@ export async function addAppointment(
       startDate,
       endDate: toDate(input.endDate),
       decisionSymbol: input.decisionSymbol,
+      termLabel: input.termLabel,
       decisionDate: toDate(input.decisionDate),
       status,
     },
@@ -404,6 +406,7 @@ export async function updateAppointment(
         startDate: toDate(input.startDate),
         endDate: toDate(input.endDate),
         decisionSymbol: input.decisionSymbol,
+        termLabel: input.termLabel,
         decisionDate: toDate(input.decisionDate),
       },
     });

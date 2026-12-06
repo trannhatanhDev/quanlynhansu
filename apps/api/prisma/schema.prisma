@@ -320,6 +320,8 @@ model Appointment {
   termYears      Int               @default(5) @map("term_years")
   decisionNo     String            @map("decision_no") @db.VarChar(64)
   decisionSymbol String?           @map("decision_symbol") @db.VarChar(64)
+  /// Nhiệm kỳ ghi trong văn bản, ví dụ 2025-2030.
+  termLabel      String?           @map("term_label") @db.VarChar(32)
   decisionDate   DateTime          @map("decision_date") @db.Date
   status         AppointmentStatus @default(ACTIVE)
   concurrent     Boolean           @default(false)

@@ -154,6 +154,8 @@ export const appointmentSchema = z
     endDate: isoDate,
     termYears: z.number().int().min(1, 'Từ 1 đến 10 năm').max(10, 'Từ 1 đến 10 năm').default(5),
     decisionNo: text(64),
+    /** Nhiệm kỳ ghi trong văn bản, ví dụ 2025-2030; trống thì lấy năm bắt đầu - năm kết thúc. */
+    termLabel: optionalText(32),
     decisionSymbol: z
       .string()
       .trim()

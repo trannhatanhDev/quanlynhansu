@@ -146,6 +146,9 @@ export function documentRoutes({ prisma, storageDir, pdfConverter }: AppContext)
       so_qd_cu: appointment.decisionNo,
       ky_hieu_qd_cu: appointment.decisionSymbol ?? '',
       ngay_qd_cu: toIso(appointment.decisionDate),
+      nhiem_ky:
+        appointment.termLabel ||
+        `${toIso(appointment.startDate).slice(0, 4)}-${toIso(appointment.endDate).slice(0, 4)}`,
       tu_ngay: toIso(appointment.startDate),
       den_ngay: toIso(appointment.endDate),
       thoi_han: String(appointment.termYears).padStart(2, '0'),

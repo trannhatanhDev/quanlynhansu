@@ -654,7 +654,7 @@ describe('mẫu và văn bản', () => {
       .attach(
         'files',
         makeDocx(
-          '<w:p><w:r><w:t>{ma_so_chuc_danh}|{chuc_danh_nghe_nghiep}|{xep_loai_nam_2}|{xep_loai_nam_1}|{xep_loai_nam_hien_tai}</w:t></w:r></w:p>',
+          '<w:p><w:r><w:t>{ma_so_chuc_danh}|{chuc_danh_nghe_nghiep}|{xep_loai_nam_2}|{xep_loai_nam_1}|{xep_loai_nam_hien_tai}|{nhiem_ky}</w:t></w:r></w:p>',
         ),
         'xl.docx',
       )
@@ -668,7 +668,18 @@ describe('mẫu và văn bản', () => {
       xep_loai_nam_2: 'Hoàn thành nhiệm vụ',
       xep_loai_nam_1: 'Hoàn thành tốt nhiệm vụ',
       xep_loai_nam_hien_tai: 'Hoàn thành xuất sắc nhiệm vụ',
+      // Chưa nhập nhiệm kỳ thì lấy năm bắt đầu - năm hết nhiệm kỳ.
+      nhiem_ky: '2022-2027',
     });
+    const appointment = (await get()).appointments[0];
+    await specialist
+      .put(`/api/persons/${personId}/appointments/${appointment.id}`)
+      .send({ ...appointment, termLabel: '2022-2027 (lần 2)' })
+      .expect(200);
+    const again = await specialist
+      .get(`/api/documents/form?appointmentId=${appointmentId}&templateId=${template.body.id}`)
+      .expect(200);
+    expect(again.body.values.nhiem_ky).toBe('2022-2027 (lần 2)');
 
     // Để trống một năm thì xoá xếp loại của năm đó.
     await specialist

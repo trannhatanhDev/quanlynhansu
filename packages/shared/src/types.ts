@@ -63,6 +63,7 @@ export interface AppointmentDto {
   endDate: string;
   termYears: number;
   decisionNo: string;
+  termLabel: string | null;
   decisionSymbol: string | null;
   decisionDate: string;
   concurrent: boolean;

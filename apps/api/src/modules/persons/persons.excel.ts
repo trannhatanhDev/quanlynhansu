@@ -49,6 +49,7 @@ const COLUMNS = [
   { key: 'rating2', header: 'Xếp loại năm -2', width: 16 },
   { key: 'rating1', header: 'Xếp loại năm -1', width: 16 },
   { key: 'rating0', header: 'Xếp loại năm hiện tại', width: 20 },
+  { key: 'termLabel', header: 'Nhiệm kỳ', width: 14 },
 ] as const;
 type ColumnKey = (typeof COLUMNS)[number]['key'];
 
@@ -60,6 +61,7 @@ const OPTIONAL_KEYS: ColumnKey[] = [
   'rating2',
   'rating1',
   'rating0',
+  'termLabel',
 ];
 const RATING_KEYS = ['rating2', 'rating1', 'rating0'] as const;
 
@@ -70,7 +72,7 @@ function addDataSheet(workbook: ExcelJS.Workbook) {
   sheet.columns = COLUMNS.map((c) => ({ key: c.key, header: c.header, width: c.width }));
   sheet.getRow(1).font = { bold: true };
   // Định dạng chữ để không mất số 0 ở đầu CCCD và không bị đổi kiểu ngày.
-  for (const key of ['nationalId', 'decisionNo', 'decisionSymbol', ...DATE_KEYS])
+  for (const key of ['nationalId', 'decisionNo', 'decisionSymbol', 'termLabel', ...DATE_KEYS])
     sheet.getColumn(key).numFmt = '@';
   return sheet;
 }
@@ -285,6 +287,7 @@ function parseRow(raw: RawRow, catalog: Catalog): ParsedRow {
     termYears,
     decisionNo: raw.decisionNo,
     decisionSymbol: raw.decisionSymbol,
+    termLabel: raw.termLabel || null,
     decisionDate: raw.decisionDate,
     concurrent: concurrentText === 'có',
   });
@@ -451,6 +454,7 @@ export async function exportPersons(
         termYears: a.termYears,
         decisionNo: a.decisionNo,
         decisionSymbol: a.decisionSymbol ?? '',
+        termLabel: a.termLabel ?? '',
         decisionDate: date(a.decisionDate),
         concurrent: a.concurrent ? 'Có' : 'Không',
       });

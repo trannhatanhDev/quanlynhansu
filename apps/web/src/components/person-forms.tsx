@@ -80,12 +80,8 @@ export function PersonFields({ prefix = [] }: { prefix?: string[] }) {
           <DateField />
         </Form.Item>
       </Col>
-      <Col span={24}>
-        <Form.Item
-          name={path(prefix, 'qualifications')}
-          label="Trình độ (học hàm, học vị)"
-          extra="Dùng để xưng hô trong văn bản."
-        >
+      <Col xs={24} md={8}>
+        <Form.Item name={path(prefix, 'qualifications')} label="Trình độ (học hàm, học vị)">
           <QualificationSelect />
         </Form.Item>
       </Col>
@@ -98,7 +94,7 @@ export function PersonFields({ prefix = [] }: { prefix?: string[] }) {
           <Input maxLength={32} autoComplete="off" />
         </Form.Item>
       </Col>
-      <Col xs={24} md={16}>
+      <Col xs={24} md={8}>
         <Form.Item
           name={path(prefix, 'jobTitle')}
           label="Chức danh nghề nghiệp"
@@ -137,11 +133,25 @@ export function suggestEndDate(
 ) {
   const values = (prefix.length ? changed[prefix[0]!] : changed) as
     Record<string, unknown> | undefined;
-  if (!values || !('startDate' in values || 'termYears' in values)) return;
+  if (!values) return;
   const startDate = form.getFieldValue(path(prefix, 'startDate'));
   const termYears = form.getFieldValue(path(prefix, 'termYears'));
-  if (startDate && termYears) {
+  if (startDate && termYears && ('startDate' in values || 'termYears' in values)) {
     form.setFieldValue(path(prefix, 'endDate'), addYearsToIsoDate(startDate, termYears));
+  }
+  // Nhiệm kỳ gợi ý = năm bắt đầu - năm hết nhiệm kỳ, trừ khi người dùng đã tự nhập.
+  const endDate = form.getFieldValue(path(prefix, 'endDate'));
+  const touched = form.isFieldTouched(path(prefix, 'termLabel'));
+  if (
+    !touched &&
+    startDate &&
+    endDate &&
+    ('startDate' in values || 'termYears' in values || 'endDate' in values)
+  ) {
+    form.setFieldValue(
+      path(prefix, 'termLabel'),
+      `${startDate.slice(0, 4)}-${endDate.slice(0, 4)}`,
+    );
   }
 }
 
@@ -185,6 +195,15 @@ export function AppointmentFields({
       <Col xs={24} md={8}>
         <Form.Item name={path(prefix, 'endDate')} label="Ngày hết nhiệm kỳ" rules={required}>
           <DateField />
+        </Form.Item>
+      </Col>
+      <Col xs={24} md={8}>
+        <Form.Item
+          name={path(prefix, 'termLabel')}
+          label="Nhiệm kỳ"
+          extra="Ví dụ: 2025-2030. Tự gợi ý theo ngày, sửa được."
+        >
+          <Input maxLength={32} autoComplete="off" />
         </Form.Item>
       </Col>
       <Col xs={24} md={8}>

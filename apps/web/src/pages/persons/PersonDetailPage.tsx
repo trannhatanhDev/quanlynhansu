@@ -214,6 +214,7 @@ export function PersonProfile({ id }: { id: string }) {
             { title: 'Đơn vị', dataIndex: 'unitName' },
             { title: 'Từ ngày', dataIndex: 'startDate', render: date },
             { title: 'Hết nhiệm kỳ', dataIndex: 'endDate', render: date },
+            { title: 'Nhiệm kỳ', dataIndex: 'termLabel', render: (v: string | null) => v ?? '—' },
             {
               title: 'Quyết định',
               render: (_, a) =>
