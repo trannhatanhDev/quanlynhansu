@@ -97,6 +97,7 @@ Tham chiếu Nghị định 259/2026/NĐ-CP, Điều 34–40 (viên chức quả
 - Còn đến tuổi nghỉ hưu dưới 24 tháng (nhiệm kỳ 5 năm) hoặc 18 tháng (3 năm): cảnh báo thuộc diện kéo dài, không mở quy trình bổ nhiệm lại. Số tháng tính từ ngày hết nhiệm kỳ đến ngày nghỉ hưu. Hồ sơ chưa có ngày nghỉ hưu: cảnh báo, vẫn mở được khi xác nhận và ghi lý do.
 - Tạm hoãn (đi học/công tác nước ngoài hoặc điều trị nội trú từ 3 tháng, thai sản, đang điều tra/thanh tra): ghi lý do, thời gian.
 - Hồ sơ minh chứng có checklist theo Điều 34, cảnh báo giấy tờ hết hiệu lực.
+- Triển khai P6: mức cảnh báo, hạn bước 1, hạn quyết định (ngày làm việc, trừ thứ Bảy, Chủ nhật và danh sách ngày nghỉ lễ), nhóm tuổi đều cấu hình ở **Quản trị → Cấu hình → Cảnh báo hết nhiệm kỳ**. Job tạo thông báo trong app cho Lãnh đạo và Chuyên viên theo đơn vị phụ trách, chạy khi API khởi động rồi mỗi 6 giờ, không tạo trùng. Nhóm "Thuộc diện kéo dài" hiện trên dashboard. Nhóm tuổi: dưới 40, 40–49, 50–54, 55–59, từ 60.
 
 ### 4.5. Dashboard thống kê nhân sự
 **A. Tổng quan**
