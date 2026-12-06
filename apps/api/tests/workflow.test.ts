@@ -77,7 +77,9 @@ describe('bước 5: cảnh báo hội nghị', () => {
 
   it('chưa có hội nghị, thiếu kết quả, không vượt 50% đều cảnh báo nhưng không chặn', () => {
     expect(completionWarnings(step5({ total: 0, incomplete: 0, notAbove: 0 }))).toHaveLength(1);
-    expect(completionWarnings(step5({ total: 3, incomplete: 2, notAbove: 0 }))[0]).toMatch(/2 hội nghị/);
+    expect(completionWarnings(step5({ total: 3, incomplete: 2, notAbove: 0 }))[0]).toMatch(
+      /2 hội nghị/,
+    );
     expect(completionWarnings(step5({ total: 3, incomplete: 0, notAbove: 1 }))[0]).toMatch(/50%/);
   });
 });

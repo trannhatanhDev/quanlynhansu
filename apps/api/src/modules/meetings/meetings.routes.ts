@@ -7,7 +7,14 @@ import { actorOf, idParam, type AppContext } from '../../lib/context.js';
 import { requirePermission } from '../../middleware/auth.js';
 import * as service from './meetings.service.js';
 
-const typeSelect = { id: true, code: true, name: true, ratioBase: true, sortOrder: true, active: true } as const;
+const typeSelect = {
+  id: true,
+  code: true,
+  name: true,
+  ratioBase: true,
+  sortOrder: true,
+  active: true,
+} as const;
 
 export function meetingTypeRoutes({ prisma }: AppContext): Router {
   const router = Router();
@@ -88,13 +95,21 @@ export function meetingRoutes({ prisma }: AppContext): Router {
       'Content-Type',
       'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     );
-    res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(fileName)}`);
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename*=UTF-8''${encodeURIComponent(fileName)}`,
+    );
     res.send(buffer);
   });
 
   router.post('/', process, async (req, res) => {
     const { caseId, ...input } = createSchema.parse(req.body);
-    const id = await service.createMeeting(prisma, actorOf(req), caseId, meetingSchema.parse(input));
+    const id = await service.createMeeting(
+      prisma,
+      actorOf(req),
+      caseId,
+      meetingSchema.parse(input),
+    );
     res.status(201).json({ id });
   });
 
@@ -114,7 +129,12 @@ export function meetingRoutes({ prisma }: AppContext): Router {
   });
 
   router.put('/:id/vote', process, async (req, res) => {
-    await service.saveVote(prisma, actorOf(req), idParam(req.params.id), voteSchema.parse(req.body));
+    await service.saveVote(
+      prisma,
+      actorOf(req),
+      idParam(req.params.id),
+      voteSchema.parse(req.body),
+    );
     res.status(204).end();
   });
 

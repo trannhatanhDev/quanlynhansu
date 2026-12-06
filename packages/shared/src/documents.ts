@@ -205,7 +205,11 @@ export const FIELD_NOTES: Record<KnownField, { group: string; source: string; ex
     example: '08 giờ 30 phút, ngày 05/3/2026',
   },
   ngay_hop: { group: 'Hội nghị (bước 5)', source: 'Ngày họp của hội nghị', example: '05/3/2026' },
-  gio_hop: { group: 'Hội nghị (bước 5)', source: 'Giờ họp của hội nghị', example: '08 giờ 30 phút' },
+  gio_hop: {
+    group: 'Hội nghị (bước 5)',
+    source: 'Giờ họp của hội nghị',
+    example: '08 giờ 30 phút',
+  },
   dia_diem: {
     group: 'Hội nghị (bước 5)',
     source: 'Địa điểm họp của hội nghị',

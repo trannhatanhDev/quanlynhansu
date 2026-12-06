@@ -65,7 +65,10 @@ export function agreeRatio(v: VoteFigures, base: VoteBase | null): number | null
 }
 
 /** So sánh bằng số nguyên để không sai số khi đúng 50%. */
-export function suggestConclusion(v: VoteFigures, base: VoteBase | null): VoteConclusionCode | null {
+export function suggestConclusion(
+  v: VoteFigures,
+  base: VoteBase | null,
+): VoteConclusionCode | null {
   const denominator = ratioDenominator(v, base);
   if (!denominator) return null;
   const twice = v.agree * 2;
@@ -146,7 +149,11 @@ export const meetingSchema = z.object({
 });
 export type MeetingInput = z.infer<typeof meetingSchema>;
 
-const count = z.number({ error: 'Bắt buộc nhập' }).int('Phải là số nguyên').min(0, 'Không âm').max(100000);
+const count = z
+  .number({ error: 'Bắt buộc nhập' })
+  .int('Phải là số nguyên')
+  .min(0, 'Không âm')
+  .max(100000);
 export const voteSchema = z
   .object({
     summoned: count,

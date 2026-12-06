@@ -1,4 +1,11 @@
-import type { PositionDto, QualificationDto, UnitDto } from '@qlns/shared';
+import {
+  VOTE_BASES,
+  VOTE_BASE_LABELS,
+  type MeetingTypeDto,
+  type PositionDto,
+  type QualificationDto,
+  type UnitDto,
+} from '@qlns/shared';
 import {
   Button,
   Flex,
@@ -7,6 +14,7 @@ import {
   InputNumber,
   Modal,
   Popconfirm,
+  Select,
   Switch,
   Table,
   Tag,
@@ -15,6 +23,7 @@ import { useState } from 'react';
 import { api } from '../../api/client';
 import { usePositions, useQualifications, useSave, useUnits } from '../../api/hooks';
 import { UnitSelect } from '../../components/fields';
+import { useMeetingTypes } from '../reappointment/MeetingsCard';
 
 const required = [{ required: true, message: 'Bắt buộc nhập' }];
 
@@ -246,6 +255,87 @@ export function QualificationsTab() {
             extra={editing ? 'Đổi tên sẽ đổi theo ở các hồ sơ đang dùng.' : 'Ví dụ: GS.TS.'}
           >
             <Input maxLength={64} />
+          </Form.Item>
+          <Form.Item name="sortOrder" label="Thứ tự">
+            <InputNumber min={0} max={999} precision={0} />
+          </Form.Item>
+          <Form.Item name="active" label="Đang sử dụng" valuePropName="checked">
+            <Switch />
+          </Form.Item>
+        </EditModal>
+      )}
+    </Flex>
+  );
+}
+
+export function MeetingTypesTab() {
+  const { data, isLoading } = useMeetingTypes();
+  const [editing, setEditing] = useState<MeetingTypeDto | null | undefined>();
+
+  return (
+    <Flex vertical gap={12} align="start">
+      <Button type="primary" onClick={() => setEditing(null)}>
+        Thêm loại hội nghị
+      </Button>
+      <Table<MeetingTypeDto>
+        style={{ width: '100%' }}
+        rowKey="id"
+        loading={isLoading}
+        dataSource={data}
+        pagination={false}
+        columns={[
+          { title: 'Mã', dataIndex: 'code' },
+          { title: 'Tên hội nghị', dataIndex: 'name' },
+          {
+            title: 'Tỷ lệ đồng ý tính trên',
+            dataIndex: 'ratioBase',
+            render: (base: MeetingTypeDto['ratioBase']) =>
+              base ? VOTE_BASE_LABELS[base] : <Tag>Chưa quy định</Tag>,
+          },
+          { title: 'Thứ tự', dataIndex: 'sortOrder' },
+          {
+            title: 'Trạng thái',
+            dataIndex: 'active',
+            render: (active: boolean) =>
+              active ? <Tag color="green">Đang dùng</Tag> : <Tag>Ngừng sử dụng</Tag>,
+          },
+          {
+            title: '',
+            render: (_, row) => (
+              <Button type="link" size="small" onClick={() => setEditing(row)}>
+                Sửa
+              </Button>
+            ),
+          },
+        ]}
+      />
+      {editing !== undefined && (
+        <EditModal
+          title={editing ? 'Sửa loại hội nghị' : 'Thêm loại hội nghị'}
+          url={
+            editing
+              ? { method: 'put', path: `/meeting-types/${editing.id}` }
+              : { method: 'post', path: '/meeting-types' }
+          }
+          invalidate="meeting-types"
+          initialValues={editing ?? { active: true, sortOrder: (data?.length ?? 0) + 1 }}
+          onClose={() => setEditing(undefined)}
+        >
+          <Form.Item name="code" label="Mã (chữ hoa, số, dấu _)" rules={required}>
+            <Input maxLength={32} />
+          </Form.Item>
+          <Form.Item name="name" label="Tên hội nghị" rules={required}>
+            <Input maxLength={191} />
+          </Form.Item>
+          <Form.Item
+            name="ratioBase"
+            label="Tỷ lệ đồng ý tính trên"
+            extra="Để trống nếu chưa có quy định: người xử lý tự xác nhận kết luận."
+          >
+            <Select
+              allowClear
+              options={VOTE_BASES.map((b) => ({ value: b, label: VOTE_BASE_LABELS[b] }))}
+            />
           </Form.Item>
           <Form.Item name="sortOrder" label="Thứ tự">
             <InputNumber min={0} max={999} precision={0} />

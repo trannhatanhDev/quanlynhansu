@@ -1,4 +1,11 @@
-import { FIELD_DICTIONARY, FIELD_NOTES, FIELD_TYPE_LABELS, type KnownField } from '@qlns/shared';
+import {
+  FIELD_DICTIONARY,
+  FIELD_NOTES,
+  FIELD_TYPE_LABELS,
+  LIST_DICTIONARY,
+  type KnownField,
+  type KnownList,
+} from '@qlns/shared';
 import { Alert, Flex, Table, Tag, Typography } from 'antd';
 
 const rows = (Object.keys(FIELD_DICTIONARY) as KnownField[]).map((name) => ({
@@ -6,6 +13,15 @@ const rows = (Object.keys(FIELD_DICTIONARY) as KnownField[]).map((name) => ({
   ...FIELD_DICTIONARY[name],
   ...FIELD_NOTES[name],
 }));
+const lists = (Object.keys(LIST_DICTIONARY) as KnownList[]).flatMap((list) =>
+  Object.entries(LIST_DICTIONARY[list].fields).map(([name, field]) => ({
+    key: `${list}.${name}`,
+    list,
+    listLabel: LIST_DICTIONARY[list].label,
+    name,
+    ...field,
+  })),
+);
 const groups = [...new Set(rows.map((r) => r.group))];
 
 export function DictionaryTab() {
@@ -37,8 +53,19 @@ export function DictionaryTab() {
               trình; tạo từ hồ sơ cá nhân thì nhập tay.
             </li>
             <li>
-              Bảng lặp: <Typography.Text code>{'{#danh_sach}...{/danh_sach}'}</Typography.Text>, dữ
-              liệu điền ở giai đoạn P4.
+              Bảng lặp (bước 5): đặt <Typography.Text code>{'{#hoi_nghi}'}</Typography.Text> ở ô đầu
+              và <Typography.Text code>{'{/hoi_nghi}'}</Typography.Text> ở ô cuối của dòng mẫu, các
+              cột giữa dùng trường trong bảng "Bảng lặp" bên dưới. Trong Word, dòng của bảng lặp
+              theo số hội nghị hoặc số người; trong Excel, công thức tổng tự bao đủ các dòng thêm.
+              Chỉ nhận các bảng lặp có sẵn.
+            </li>
+            <li>
+              Trường "Hội nghị (bước 5)" và bảng <Typography.Text code>thanh_phan</Typography.Text>,{' '}
+              <Typography.Text code>ban_kiem_phieu</Typography.Text> thuộc một hội nghị cụ thể: khi
+              tạo văn bản, người dùng chọn hội nghị. Bảng{' '}
+              <Typography.Text code>hoi_nghi</Typography.Text> và{' '}
+              <Typography.Text code>{'{so_hoi_nghi}'}</Typography.Text> dùng cho bảng tổng hợp cả hồ
+              sơ.
             </li>
           </ul>
         }
@@ -77,6 +104,40 @@ export function DictionaryTab() {
           },
           { title: 'Lấy từ', dataIndex: 'source' },
           { title: 'Ví dụ', dataIndex: 'example' },
+        ]}
+      />
+      <Typography.Title level={5} style={{ margin: 0 }}>
+        Bảng lặp (hệ thống điền, người dùng không nhập)
+      </Typography.Title>
+      <Table
+        size="small"
+        rowKey="key"
+        dataSource={lists}
+        pagination={false}
+        scroll={{ x: true }}
+        columns={[
+          {
+            title: 'Bảng lặp',
+            dataIndex: 'list',
+            render: (list: string, row) => (
+              <>
+                <Typography.Text code>{`{#${list}}…{/${list}}`}</Typography.Text> {row.listLabel}
+              </>
+            ),
+          },
+          {
+            title: 'Cột',
+            dataIndex: 'name',
+            render: (name: string) => (
+              <Typography.Text code copyable={{ text: `{${name}}` }}>{`{${name}}`}</Typography.Text>
+            ),
+          },
+          { title: 'Nội dung', dataIndex: 'label' },
+          {
+            title: 'Kiểu',
+            dataIndex: 'type',
+            render: (t: keyof typeof FIELD_TYPE_LABELS) => FIELD_TYPE_LABELS[t],
+          },
         ]}
       />
     </Flex>

@@ -1183,7 +1183,10 @@ describe('bước 5: hội nghị, phiếu, tổng hợp', () => {
     const body = { appointmentId, templateId, caseId, stepNo: 5, values: form.body.values };
     const missing = await specialist.post('/api/documents').send(body).expect(400);
     expect(missing.body.error.code).toBe('MEETING_REQUIRED');
-    await specialist.post('/api/documents').send({ ...body, meetingId: 99999999 }).expect(400);
+    await specialist
+      .post('/api/documents')
+      .send({ ...body, meetingId: 99999999 })
+      .expect(400);
     const created = await specialist
       .post('/api/documents')
       .send({ ...body, meetingId: keyMeeting })

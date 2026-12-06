@@ -36,6 +36,7 @@ import { api } from '../../api/client';
 import { useCan, useSave } from '../../api/hooks';
 import { DateField } from '../../components/fields';
 import { CreateDocumentModal, DocumentTable } from '../persons/DocumentsPanel';
+import { MeetingsCard } from './MeetingsCard';
 import { ReasonModal } from './ReasonModal';
 
 const INVALIDATE = ['reappointment', 'reappointments', 'documents'];
@@ -70,6 +71,8 @@ export function StepPanel({
   const [confirming, setConfirming] = useState(false);
   const [reopening, setReopening] = useState(false);
   const [creating, setCreating] = useState(false);
+  // Tạo biên bản cho một hội nghị (bước 5).
+  const [meetingId, setMeetingId] = useState<number>();
   const goNext = useRef(false);
   const screens = Grid.useBreakpoint();
 
@@ -233,9 +236,28 @@ export function StepPanel({
         </Card>
       )}
 
+      {step.stepNo === 5 && (
+        <MeetingsCard
+          caseId={caseData.id}
+          editable={editable}
+          canExport={can('file:export')}
+          onCreateDocument={(id) => {
+            setMeetingId(id);
+            setCreating(true);
+          }}
+        />
+      )}
+
       {editable && (
         <div>
-          <Button onClick={() => setCreating(true)}>Tạo văn bản của bước</Button>
+          <Button
+            onClick={() => {
+              setMeetingId(undefined);
+              setCreating(true);
+            }}
+          >
+            Tạo văn bản của bước
+          </Button>
         </div>
       )}
 
@@ -388,6 +410,7 @@ export function StepPanel({
         <CreateDocumentModal
           person={person.data}
           onClose={() => setCreating(false)}
+          initialMeetingId={meetingId}
           caseTarget={{
             caseId: caseData.id,
             stepNo: step.stepNo,

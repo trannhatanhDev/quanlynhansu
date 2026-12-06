@@ -194,18 +194,92 @@ describe('bảng lặp của bước 5', () => {
       ],
     });
     expect(textOf(output)).toBe('Hội nghịĐồng ýCán bộ chủ chốt15Lãnh đạo6');
-    expect(new PizZip(output).files['word/document.xml']!.asText().match(/<w:tr>/g)).toHaveLength(3);
+    expect(new PizZip(output).files['word/document.xml']!.asText().match(/<w:tr>/g)).toHaveLength(
+      3,
+    );
   });
 
   it('chỉ nhận bảng và cột có trong từ điển', () => {
-    expect(() => assertListsSupported({ scalars: [], lists: { hoi_nghi: ['stt', 'dong_y'] } })).not.toThrow();
-    expect(() => assertListsSupported({ scalars: [], lists: { danh_sach: ['ten'] } })).toThrow(/chưa được hỗ trợ/);
-    expect(() => assertListsSupported({ scalars: [], lists: { hoi_nghi: ['ten_la'] } })).toThrow(/không có cột/);
+    expect(() =>
+      assertListsSupported({ scalars: [], lists: { hoi_nghi: ['stt', 'dong_y'] } }),
+    ).not.toThrow();
+    expect(() => assertListsSupported({ scalars: [], lists: { danh_sach: ['ten'] } })).toThrow(
+      /chưa được hỗ trợ/,
+    );
+    expect(() => assertListsSupported({ scalars: [], lists: { hoi_nghi: ['ten_la'] } })).toThrow(
+      /không có cột/,
+    );
   });
 
   it('cột của bảng lặp thuộc từ điển, trường bảng lặp không bắt người dùng nhập', () => {
-    const fields = describeFields({ scalars: ['ho_ten'], lists: { thanh_phan: ['stt', 'ho_ten'] } });
+    const fields = describeFields({
+      scalars: ['ho_ten'],
+      lists: { thanh_phan: ['stt', 'ho_ten'] },
+    });
     expect(fields.filter((f) => f.list !== null).every((f) => f.known && !f.required)).toBe(true);
     expect(formatValues(fields, { ho_ten: 'A' })).toEqual({ ho_ten: 'A' });
+  });
+});
+
+describe('mẫu giả của bước 5 trong samples/', () => {
+  const sample = (name: string) =>
+    readFileSync(fileURLToPath(new URL(`../../../samples/${name}`, import.meta.url)));
+
+  it('BB05_HN, BB05_KP: mọi trường đều trong từ điển và xuất ra không còn placeholder', () => {
+    for (const name of ['BB05_HN.docx', 'BB05_KP.docx']) {
+      const scan = scanDocx(sample(name));
+      assertListsSupported(scan);
+      const fields = describeFields(scan);
+      expect(
+        fields.filter((f) => !f.known),
+        name,
+      ).toEqual([]);
+      const data: Record<string, string | Record<string, string>[]> = {};
+      for (const f of fields) if (f.list === null) data[f.name] = 'X';
+      data.thanh_phan = [{ stt: '1', ho_ten: 'A', chuc_vu: 'B', vai_tro: 'C' }];
+      data.ban_kiem_phieu = [{ stt: '1', ho_ten: 'A', chuc_vu: 'B', vai_tro: 'C' }];
+      expect(textOf(renderDocx(sample(name), data)), name).not.toMatch(/[{}]/);
+    }
+  });
+
+  it('TH05: bảng lặp hoi_nghi, công thức tổng bao đủ dòng', async () => {
+    const scan = await scanXlsx(sample('TH05.xlsx'));
+    assertListsSupported(scan);
+    expect(describeFields(scan).filter((f) => !f.known)).toEqual([]);
+    const item = (n: number) => ({
+      stt: String(n),
+      loai_hoi_nghi: `HN ${n}`,
+      thoi_gian_hop: '',
+      trieu_tap: '10',
+      co_mat: '9',
+      phat_ra: '9',
+      thu_ve: '9',
+      hop_le: '9',
+      khong_hop_le: '0',
+      dong_y: '7',
+      khong_dong_y: '2',
+      ty_le_dong_y: '77,78%',
+      ket_luan_hoi_nghi: 'Trên 50%',
+    });
+    const output = await renderXlsx(
+      sample('TH05.xlsx'),
+      { hoi_nghi: [item(1), item(2), item(3)], ho_ten: 'A', so_hoi_nghi: '3' },
+      new Set([
+        'stt',
+        'trieu_tap',
+        'co_mat',
+        'phat_ra',
+        'thu_ve',
+        'hop_le',
+        'khong_hop_le',
+        'dong_y',
+        'khong_dong_y',
+      ]),
+    );
+    const workbook = new ExcelJS.Workbook();
+    await workbook.xlsx.load(output as unknown as ExcelJS.Buffer);
+    const sheet = workbook.getWorksheet('TH05')!;
+    expect(sheet.getCell('J8').formula).toBe('SUM(J5:J7)');
+    expect(sheet.getCell('A8').value).toBe('Tổng');
   });
 });

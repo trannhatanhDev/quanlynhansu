@@ -64,7 +64,11 @@ async function editableCase(db: Db, actor: Actor, caseId: number) {
 async function resolveMembers(db: Db, actor: Actor, inputs: MemberInput[]): Promise<MemberDto[]> {
   const ids = inputs.map((m) => m.personId);
   if (new Set(ids).size !== ids.length) {
-    throw new AppError(400, 'DUPLICATE_MEMBER', 'Một người không được chọn hai lần trong cùng danh sách.');
+    throw new AppError(
+      400,
+      'DUPLICATE_MEMBER',
+      'Một người không được chọn hai lần trong cùng danh sách.',
+    );
   }
   if (ids.length === 0) return [];
   const people = await db.person.findMany({
@@ -81,7 +85,8 @@ async function resolveMembers(db: Db, actor: Actor, inputs: MemberInput[]): Prom
   });
   return inputs.map((input) => {
     const person = people.find((p) => p.id === input.personId);
-    if (!person) throw new AppError(400, 'UNKNOWN_PERSON', 'Có người không tồn tại hoặc ngoài phạm vi xem.');
+    if (!person)
+      throw new AppError(400, 'UNKNOWN_PERSON', 'Có người không tồn tại hoặc ngoài phạm vi xem.');
     const position =
       person.appointments.map((a) => a.position.name).join(', ') || person.jobTitle || '';
     return { personId: person.id, name: person.fullName, position, role: input.role };
@@ -91,11 +96,18 @@ async function resolveMembers(db: Db, actor: Actor, inputs: MemberInput[]): Prom
 async function activeType(db: Db, meetingTypeId: number, keep?: number) {
   const type = await db.meetingType.findFirst({ where: { id: meetingTypeId, deletedAt: null } });
   if (!type || (!type.active && type.id !== keep)) {
-    throw new AppError(400, 'UNKNOWN_MEETING_TYPE', 'Loại hội nghị không tồn tại hoặc đã ngừng dùng.');
+    throw new AppError(
+      400,
+      'UNKNOWN_MEETING_TYPE',
+      'Loại hội nghị không tồn tại hoặc đã ngừng dùng.',
+    );
   }
 }
 
-const meetingData = (input: MeetingInput, members: { participants: MemberDto[]; board: MemberDto[] }) => ({
+const meetingData = (
+  input: MeetingInput,
+  members: { participants: MemberDto[]; board: MemberDto[] },
+) => ({
   meetingTypeId: input.meetingTypeId,
   heldAt: parseHeldAt(input.heldAt),
   location: input.location,
@@ -158,7 +170,10 @@ export async function deleteMeeting(prisma: PrismaClient, actor: Actor, id: numb
   await prisma.$transaction(async (tx) => {
     await editableMeeting(tx, actor, id);
     const now = new Date();
-    await tx.vote.updateMany({ where: { meetingId: id, deletedAt: null }, data: { deletedAt: now } });
+    await tx.vote.updateMany({
+      where: { meetingId: id, deletedAt: null },
+      data: { deletedAt: now },
+    });
     await tx.meeting.update({ where: { id }, data: { deletedAt: now } });
     await log(tx, actor, 'delete', id);
   });
@@ -182,7 +197,10 @@ export async function saveVote(prisma: PrismaClient, actor: Actor, id: number, i
 export async function clearVote(prisma: PrismaClient, actor: Actor, id: number) {
   await prisma.$transaction(async (tx) => {
     await editableMeeting(tx, actor, id);
-    await tx.vote.updateMany({ where: { meetingId: id, deletedAt: null }, data: { deletedAt: new Date() } });
+    await tx.vote.updateMany({
+      where: { meetingId: id, deletedAt: null },
+      data: { deletedAt: new Date() },
+    });
     await log(tx, actor, 'vote_clear', id);
   });
 }

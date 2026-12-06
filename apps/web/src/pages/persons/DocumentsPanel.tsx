@@ -25,6 +25,7 @@ import { useEffect, useState } from 'react';
 import { api } from '../../api/client';
 import { useCan, useSave } from '../../api/hooks';
 import { DateField, QualificationSelect } from '../../components/fields';
+import { useMeetings } from '../reappointment/MeetingsCard';
 
 type Values = Record<string, string | number | null | undefined>;
 
@@ -49,9 +50,12 @@ export function CreateDocumentModal({
   person,
   onClose,
   caseTarget,
+  initialMeetingId,
 }: {
   person: PersonDetail;
   onClose: () => void;
+  /** Hội nghị chọn sẵn khi tạo biên bản từ dòng hội nghị. */
+  initialMeetingId?: number;
   /** Tạo từ một bước quy trình: cố định lần bổ nhiệm, chỉ liệt kê mẫu của bước. */
   caseTarget?: { caseId: number; stepNo: number; appointmentId: number };
 }) {
@@ -60,6 +64,8 @@ export function CreateDocumentModal({
     caseTarget?.appointmentId ?? person.appointments.find((a) => a.status === 'ACTIVE')?.id,
   );
   const [templateId, setTemplateId] = useState<number>();
+  const [meetingId, setMeetingId] = useState(initialMeetingId);
+  const meetings = useMeetings(caseTarget?.caseId ?? 0);
   // Khác null: đang ở bước xem lại.
   const [review, setReview] = useState<Record<string, string> | null>(null);
 
@@ -68,12 +74,12 @@ export function CreateDocumentModal({
     queryFn: () => api.get<TemplateDto[]>('/templates'),
   });
   const draft = useQuery({
-    queryKey: ['document-form', appointmentId, templateId, caseTarget],
+    queryKey: ['document-form', appointmentId, templateId, caseTarget, meetingId],
     queryFn: () =>
       api.get<DocumentFormDto>(
         `/documents/form?appointmentId=${appointmentId}&templateId=${templateId}${
           caseTarget ? `&caseId=${caseTarget.caseId}&stepNo=${caseTarget.stepNo}` : ''
-        }`,
+        }${meetingId ? `&meetingId=${meetingId}` : ''}`,
       ),
     enabled: !!appointmentId && !!templateId,
     staleTime: 0,
@@ -88,12 +94,14 @@ export function CreateDocumentModal({
         values,
         caseId: caseTarget?.caseId,
         stepNo: caseTarget?.stepNo,
+        meetingId: draft.data?.needsMeeting ? meetingId : undefined,
       }),
     { success: 'Đã tạo văn bản.', invalidate: ['documents', 'reappointment'], onDone: onClose },
   );
 
   const fields = draft.data?.fields.filter((f) => f.list === null) ?? [];
-  const hasList = draft.data?.fields.some((f) => f.list !== null);
+  const needsMeeting = !!draft.data?.needsMeeting;
+  const missingMeeting = needsMeeting && !meetingId;
 
   return (
     <Modal
@@ -123,7 +131,7 @@ export function CreateDocumentModal({
               <Button
                 key="next"
                 type="primary"
-                disabled={!draft.data || hasList}
+                disabled={!draft.data || missingMeeting}
                 onClick={() => form.submit()}
               >
                 Xem lại
@@ -184,16 +192,25 @@ export function CreateDocumentModal({
         </Form>
 
         {draft.error && <Alert type="error" showIcon title={draft.error.message} />}
-        {hasList && (
-          <Alert
-            type="warning"
-            showIcon
-            title="Mẫu có bảng lặp, dữ liệu cho bảng lặp sẽ được hỗ trợ ở giai đoạn P4."
-          />
+        {needsMeeting && (
+          <Form layout="vertical">
+            <Form.Item label="Hội nghị" required>
+              <Select
+                aria-label="Hội nghị"
+                placeholder="Chọn hội nghị mà văn bản nói tới"
+                value={meetingId}
+                onChange={setMeetingId}
+                options={(meetings.data ?? []).map((m) => ({
+                  value: m.id,
+                  label: `${m.typeName}${m.heldAt ? ` – ${formatVietnameseDate(m.heldAt.slice(0, 10))}` : ''}`,
+                }))}
+              />
+            </Form.Item>
+          </Form>
         )}
-        {draft.data && !hasList && (
+        {draft.data && !missingMeeting && (
           <Form
-            key={`${appointmentId}-${templateId}`}
+            key={`${appointmentId}-${templateId}-${meetingId ?? ''}`}
             form={form}
             layout="vertical"
             initialValues={Object.fromEntries(
