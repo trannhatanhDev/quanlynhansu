@@ -1,6 +1,7 @@
 import { Empty, Tabs, Typography } from 'antd';
 import { useSearchParams } from 'react-router';
 import { useCan } from '../../api/hooks';
+import { AuditTab } from './AuditTab';
 import { DictionaryTab } from './DictionaryTab';
 import {
   MeetingTypesTab,
@@ -39,6 +40,9 @@ export function AdminPage() {
       : []),
     ...(can('setting:manage')
       ? [{ key: 'cau-hinh', label: 'Cấu hình', children: <SettingsTab /> }]
+      : []),
+    ...(can('audit:view')
+      ? [{ key: 'nhat-ky', label: 'Nhật ký hệ thống', children: <AuditTab /> }]
       : []),
   ];
 

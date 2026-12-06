@@ -2,7 +2,9 @@
 
 Đặc tả: [CLAUDE.md](CLAUDE.md). Đã có: khung dự án (P0); đăng nhập, phân quyền, đơn vị, danh mục chức vụ, hồ sơ cá nhân,
 minh chứng, nhập/xuất Excel (P1); quản lý mẫu và sinh văn bản (P2);
-quy trình bổ nhiệm lại bước 1–4 (P3).
+quy trình bổ nhiệm lại 8 bước, hội nghị và phiếu (P3–P5); cảnh báo, dashboard, timeline (P6); nhật ký hệ thống, sao lưu (P7).
+
+Triển khai lên máy chủ thật: xem [docs/TRIEN-KHAI.md](docs/TRIEN-KHAI.md).
 
 ## Yêu cầu
 
@@ -112,6 +114,7 @@ schtasks /Create /TN "QLNS backup" /SC DAILY /ST 02:00 /TR "powershell -NoProfil
 Linux (cron): `0 2 * * * /đường/dẫn/quanlynhansu/scripts/backup.sh /mnt/backup/qlns 30`
 
 **Lưu ý an toàn**
+
 - Bản sao lưu chứa dữ liệu nhân sự nhạy cảm: đặt ở nơi chỉ người được phép truy cập, mã hóa ổ đĩa nếu có thể, không commit lên git (`backups/` đã được bỏ qua).
 - Sao lưu cùng máy chủ không đủ chống hỏng ổ cứng: chép định kỳ sang NAS hoặc máy khác.
 - **Thử khôi phục định kỳ** (ví dụ mỗi quý) trên một máy thử: `restore.ps1 -Project <tên dự án thử> -EnvFile <file .env của dự án thử>`.

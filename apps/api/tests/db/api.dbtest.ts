@@ -1806,3 +1806,72 @@ describe('dashboard, cảnh báo, thông báo, timeline', () => {
     expect((await manager.get(url).expect(200)).body).toHaveLength(0);
   });
 });
+
+describe('nhật ký hệ thống', () => {
+  it('chỉ người có quyền xem nhật ký; lọc theo hành động, người dùng, ngày', async () => {
+    await specialist.get('/api/audit-logs').expect(403);
+    await manager.get('/api/audit-logs').expect(403);
+    await outsider.post('/api/auth/logout'); // đăng xuất được ghi
+    const failed = request(app).post('/api/auth/login').set('X-Requested-With', 'qlns');
+    await failed.send({ username: 'chuyenvien', password: 'sai-mat-khau' }).expect(401);
+
+    const all = (await admin.get('/api/audit-logs?pageSize=5').expect(200)).body;
+    expect(all.total).toBeGreaterThan(5);
+    expect(all.items).toHaveLength(5);
+    // Mới nhất lên trên.
+    expect(all.items[0].id).toBeGreaterThan(all.items[1].id);
+
+    const logins = (await admin.get('/api/audit-logs?action=login_failed').expect(200)).body;
+    expect(logins.total).toBeGreaterThan(0);
+    expect(logins.items.every((i: { action: string }) => i.action === 'login_failed')).toBe(true);
+
+    const today = new Date().toISOString().slice(0, 10);
+    const todays = (await admin.get(`/api/audit-logs?from=${today}&to=${today}`).expect(200)).body;
+    expect(todays.total).toBeGreaterThan(0);
+    const past = (await admin.get('/api/audit-logs?from=2000-01-01&to=2000-01-02').expect(200))
+      .body;
+    expect(past.total).toBe(0);
+    await admin.get('/api/audit-logs?from=abc').expect(400);
+
+    const facets = (await admin.get('/api/audit-logs/facets').expect(200)).body;
+    expect(facets.actions).toContain('login');
+    expect(facets.resources).toContain('person');
+  });
+
+  it('không có API sửa, xoá nhật ký', async () => {
+    await admin.delete('/api/audit-logs/1').expect(404);
+    await admin.put('/api/audit-logs/1').send({}).expect(404);
+  });
+
+  it('dữ liệu nhạy cảm bị ẩn khi ghi; xuất Excel được ghi lại', async () => {
+    const { audit } = await import('../../src/lib/audit.js');
+    await audit(prisma, {
+      userId: null,
+      action: 'thu_an',
+      resource: 'test',
+      detail: { nationalId: '001099099999', password: 'bi-mat', ok: 'giu' },
+    });
+    const row = await prisma.auditLog.findFirstOrThrow({ where: { action: 'thu_an' } });
+    expect(row.detail).toEqual({ nationalId: '[đã ẩn]', password: '[đã ẩn]', ok: 'giu' });
+
+    const res = await admin
+      .get('/api/audit-logs/export?action=thu_an')
+      .buffer(true)
+      .parse((r, done) => {
+        const chunks: Buffer[] = [];
+        r.on('data', (c: Buffer) => chunks.push(c));
+        r.on('end', () => done(null, Buffer.concat(chunks)));
+      })
+      .expect(200);
+    const workbook = new ExcelJS.Workbook();
+    await workbook.xlsx.load(res.body as ExcelJS.Buffer);
+    const sheet = workbook.getWorksheet('Nhật ký')!;
+    expect(sheet.rowCount).toBe(2);
+    expect(String(sheet.getRow(2).getCell(6).value)).not.toContain('001099099999');
+    const exported = await prisma.auditLog.findFirst({
+      where: { resource: 'audit', action: 'export' },
+    });
+    expect(exported).not.toBeNull();
+    await specialist.get('/api/audit-logs/export').expect(403);
+  });
+});

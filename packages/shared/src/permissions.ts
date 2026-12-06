@@ -43,6 +43,7 @@ export const PERMISSIONS: readonly PermissionDefinition[] = [
   permission('catalog', 'manage', 'Quản lý danh mục'),
   permission('planning_term', 'manage', 'Quản lý nhiệm kỳ quy hoạch'),
   permission('setting', 'manage', 'Quản lý cấu hình'),
+  permission('audit', 'view', 'Xem nhật ký hệ thống'),
   { ...permission('account', 'manage', 'Quản lý tài khoản, phân quyền'), adminOnly: true },
 ];
 

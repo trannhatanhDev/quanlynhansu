@@ -14,7 +14,7 @@ const MENU = [
   {
     key: '/quan-tri',
     label: 'Quản trị',
-    any: ['account:manage', 'catalog:manage', 'template:manage', 'setting:manage'],
+    any: ['account:manage', 'catalog:manage', 'template:manage', 'setting:manage', 'audit:view'],
   },
 ];
 

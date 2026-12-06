@@ -212,6 +212,7 @@ Không xóa cứng; dùng `deleted_at`.
 - Dữ liệu nhân sự là dữ liệu cá nhân: file không public, tải qua API có kiểm tra quyền, ghi audit log.
 - Kiểm tra loại/kích thước file upload; secrets trong `.env` (không commit); chỉ chạy mạng nội bộ/VPN; backup DB và storage hằng ngày.
 - Không commit dữ liệu thật. Seed dùng dữ liệu giả.
+- Nhật ký hệ thống (Quản trị → Nhật ký hệ thống, quyền `audit:view` mặc định chỉ ADMIN): chỉ đọc, lọc theo hành động, đối tượng, ngày, xuất Excel (việc xuất cũng được ghi). Mật khẩu, mã băm, token, số CCCD bị che tự động ở mọi bản ghi. Sao lưu, khôi phục bằng `scripts/`; hướng dẫn triển khai ở `docs/TRIEN-KHAI.md`.
 
 ### 8.1. Phân quyền
 Vai trò: `ADMIN` (quản trị hệ thống), `MANAGER` (Lãnh đạo), `SPECIALIST` (Chuyên viên quản lý nhân sự).

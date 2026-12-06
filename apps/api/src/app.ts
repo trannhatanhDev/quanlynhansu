@@ -8,6 +8,7 @@ import {
   qualificationRoutes,
   unitRoutes,
 } from './modules/catalog/catalog.routes.js';
+import { auditRoutes } from './modules/audit/audit.routes.js';
 import { alertSettingsRoutes, dashboardRoutes } from './modules/dashboard/dashboard.routes.js';
 import { notificationRoutes } from './modules/notifications/notifications.routes.js';
 import { documentRoutes, signerRoutes } from './modules/documents/documents.routes.js';
@@ -46,6 +47,7 @@ function apiRoutes(context: AppContext): Router {
   router.use('/files', requireLogin, fileRoutes(context));
   router.use('/templates', requireLogin, templateRoutes(context));
   router.use('/documents', requireLogin, documentRoutes(context));
+  router.use('/audit-logs', requireLogin, auditRoutes(context));
   router.use('/dashboard', requireLogin, dashboardRoutes(context));
   router.use('/notifications', requireLogin, notificationRoutes(context));
   router.use('/planning-terms', requireLogin, planningTermRoutes(context));

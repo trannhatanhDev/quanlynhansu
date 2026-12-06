@@ -48,6 +48,12 @@ export function authRoutes(context: AppContext): Router {
 
   router.post('/logout', async (req, res) => {
     if (req.actor) {
+      await audit(prisma, {
+        userId: req.actor.userId,
+        action: 'logout',
+        resource: 'auth',
+        ip: req.ip,
+      });
       await prisma.session.update({
         where: { id: req.actor.sessionId },
         data: { revokedAt: new Date() },
