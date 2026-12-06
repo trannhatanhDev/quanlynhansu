@@ -6,6 +6,7 @@ import {
   addYearsToIsoDate,
 } from '@qlns/shared';
 import { Checkbox, Col, Form, Input, InputNumber, Row, Select, type FormInstance } from 'antd';
+import { api } from '../api/client';
 import { usePositions } from '../api/hooks';
 import { DateField, QualificationSelect, UnitSelect } from './fields';
 
@@ -49,7 +50,11 @@ export function PersonFields({ prefix = [] }: { prefix?: string[] }) {
         </Form.Item>
       </Col>
       <Col xs={24} md={6}>
-        <Form.Item name={path(prefix, 'retirementDate')} label="Ngày nghỉ hưu">
+        <Form.Item
+          name={path(prefix, 'retirementDate')}
+          label="Ngày nghỉ hưu"
+          extra="Tự gợi ý theo ngày sinh, giới tính; sửa được."
+        >
           <DateField />
         </Form.Item>
       </Col>
@@ -78,6 +83,32 @@ export function PersonFields({ prefix = [] }: { prefix?: string[] }) {
       </Col>
     </Row>
   );
+}
+
+/**
+ * Gợi ý ngày nghỉ hưu khi đổi ngày sinh hoặc giới tính, trừ khi người dùng đã tự nhập ngày nghỉ hưu.
+ * prefix: đường dẫn tới nhóm trường của người (rỗng ở form sửa).
+ */
+export async function suggestRetirement(
+  form: FormInstance,
+  changed: Record<string, unknown>,
+  prefix: string[] = [],
+  /** Form sửa: không ghi đè ngày nghỉ hưu đã có. */
+  onlyIfEmpty = false,
+) {
+  const own = prefix.reduce<unknown>(
+    (v, key) => (v as Record<string, unknown> | undefined)?.[key],
+    changed,
+  );
+  if (!own || !('dob' in (own as object) || 'gender' in (own as object))) return;
+  const dob = form.getFieldValue(path(prefix, 'dob'));
+  const gender = form.getFieldValue(path(prefix, 'gender'));
+  if (!dob || !gender || form.isFieldTouched(path(prefix, 'retirementDate'))) return;
+  if (onlyIfEmpty && form.getFieldValue(path(prefix, 'retirementDate'))) return;
+  const { date } = await api.get<{ date: string | null }>(
+    `/persons/retirement-date?dob=${dob}&gender=${gender}`,
+  );
+  if (date) form.setFieldValue(path(prefix, 'retirementDate'), date);
 }
 
 /** Gợi ý ngày hết nhiệm kỳ = ngày bổ nhiệm + số năm; người dùng vẫn sửa được. */

@@ -6,7 +6,12 @@ import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { api } from '../../api/client';
 import { useCan, usePositions, useSave } from '../../api/hooks';
 import { UnitSelect } from '../../components/fields';
-import { AppointmentFields, PersonFields, suggestEndDate } from '../../components/person-forms';
+import {
+  AppointmentFields,
+  PersonFields,
+  suggestEndDate,
+  suggestRetirement,
+} from '../../components/person-forms';
 import { ImportModal } from './ImportModal';
 
 function CreateModal({ open, onClose }: { open: boolean; onClose: () => void }) {
@@ -36,6 +41,7 @@ function CreateModal({ open, onClose }: { open: boolean; onClose: () => void }) 
         initialValues={{ appointment: { termYears: 5, concurrent: false } }}
         onValuesChange={(changed) => {
           suggestEndDate(form, changed, ['appointment']);
+          void suggestRetirement(form, changed, ['person']);
           // Mặc định đơn vị bổ nhiệm theo đơn vị công tác.
           if (changed.person?.unitId && !form.getFieldValue(['appointment', 'unitId'])) {
             form.setFieldValue(['appointment', 'unitId'], changed.person.unitId);

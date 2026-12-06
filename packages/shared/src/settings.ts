@@ -23,6 +23,21 @@ export const DEFAULT_SETTINGS = [
     value: { '5': 24, '3': 18 },
     description: 'Số tháng tối thiểu đến tuổi nghỉ hưu theo nhiệm kỳ (năm)',
   },
+  {
+    key: 'retirement.age_roadmap',
+    value: {
+      male: { legacyMonths: 720, startYear: 2021, startMonths: 723, stepMonths: 3, maxMonths: 744 },
+      female: {
+        legacyMonths: 660,
+        startYear: 2021,
+        startMonths: 664,
+        stepMonths: 4,
+        maxMonths: 720,
+      },
+    },
+    description:
+      'Lộ trình tuổi nghỉ hưu (tháng): gợi ý ngày nghỉ hưu theo ngày sinh, giới tính (NĐ 135/2020/NĐ-CP)',
+  },
   { key: 'appointment.default_term_years', value: 5, description: 'Số năm nhiệm kỳ mặc định' },
   {
     key: 'email_report.resend_block_minutes',

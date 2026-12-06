@@ -8,3 +8,4 @@ export * from './types.js';
 export * from './documents.js';
 export * from './reappointment.js';
 export * from './meetings.js';
+export * from './retirement.js';

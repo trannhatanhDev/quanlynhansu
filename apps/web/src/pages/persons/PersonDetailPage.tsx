@@ -29,7 +29,12 @@ import { useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router';
 import { api } from '../../api/client';
 import { useCan, useSave } from '../../api/hooks';
-import { AppointmentFields, PersonFields, suggestEndDate } from '../../components/person-forms';
+import {
+  AppointmentFields,
+  PersonFields,
+  suggestEndDate,
+  suggestRetirement,
+} from '../../components/person-forms';
 import { DocumentsPanel } from './DocumentsPanel';
 import { FilesPanel } from './FilesPanel';
 
@@ -54,6 +59,7 @@ function EditPersonModal({ person, onClose }: { person: PersonDetail; onClose: (
         form={form}
         layout="vertical"
         initialValues={person}
+        onValuesChange={(changed) => void suggestRetirement(form, changed, [], true)}
         onFinish={(values) => save.mutate(values)}
       >
         <PersonFields />

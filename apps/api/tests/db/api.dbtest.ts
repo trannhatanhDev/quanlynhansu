@@ -523,6 +523,14 @@ describe('Excel', () => {
     expect(after.body.ratings).toEqual([{ year: 2022, rating: 'HTXSNV' }]);
   });
 
+  it('gợi ý ngày nghỉ hưu theo lộ trình', async () => {
+    const ask = (query: string) => specialist.get(`/api/persons/retirement-date?${query}`);
+    expect((await ask('dob=1970-06-15&gender=MALE').expect(200)).body.date).toBe('2032-07-01');
+    expect((await ask('dob=1970-03-01&gender=FEMALE').expect(200)).body.date).toBe('2027-08-01');
+    expect((await ask('dob=1970-03-01').expect(200)).body.date).toBeNull();
+    await manager.get('/api/persons/retirement-date?dob=1970-06-15&gender=MALE').expect(403);
+  });
+
   it('nhật ký không chứa số CCCD', async () => {
     const logs = await prisma.auditLog.findMany({ select: { detail: true } });
     expect(logs.length).toBeGreaterThan(0);
