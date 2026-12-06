@@ -17,7 +17,7 @@ import type { Prisma } from '../../generated/prisma/client.js';
 import { AppError } from '../../lib/app-error.js';
 import { audit } from '../../lib/audit.js';
 import { actorOf, idParam, type Actor, type AppContext } from '../../lib/context.js';
-import { toDateOrNull, toIso, toIsoOrNull } from '../../lib/date.js';
+import { toDateOrNull, todayIso, toIso, toIsoOrNull } from '../../lib/date.js';
 import { requirePermission } from '../../middleware/auth.js';
 import { loadFile, saveFile } from '../../storage/files.js';
 import { assertEditable } from '../../workflow/reappointment.js';
@@ -137,6 +137,8 @@ export function documentRoutes({ prisma, storageDir, pdfConverter }: AppContext)
       tu_ngay: toIso(appointment.startDate),
       den_ngay: toIso(appointment.endDate),
       thoi_han: String(appointment.termYears).padStart(2, '0'),
+      // Năm ký; chưa có ngày ký thì năm hiện tại.
+      nam: (fromCase.ngay_ky || todayIso()).slice(0, 4),
       nguoi_ky: signerName,
       chuc_vu_nguoi_ky: signerTitle,
       ...fromCase,

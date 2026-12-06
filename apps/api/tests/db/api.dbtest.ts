@@ -655,7 +655,7 @@ describe('quy trình bổ nhiệm lại', () => {
       .attach(
         'files',
         makeDocx(
-          '<w:p><w:r><w:t>{ho_ten} {ong_ba} {so_van_ban_den} {ky_hieu_van_ban_den} {ngay_van_ban_den}</w:t></w:r></w:p>',
+          '<w:p><w:r><w:t>{ho_ten} {ong_ba} {nam} {so_van_ban_den} {ky_hieu_van_ban_den} {ngay_van_ban_den}</w:t></w:r></w:p>',
         ),
         'b2.docx',
       )
@@ -739,6 +739,7 @@ describe('quy trình bổ nhiệm lại', () => {
       // Mẫu không có trường này, form vẫn có ô ký hiệu.
       ky_hieu_van_ban: '',
       ong_ba: 'Bà',
+      nam: String(new Date().getFullYear()),
       ngay_van_ban_den: '2026-11-20',
     });
     const values = { ...form.body.values, ky_hieu_van_ban: 'TTr-ĐHSP' };
