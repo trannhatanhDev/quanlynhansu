@@ -103,6 +103,10 @@ export function StepPanel({
     },
     { success: 'Đã tải lên bản đã ký.', invalidate: INVALIDATE },
   );
+  const deleteInput = useSave(() => api.delete(`${base}/input`), {
+    success: 'Đã xoá văn bản đầu vào.',
+    invalidate: INVALIDATE,
+  });
   const removeInput = useSave(() => api.delete(`${base}/input/file`), {
     success: 'Đã xoá file.',
     invalidate: INVALIDATE,
@@ -306,18 +310,39 @@ export function StepPanel({
                   title: '',
                   render: () =>
                     editable && (
-                      <Upload
-                        showUploadList={false}
-                        accept={UPLOAD_EXTENSIONS.map((e) => `.${e}`).join(',')}
-                        beforeUpload={(file) => {
-                          uploadInput.mutate(file);
-                          return false;
-                        }}
-                      >
-                        <Button size="small" loading={uploadInput.isPending}>
-                          {step.inputFile ? 'Thay file đã ký' : 'Tải file đã ký lên'}
+                      <Flex gap={4} wrap>
+                        <Upload
+                          showUploadList={false}
+                          accept={UPLOAD_EXTENSIONS.map((e) => `.${e}`).join(',')}
+                          beforeUpload={(file) => {
+                            uploadInput.mutate(file);
+                            return false;
+                          }}
+                        >
+                          <Button type="primary" size="small" loading={uploadInput.isPending}>
+                            {step.inputFile ? 'Thay file đã ký' : 'Tải file đã ký lên'}
+                          </Button>
+                        </Upload>
+                        <Button
+                          size="small"
+                          onClick={() =>
+                            inputForm.setFieldsValue({
+                              ...step.input,
+                              date: step.input.date ?? undefined,
+                            })
+                          }
+                        >
+                          Sửa
                         </Button>
-                      </Upload>
+                        <Popconfirm
+                          title="Xoá văn bản đầu vào này?"
+                          onConfirm={() => deleteInput.mutate()}
+                        >
+                          <Button size="small" danger>
+                            Xoá
+                          </Button>
+                        </Popconfirm>
+                      </Flex>
                     ),
                 },
               ]}

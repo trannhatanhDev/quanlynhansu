@@ -68,6 +68,12 @@ export function reappointmentRoutes({ prisma, storageDir }: AppContext): Router 
     res.status(204).end();
   });
 
+  router.delete(`${stepPath}/input`, process, async (req, res) => {
+    const { caseId, stepNo } = ids(req);
+    await service.deleteStepInput(prisma, actorOf(req), caseId, stepNo);
+    res.status(204).end();
+  });
+
   router.put(`${stepPath}/output`, process, async (req, res) => {
     const { caseId, stepNo } = ids(req);
     const output = stepOutputSchema.parse(req.body);

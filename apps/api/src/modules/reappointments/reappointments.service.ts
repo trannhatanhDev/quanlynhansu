@@ -466,6 +466,29 @@ export async function saveStepInput(
   });
 }
 
+/** Xoá văn bản đầu vào đã lưu, kể cả bản đã ký đính kèm. */
+export async function deleteStepInput(
+  prisma: PrismaClient,
+  actor: Actor,
+  caseId: number,
+  stepNo: number,
+) {
+  await prisma.$transaction(async (tx) => {
+    const { row, states, stepId } = await loadCase(tx, actor, caseId);
+    assertEditable(row.status, states, stepNo);
+    const doc = await tx.externalDoc.findFirst({
+      where: { caseStepId: stepId(stepNo), kind: 'INPUT', deletedAt: null },
+    });
+    if (!doc) throw new AppError(404, 'NOT_FOUND', 'Chưa có văn bản đầu vào.');
+    const now = new Date();
+    if (doc.fileId) {
+      await tx.storedFile.update({ where: { id: doc.fileId }, data: { deletedAt: now } });
+    }
+    await tx.externalDoc.update({ where: { id: doc.id }, data: { deletedAt: now, fileId: null } });
+    await log(tx, actor, 'step_input_delete', caseId, { stepNo });
+  });
+}
+
 export async function issueStep(
   prisma: PrismaClient,
   actor: Actor,

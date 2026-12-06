@@ -919,6 +919,15 @@ describe('quy trình bổ nhiệm lại', () => {
     await specialist.delete(file).expect(204);
     expect(await stepInput()).toBeNull();
     await specialist.post(file).attach('files', pdf, 'bb-da-ky.pdf').expect(201);
+    // Sửa số giữ nguyên bản đã ký; xoá văn bản đầu vào xoá luôn bản đã ký.
+    await input(3, 'AGREE').expect(204);
+    expect(await stepInput()).not.toBeNull();
+    await outsider.delete(`/api/reappointments/cases/${caseId}/steps/3/input`).expect(404);
+    await specialist.delete(`/api/reappointments/cases/${caseId}/steps/3/input`).expect(204);
+    const step3 = (await detail()).current.steps[2];
+    expect(step3.inputFile).toBeNull();
+    expect(step3.input.number).toBeNull();
+    await specialist.delete(`/api/reappointments/cases/${caseId}/steps/3/input`).expect(404);
   });
 
   it('bước 3: cấp trên không đồng ý thì không tick; lãnh đạo tạm dừng, mở tiếp', async () => {
@@ -973,6 +982,7 @@ describe('quy trình bổ nhiệm lại', () => {
       new Set([
         'open',
         'step_input',
+        'step_input_delete',
         'step_issue',
         'step_complete',
         'step_reopen',
