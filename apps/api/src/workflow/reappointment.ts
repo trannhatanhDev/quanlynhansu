@@ -13,7 +13,12 @@ export interface StepState {
   status: StepStatusCode;
   needsReview: boolean;
   evidenceCount: number;
-  input: { number: string | null; date: string | null; result: StepResult | null };
+  input: {
+    number: string | null;
+    symbol: string | null;
+    date: string | null;
+    result: StepResult | null;
+  };
   output: { number: string | null; date: string | null };
 }
 

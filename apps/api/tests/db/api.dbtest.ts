@@ -616,7 +616,9 @@ describe('quy trình bổ nhiệm lại', () => {
   const issue = (step: number) =>
     specialist.put(url(step, 'output')).send({ number: `VB-${step}`, date: '2026-12-01' });
   const input = (step: number, result?: string) =>
-    specialist.put(url(step, 'input')).send({ number: `DEN-${step}`, date: '2026-11-20', result });
+    specialist
+      .put(url(step, 'input'))
+      .send({ number: `DEN-${step}`, symbol: 'TTr-KH', date: '2026-11-20', result });
   const complete = (step: number, body: object = {}) =>
     specialist.post(url(step, 'complete')).send(body);
 
@@ -642,7 +644,9 @@ describe('quy trình bổ nhiệm lại', () => {
       )
       .attach(
         'files',
-        makeDocx('<w:p><w:r><w:t>{ho_ten} {so_van_ban_den} {ngay_van_ban_den}</w:t></w:r></w:p>'),
+        makeDocx(
+          '<w:p><w:r><w:t>{ho_ten} {so_van_ban_den} {ky_hieu_van_ban_den} {ngay_van_ban_den}</w:t></w:r></w:p>',
+        ),
         'b2.docx',
       )
       .expect(201);
@@ -721,6 +725,7 @@ describe('quy trình bổ nhiệm lại', () => {
       .expect(200);
     expect(form.body.values).toMatchObject({
       so_van_ban_den: 'DEN-2',
+      ky_hieu_van_ban_den: 'TTr-KH',
       ngay_van_ban_den: '2026-11-20',
     });
     const body = { appointmentId, templateId, caseId, values: form.body.values };

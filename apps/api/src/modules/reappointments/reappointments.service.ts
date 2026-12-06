@@ -143,6 +143,7 @@ function toState(step: CaseRow['steps'][number], evidenceCount: number): StepSta
     evidenceCount,
     input: {
       number: input?.number ?? null,
+      symbol: input?.symbol ?? null,
       date: toIsoOrNull(input?.date ?? null),
       result: (input?.result as StepResult | null) ?? null,
     },
@@ -403,12 +404,22 @@ export async function saveStepInput(
   actor: Actor,
   caseId: number,
   stepNo: number,
-  input: { number: string | null; date: string | null; result: StepResult | null },
+  input: {
+    number: string | null;
+    symbol: string | null;
+    date: string | null;
+    result: StepResult | null;
+  },
 ) {
   await prisma.$transaction(async (tx) => {
     const { row, states, stepId } = await loadCase(tx, actor, caseId);
     const state = assertEditable(row.status, states, stepNo);
-    const data = { number: input.number, date: toDateOrNull(input.date), result: input.result };
+    const data = {
+      number: input.number,
+      symbol: input.symbol,
+      date: toDateOrNull(input.date),
+      result: input.result,
+    };
     const caseStepId = stepId(stepNo);
     const existing = await tx.externalDoc.findFirst({
       where: { caseStepId, kind: 'INPUT', deletedAt: null },

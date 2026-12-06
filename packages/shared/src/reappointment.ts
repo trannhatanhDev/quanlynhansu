@@ -73,6 +73,8 @@ const number = z
 
 export const stepInputSchema = z.object({
   number,
+  /** Ký hiệu văn bản đến, ví dụ "TTr-ĐHSP". */
+  symbol: number,
   date: isoDate.nullish().transform((v) => v ?? null),
   result: z
     .enum(STEP_RESULTS)
@@ -149,7 +151,12 @@ export interface CaseStepDto {
   note: string | null;
   doneBy: string | null;
   doneAt: string | null;
-  input: { number: string | null; date: string | null; result: StepResult | null };
+  input: {
+    number: string | null;
+    symbol: string | null;
+    date: string | null;
+    result: StepResult | null;
+  };
   output: { number: string | null; date: string | null };
   files: StepFileDto[];
   /** Bước trước đã hoàn thành nên được thao tác. */

@@ -36,6 +36,7 @@ export const FIELD_DICTIONARY = {
   so_qd_cu: field('Số quyết định bổ nhiệm hiện tại'),
   ngay_qd_cu: field('Ngày quyết định bổ nhiệm hiện tại', 'date'),
   so_van_ban_den: field('Số văn bản đến'),
+  ky_hieu_van_ban_den: field('Ký hiệu văn bản đến', 'text', false),
   ngay_van_ban_den: field('Ngày văn bản đến', 'date'),
   tu_ngay: field('Từ ngày', 'date'),
   den_ngay: field('Đến ngày', 'date'),

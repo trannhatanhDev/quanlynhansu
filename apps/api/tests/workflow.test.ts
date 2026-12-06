@@ -59,7 +59,7 @@ const make = (statuses: StepStatusCode[]): StepState[] =>
     status: statuses[i] ?? 'NOT_STARTED',
     needsReview: false,
     evidenceCount: 1,
-    input: { number: '1', date: '2026-01-01', result: 'AGREE' as const },
+    input: { number: '1', symbol: 'TTr', date: '2026-01-01', result: 'AGREE' as const },
     output: { number: '2', date: '2026-01-02' },
   }));
 const ok = { confirm: false, note: '' };

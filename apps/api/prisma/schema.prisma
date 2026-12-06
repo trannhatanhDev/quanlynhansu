@@ -451,6 +451,7 @@ model ExternalDoc {
   caseStepId Int       @map("case_step_id")
   kind       String    @db.VarChar(64)
   number     String?   @db.VarChar(64)
+  symbol     String?   @db.VarChar(64)
   date       DateTime? @db.Date
   result     String?   @db.VarChar(191)
   fileId     Int?      @map("file_id")

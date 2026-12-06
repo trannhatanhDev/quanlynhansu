@@ -101,6 +101,7 @@ export function documentRoutes({ prisma, storageDir }: AppContext): Router {
       );
       fromCase = {
         so_van_ban_den: state.input.number ?? '',
+        ky_hieu_van_ban_den: state.input.symbol ?? '',
         ngay_van_ban_den: state.input.date ?? '',
         so_van_ban: state.output.number ?? '',
         ngay_ky: state.output.date ?? '',
