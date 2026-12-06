@@ -28,7 +28,7 @@ const field = (label: string, type: FieldType = 'text', required = true) => ({
 
 export const FIELD_DICTIONARY = {
   ho_ten: field('Họ và tên'),
-  ong_ba: field('Xưng hô (học hàm, học vị)'),
+  ong_ba: field('Ông / Bà'),
   ngay_sinh: field('Ngày sinh', 'date'),
   trinh_do: field('Trình độ (học hàm, học vị)'),
   chuc_vu: field('Chức vụ'),
@@ -55,7 +55,11 @@ export type KnownField = keyof typeof FIELD_DICTIONARY;
 /** Nguồn dữ liệu và ví dụ của từng trường, để hiện ở trang từ điển trong Quản trị. */
 export const FIELD_NOTES: Record<KnownField, { group: string; source: string; example: string }> = {
   ho_ten: { group: 'Hồ sơ cá nhân', source: 'Hồ sơ cá nhân', example: 'Nguyễn Văn A' },
-  ong_ba: { group: 'Hồ sơ cá nhân', source: 'Ô Trình độ của hồ sơ', example: 'PGS. TS.' },
+  ong_ba: {
+    group: 'Hồ sơ cá nhân',
+    source: 'Giới tính của hồ sơ: Nam là Ông, Nữ là Bà; giới tính khác hoặc trống thì chọn tay',
+    example: 'Ông',
+  },
   trinh_do: { group: 'Hồ sơ cá nhân', source: 'Ô Trình độ của hồ sơ', example: 'TS.' },
   ngay_sinh: { group: 'Hồ sơ cá nhân', source: 'Hồ sơ cá nhân', example: '05/12/1975' },
   chuc_vu: { group: 'Lần bổ nhiệm', source: 'Lần bổ nhiệm được chọn', example: 'Trưởng khoa' },

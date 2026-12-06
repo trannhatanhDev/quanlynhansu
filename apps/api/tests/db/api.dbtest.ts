@@ -638,7 +638,7 @@ describe('quy trình bổ nhiệm lại', () => {
   }
 
   beforeAll(async () => {
-    appointmentId = await newAppointment('000000000501');
+    appointmentId = await newAppointment('000000000501', { gender: 'FEMALE' });
     const template = await admin
       .post('/api/templates')
       .field(
@@ -648,7 +648,7 @@ describe('quy trình bổ nhiệm lại', () => {
       .attach(
         'files',
         makeDocx(
-          '<w:p><w:r><w:t>{ho_ten} {so_van_ban_den} {ky_hieu_van_ban_den} {ngay_van_ban_den}</w:t></w:r></w:p>',
+          '<w:p><w:r><w:t>{ho_ten} {ong_ba} {so_van_ban_den} {ky_hieu_van_ban_den} {ngay_van_ban_den}</w:t></w:r></w:p>',
         ),
         'b2.docx',
       )
@@ -731,6 +731,7 @@ describe('quy trình bổ nhiệm lại', () => {
       ky_hieu_van_ban_den: 'TTr-KH',
       // Mẫu không có trường này, form vẫn có ô ký hiệu.
       ky_hieu_van_ban: '',
+      ong_ba: 'Bà',
       ngay_van_ban_den: '2026-11-20',
     });
     const values = { ...form.body.values, ky_hieu_van_ban: 'TTr-ĐHSP' };

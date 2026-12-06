@@ -124,8 +124,8 @@ export function documentRoutes({ prisma, storageDir }: AppContext): Router {
     const { name: signerName, title: signerTitle } = await signer();
     const known: Record<string, string> = {
       ho_ten: person.fullName,
-      // Xưng hô theo học hàm, học vị ghi ở ô Trình độ.
-      ong_ba: person.qualifications ?? '',
+      // Nam là Ông, Nữ là Bà; giới tính khác hoặc chưa ghi thì để trống cho người tạo chọn.
+      ong_ba: person.gender === 'MALE' ? 'Ông' : person.gender === 'FEMALE' ? 'Bà' : '',
       ngay_sinh: toIsoOrNull(person.dob) ?? '',
       trinh_do: person.qualifications ?? '',
       chuc_vu: appointment.position.name,

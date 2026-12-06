@@ -24,8 +24,9 @@ const toStrings = (values: Values) =>
 
 function FieldInput({ field, ...props }: { field: TemplateField; id?: string }) {
   // Xưng hô chọn theo danh mục trình độ.
-  if (field.known && (field.name === 'trinh_do' || field.name === 'ong_ba')) {
-    return <QualificationSelect {...props} />;
+  if (field.known && field.name === 'trinh_do') return <QualificationSelect {...props} />;
+  if (field.known && field.name === 'ong_ba') {
+    return <Select {...props} options={['Ông', 'Bà'].map((value) => ({ value, label: value }))} />;
   }
   if (field.type === 'date') return <DateField {...props} />;
   if (field.type === 'number') return <InputNumber {...props} style={{ width: '100%' }} />;
