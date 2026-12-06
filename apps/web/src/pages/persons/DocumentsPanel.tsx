@@ -378,22 +378,12 @@ export function DocumentTable({
   );
 }
 
+/** Văn bản đã tạo của hồ sơ. Việc tạo văn bản đi chỉ thực hiện trong các bước của quy trình. */
 export function DocumentsPanel({ person, editable }: { person: PersonDetail; editable: boolean }) {
-  const [creating, setCreating] = useState(false);
   const { data, isLoading } = useQuery({
     queryKey: ['documents', person.id],
     queryFn: () => api.get<DocumentDto[]>(`/documents?personId=${person.id}`),
   });
 
-  return (
-    <>
-      {editable && (
-        <Button type="primary" onClick={() => setCreating(true)} style={{ marginBottom: 16 }}>
-          Tạo văn bản
-        </Button>
-      )}
-      <DocumentTable documents={data} loading={isLoading} canConvert={editable} />
-      {creating && <CreateDocumentModal person={person} onClose={() => setCreating(false)} />}
-    </>
-  );
+  return <DocumentTable documents={data} loading={isLoading} canConvert={editable} />;
 }
