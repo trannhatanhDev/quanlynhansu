@@ -1,0 +1,19 @@
+# Reverse proxy HTTPS: Caddy tự xin và gia hạn chứng chỉ Let's Encrypt cho APP_DOMAIN.
+# Điều kiện: DNS của APP_DOMAIN trỏ về máy chủ, cổng 80 và 443 mở.
+{$APP_DOMAIN} {
+	encode zstd gzip
+
+	# Khớp giới hạn tải lên của nginx (tối đa 10 file, mỗi file 20 MB).
+	request_body {
+		max_size 205MB
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "same-origin"
+		-Server
+	}
+
+	reverse_proxy web:80
+}

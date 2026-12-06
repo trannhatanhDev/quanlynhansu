@@ -1,0 +1,27 @@
+# Ghi đè cho máy chủ thật: thêm Caddy (HTTPS) phía trước web.
+# Chạy: docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build mysql api web caddy
+# (không chạy mailpit, đó là máy chủ thư giả để phát triển). Xem docs/TRIEN-KHAI.md.
+services:
+  web:
+    # Chỉ Caddy truy cập web trong mạng nội bộ Docker; cổng 8080 chỉ mở trên localhost của máy chủ.
+    ports: !override
+      - '127.0.0.1:${WEB_PORT:-8080}:80'
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    environment:
+      APP_DOMAIN: ${APP_DOMAIN:?Thiếu APP_DOMAIN trong .env}
+    ports:
+      - '80:80'
+      - '443:443'
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - web
+
+volumes:
+  caddy_data:
+  caddy_config:
