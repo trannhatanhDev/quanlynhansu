@@ -1177,7 +1177,7 @@ describe('bước 5: hội nghị, phiếu, tổng hợp', () => {
       co_mat: '18',
       dong_y: '15',
       ty_le_dong_y: '83,33%',
-      mau_so_ty_le: 'Số có mặt',
+      mau_so_ty_le: 'số có mặt',
       ket_luan_hoi_nghi: 'Trên 50%',
     });
     const body = { appointmentId, templateId, caseId, stepNo: 5, values: form.body.values };
@@ -1198,7 +1198,7 @@ describe('bước 5: hội nghị, phiếu, tổng hợp', () => {
       .expect(200);
     const text = textOf(download.body as Buffer);
     expect(text).toContain(
-      'Hội nghị cán bộ chủ chốt|08 giờ 30 phút, ngày 05/12/2026|Phòng họp A|18|15|83,33%|Số có mặt|Trên 50%',
+      'Hội nghị cán bộ chủ chốt|08 giờ 30 phút, ngày 05/12/2026|Phòng họp A|18|15|83,33%|số có mặt|Trên 50%',
     );
     expect(text).toContain(
       '1Chủ Trì MộtTrưởng khoa2Thư Ký HaiTrưởng khoa3Thành Viên BaTrưởng khoa',

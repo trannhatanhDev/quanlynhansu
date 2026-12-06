@@ -76,12 +76,13 @@ Quy tắc chung:
 - Tick Hoàn thành bước 8 (bắt buộc đã nhập số, ngày quyết định) → tự tạo bản ghi bổ nhiệm mới trong lịch sử, cập nhật ngày hết nhiệm kỳ.
 
 ### 4.3. Bước 5: hội nghị và phiếu
-- Danh sách hội nghị cấu hình được, lấy theo Kế hoạch. Mặc định: (a) hội nghị cán bộ chủ chốt; (b) ý kiến cấp ủy bằng văn bản; (c) tập thể lãnh đạo.
-- Mỗi hội nghị: thời gian, địa điểm, chủ trì, thư ký, thành phần, ban kiểm phiếu.
+- Danh sách hội nghị cấu hình được, lấy theo Kế hoạch (**Quản trị → Loại hội nghị**). Mặc định: (a) hội nghị cán bộ chủ chốt; (b) ý kiến cấp ủy bằng văn bản; (c) tập thể lãnh đạo. Không bắt buộc đủ 3 loại: mỗi hồ sơ thêm các hội nghị theo Kế hoạch, một loại có thể họp nhiều lần.
+- Mỗi hội nghị: thời gian, địa điểm, chủ trì, thư ký, thành phần, ban kiểm phiếu. Thành phần và ban kiểm phiếu **chọn từ hồ sơ cá nhân** (liên kết `personId`, lưu kèm họ tên, chức vụ tại thời điểm họp); hồ sơ cá nhân sẽ mở rộng cho toàn bộ viên chức của trường, kể cả người không giữ chức vụ bổ nhiệm.
 - Số liệu phiếu: triệu tập, có mặt, phát ra, thu về, hợp lệ, không hợp lệ, đồng ý, không đồng ý.
 - Kiểm tra: có mặt ≤ triệu tập; thu về ≤ phát ra; hợp lệ + không hợp lệ = thu về; đồng ý + không đồng ý = hợp lệ.
-- Tỷ lệ đồng ý: hội nghị (a) tính trên số **có mặt**; (c) tính trên số **được triệu tập**.
-- Phân loại `>50%`, `=50%`, `<50%`; cách xử lý khác nhau giữa các hội nghị. App gợi ý, người dùng xác nhận.
+- Tỷ lệ đồng ý: hội nghị (a) và ý kiến cấp ủy (b) tính trên số **có mặt**; (c) tính trên số **được triệu tập**. Mẫu số là thuộc tính của loại hội nghị; loại do người dùng thêm có thể chưa quy định (khi đó chỉ xác nhận kết luận tay).
+- Phân loại `>50%`, `=50%`, `<50%`: app gợi ý, người dùng xác nhận kết luận. `=50%` và `<50%` **chỉ cảnh báo** (ở danh sách hội nghị và khi tick Hoàn thành, phải ghi lý do), không chặn.
+- Bước 5 đủ kết quả khi mọi hội nghị đã có số liệu phiếu và kết luận được xác nhận; thiếu thì cảnh báo, vẫn tick được khi ghi lý do. Văn bản đầu vào của bước là báo cáo tự đánh giá (Kế hoạch là đầu ra của bước 4).
 - `TH05`: một bảng gồm mọi hội nghị, số phiếu, tỷ lệ, kết luận; xuất theo định dạng mẫu đã import (Word hoặc Excel), kèm nút xuất dữ liệu ra Excel.
 
 ### 4.4. Thời hạn và cảnh báo
@@ -176,6 +177,7 @@ Không xóa cứng; dùng `deleted_at`.
 - Lưu `data_snapshot` và phiên bản mẫu để tái tạo được.
 - Xưng hô trong văn bản dùng học hàm, học vị (PGS. TS., TS., ThS.), chọn ở ô Trình độ của hồ sơ theo danh mục trình độ do người có quyền quản lý danh mục tự quản lý ở trang Quản trị (khởi tạo: `PGS.TS., TS., ThS, KS, CN`; không gõ tự do; đổi tên thì hồ sơ đổi theo; chỉ ngừng sử dụng, không xóa); điền cho `{trinh_do}` và `{ong_ba}`. `{ngay_thang_ky}` cho dòng "ngày … tháng … năm …".
 - Người ký, chức vụ người ký: mặc định lấy từ cấu hình, sửa được khi tạo văn bản.
+- **Bảng lặp** (bước 5): chỉ nhận các bảng có sẵn, dữ liệu do hệ thống điền: `{#thanh_phan}`, `{#ban_kiem_phieu}` (cột `stt, ho_ten, chuc_vu, vai_tro`) cho biên bản của một hội nghị; `{#hoi_nghi}` (cột `stt, loai_hoi_nghi, thoi_gian_hop, dia_diem, trieu_tap, co_mat, phat_ra, thu_ve, hop_le, khong_hop_le, dong_y, khong_dong_y, ty_le_dong_y, ket_luan_hoi_nghi`) cho bảng tổng hợp `TH05`. Trong Word đặt `{#ten}` ở ô đầu, `{/ten}` ở ô cuối của dòng bảng; trong Excel đặt trên cùng một dòng. Mẫu dùng bảng hoặc cột lạ bị từ chối khi import. Mẫu có trường của một hội nghị (`{loai_hoi_nghi}`, `{co_mat}`, …) hoặc bảng `thanh_phan`, `ban_kiem_phieu` thì khi tạo văn bản phải chọn hội nghị.
 - Từ điển trường ban đầu: `ho_ten, ong_ba, ngay_sinh, trinh_do, chuc_vu, don_vi, so_qd_cu, ngay_qd_cu, so_van_ban_den, ngay_van_ban_den, tu_ngay, den_ngay, thoi_han, so_van_ban, ngay_ky, nguoi_ky, chuc_vu_nguoi_ky`.
 
 ## 7. Màn hình

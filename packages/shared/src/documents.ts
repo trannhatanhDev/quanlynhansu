@@ -237,7 +237,7 @@ export const FIELD_NOTES: Record<KnownField, { group: string; source: string; ex
   mau_so_ty_le: {
     group: 'Hội nghị (bước 5)',
     source: 'Quản trị → Loại hội nghị',
-    example: 'Số có mặt',
+    example: 'số có mặt',
   },
   ket_luan_hoi_nghi: {
     group: 'Hội nghị (bước 5)',

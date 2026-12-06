@@ -39,7 +39,7 @@ export function meetingValues(m: MeetingDto): Record<string, string> {
     dong_y: num(vote?.agree),
     khong_dong_y: num(vote?.disagree),
     ty_le_dong_y: vote ? formatRatio(agreeRatio(vote, m.ratioBase)) : '',
-    mau_so_ty_le: m.ratioBase ? VOTE_BASE_LABELS[m.ratioBase] : '',
+    mau_so_ty_le: m.ratioBase ? VOTE_BASE_LABELS[m.ratioBase].toLowerCase() : '',
     ket_luan_hoi_nghi: vote?.conclusion ? VOTE_CONCLUSION_LABELS[vote.conclusion] : '',
   };
 }
