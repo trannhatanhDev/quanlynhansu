@@ -250,6 +250,8 @@ export const alertSettingsSchema = z
     notifyDueDays: days,
     decisionWorkingDays: z.number().int().min(0).max(30),
     holidays: z.array(z.string().refine(isValidIsoDate, 'Ngày nghỉ không hợp lệ')).max(200),
+    /** Số người kế cận tối thiểu cho mỗi chức vụ (cảnh báo khi thiếu). */
+    minSuccessors: z.number().int().min(0).max(20).default(1),
   })
   .refine((v) => validLevels(v.levels), {
     path: ['levels'],

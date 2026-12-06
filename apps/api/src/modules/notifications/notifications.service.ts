@@ -1,7 +1,13 @@
-import { ALERT_FLAG_LABELS, ALERT_LEVEL_LABELS, formatVietnameseDate } from '@qlns/shared';
+import {
+  ALERT_FLAG_LABELS,
+  ALERT_LEVEL_LABELS,
+  formatVietnameseDate,
+  type RoleCode,
+} from '@qlns/shared';
 import type { PrismaClient } from '../../generated/prisma/client.js';
 import { todayIso } from '../../lib/date.js';
-import { expandUnits } from '../auth/access.js';
+import { expandUnits, resolvePermissions } from '../auth/access.js';
+import { listByPosition, resolveTerm } from '../planning/planning.overview.js';
 import type { Actor } from '../../lib/context.js';
 import { alertRows } from '../dashboard/dashboard.service.js';
 
@@ -15,7 +21,15 @@ export async function runAlertJob(prisma: PrismaClient, today = todayIso()) {
   const [users, units] = await Promise.all([
     prisma.user.findMany({
       where: { active: true, deletedAt: null, role: { code: { in: [...NOTIFY_ROLES] } } },
-      include: { managedUnits: true },
+      include: {
+        managedUnits: true,
+        role: {
+          include: {
+            permissions: { where: { allow: true, deletedAt: null }, include: { permission: true } },
+          },
+        },
+        permissions: { where: { deletedAt: null }, include: { permission: true } },
+      },
     }),
     prisma.unit.findMany({ where: { deletedAt: null }, select: { id: true, parentId: true } }),
   ]);
@@ -31,6 +45,7 @@ export async function runAlertJob(prisma: PrismaClient, today = todayIso()) {
       unitScope: scope,
     } as unknown as Actor;
     const rows = await alertRows(prisma, actor, {}, today);
+    created += await planningGapNotifications(prisma, user, actor);
     for (const row of rows) {
       const keys: { key: string; title: string }[] = [];
       if (row.level) {
@@ -64,6 +79,53 @@ export async function runAlertJob(prisma: PrismaClient, today = todayIso()) {
     }
   }
   return { users: users.length, created };
+}
+
+/** Cảnh báo chức vụ chưa có người kế cận: chỉ gửi người có quyền xem quy hoạch, trong phạm vi đơn vị. */
+async function planningGapNotifications(
+  prisma: PrismaClient,
+  user: {
+    id: number;
+    role: { code: string; permissions: { permission: { resource: string; action: string } }[] };
+    permissions: { allow: boolean; permission: { resource: string; action: string } }[];
+  },
+  actor: Actor,
+): Promise<number> {
+  const effective = resolvePermissions(
+    user.role.code as RoleCode,
+    user.role.permissions.map((rp) => `${rp.permission.resource}:${rp.permission.action}`),
+    user.permissions.map((up) => ({
+      code: `${up.permission.resource}:${up.permission.action}`,
+      allow: up.allow,
+    })),
+  );
+  if (!effective.has('planning:view')) return 0;
+  const termId = await resolveTerm(prisma, undefined);
+  if (!termId) return 0;
+  const term = await prisma.planningTerm.findUnique({ where: { id: termId } });
+  let created = 0;
+  const positions = await listByPosition(prisma, actor, { termId });
+  // Chưa có dữ liệu quy hoạch nào trong nhiệm kỳ thì chưa dùng tính năng này: không cảnh báo hàng loạt.
+  if (positions.every((r) => r.successors.length === 0)) return 0;
+  for (const row of positions.filter((r) => r.gap)) {
+    const dedupeKey = `planning-gap:${termId}:${row.positionId}:${row.unitId}`;
+    const exists = await prisma.notification.findUnique({
+      where: { userId_dedupeKey: { userId: user.id, dedupeKey } },
+    });
+    if (exists) continue;
+    await prisma.notification.create({
+      data: {
+        userId: user.id,
+        type: 'PLANNING_GAP',
+        title: `Chưa có người kế cận: ${row.positionName}, ${row.unitName}`,
+        content: `Nhiệm kỳ quy hoạch ${term?.name ?? ''}: chức vụ đang có người giữ nhưng chưa có người được quy hoạch.`,
+        link: '/quy-hoach',
+        dedupeKey,
+      },
+    });
+    created++;
+  }
+  return created;
 }
 
 let timer: NodeJS.Timeout | undefined;

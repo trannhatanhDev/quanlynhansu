@@ -18,6 +18,7 @@ import type { Actor } from '../../lib/context.js';
 import { todayIso, toIso, toIsoOrNull } from '../../lib/date.js';
 import { addMonths } from '../../rules/eligibility.js';
 import { expandUnits } from '../auth/access.js';
+import { listPlannings } from '../planning/planning.service.js';
 import { findViewable, viewableWhere } from '../persons/persons.service.js';
 
 export interface DashboardFilters {
@@ -312,7 +313,11 @@ export async function personTimeline(prisma: PrismaClient, actor: Actor, personI
       .filter((f) => f.ownerId === a.id)
       .map((f) => ({ id: f.id, originalName: f.originalName })),
   }));
-  return { personName: person.fullName, items, gaps: timelineGaps(items) };
+  // Quy hoạch là dữ liệu nhạy cảm: chỉ hiện với người có quyền xem quy hoạch.
+  const plannings = actor.permissions.has('planning:view')
+    ? await listPlannings(prisma, personId)
+    : [];
+  return { personName: person.fullName, items, gaps: timelineGaps(items), plannings };
 }
 
 export function parseFilters(query: Record<string, unknown>): DashboardFilters {

@@ -594,6 +594,16 @@ describe('Excel', () => {
     await admin
       .post('/api/plannings')
       .send({ personId: created.body.id, ...planning })
+      .expect(409);
+    const secondTerm = (
+      await admin
+        .post('/api/planning-terms')
+        .send({ name: '2040-2045', fromYear: 2040, toYear: 2045, active: true })
+        .expect(201)
+    ).body.id;
+    await admin
+      .post('/api/plannings')
+      .send({ personId: created.body.id, ...planning, termId: secondTerm })
       .expect(201);
     await admin.delete(`/api/plannings/${planningId}`).expect(204);
     expect(
@@ -1873,5 +1883,237 @@ describe('nhật ký hệ thống', () => {
     });
     expect(exported).not.toBeNull();
     await specialist.get('/api/audit-logs/export').expect(403);
+  });
+});
+
+describe('quản lý quy hoạch theo nhiệm kỳ', () => {
+  const tinyPdf = Buffer.from('%PDF-1.7\nquyết định phê duyệt quy hoạch');
+  let termId = 0;
+  let positionA = 0;
+  let unitId = 0;
+  const ids2: Record<string, number> = {};
+  const person = async (nationalId: string, name: string) =>
+    (
+      await admin
+        .post('/api/persons')
+        .send({
+          person: { nationalId, fullName: name, unitId, gender: 'MALE', dob: '1985-01-01' },
+          appointment: {
+            positionId: positionA,
+            unitId,
+            startDate: '2022-01-10',
+            endDate: '2027-01-10',
+            decisionNo: 'QĐ-X',
+            decisionDate: '2022-01-05',
+          },
+        })
+        .expect(201)
+    ).body;
+  const planningBody = (personId: number, extra: object = {}) => ({
+    personId,
+    positionId: positionA,
+    unitId,
+    termId,
+    decisionNo: '9',
+    decisionSymbol: 'QĐ-ĐU',
+    decisionDate: '2026-01-02',
+    ...extra,
+  });
+  const q = (extra = '') => `termId=${termId}&unitId=${unitId}${extra}`;
+
+  beforeAll(async () => {
+    unitId = (
+      await prisma.unit.create({
+        data: { name: 'Khoa Quy Hoạch', shortName: 'KQH', parentId: ids.school },
+      })
+    ).id;
+    positionA = (await prisma.position.create({ data: { code: 'QH1', name: 'Trưởng ngành QH' } }))
+      .id;
+    termId = (
+      await admin
+        .post('/api/planning-terms')
+        .send({ name: '2031-2036', fromYear: 2031, toYear: 2036, active: true })
+        .expect(201)
+    ).body.id;
+    const a = await person('000000000901', 'Người Đang Giữ');
+    const b = await person('000000000902', 'Người Kế Cận Một');
+    ids2.holder = a.id;
+    ids2.successor = b.id;
+  });
+
+  it('chức vụ có người giữ mà chưa ai được quy hoạch thì cảnh báo chưa có người kế cận', async () => {
+    await specialist.get(`/api/plannings/by-position?${q()}`).expect(403);
+    const before = (await manager.get(`/api/plannings/by-position?${q()}`).expect(200)).body;
+    const row = before.find((r: { positionId: number }) => r.positionId === positionA);
+    expect(row.holders.length).toBe(2);
+    expect(row.successors).toHaveLength(0);
+    expect(row.gap).toBe(true);
+    expect((await manager.get(`/api/plannings/summary?${q()}`).expect(200)).body.gaps).toBe(1);
+  });
+
+  it('thêm quy hoạch, hết cảnh báo; trùng bị chặn; trạng thái ảnh hưởng', async () => {
+    const created = await admin
+      .post('/api/plannings')
+      .send(planningBody(ids2.successor!))
+      .expect(201);
+    ids2.planning = created.body.id;
+    const pos = (await manager.get(`/api/plannings/by-position?${q()}`).expect(200)).body;
+    expect(pos.find((r: { positionId: number }) => r.positionId === positionA).gap).toBe(false);
+    await admin.post('/api/plannings').send(planningBody(ids2.successor!)).expect(409);
+    // Đưa ra khỏi quy hoạch: lại thiếu người kế cận.
+    await admin
+      .post(`/api/plannings/${ids2.planning}/status`)
+      .send({ status: 'REMOVED' })
+      .expect(204);
+    await manager
+      .post(`/api/plannings/${ids2.planning}/status`)
+      .send({ status: 'ADDED' })
+      .expect(403);
+    await admin.post(`/api/plannings/${ids2.planning}/status`).send({ status: 'SAI' }).expect(400);
+    const summary = (await manager.get(`/api/plannings/summary?${q()}`).expect(200)).body;
+    expect(summary.gaps).toBe(1);
+    expect(summary.byStatus.find((s: { status: string }) => s.status === 'REMOVED').count).toBe(1);
+    await admin
+      .post(`/api/plannings/${ids2.planning}/status`)
+      .send({ status: 'ADDED' })
+      .expect(204);
+    expect((await manager.get(`/api/plannings/summary?${q()}`).expect(200)).body.gaps).toBe(0);
+  });
+
+  it('xem theo người, lọc, gợi ý chuyển đã bổ nhiệm khi đang giữ đúng chức vụ', async () => {
+    const list = (await manager.get(`/api/plannings/by-person?${q()}`).expect(200)).body;
+    expect(list).toHaveLength(1);
+    // Người được quy hoạch đang giữ đúng chức vụ, đơn vị đó nên có gợi ý.
+    expect(list[0]).toMatchObject({
+      fullName: 'Người Kế Cận Một',
+      status: 'ADDED',
+      appointedMatch: true,
+    });
+    expect(
+      (await manager.get(`/api/plannings/by-person?${q('&status=PLANNED')}`).expect(200)).body,
+    ).toHaveLength(0);
+    expect(
+      (await manager.get(`/api/plannings/by-person?${q('&q=Kế')}`).expect(200)).body,
+    ).toHaveLength(1);
+    await manager.get('/api/plannings/by-person?termId=abc').expect(400);
+    await manager.get('/api/plannings/by-person?status=SAI').expect(400);
+    // Người ngoài phạm vi đơn vị không thấy.
+    // Đăng nhập lại: phiên của outsider đã đăng xuất ở phần kiểm thử nhật ký.
+    const other = await loginAs('ngoai');
+    await other.get(`/api/plannings/by-person?${q()}`).expect(403);
+  });
+
+  it('file minh chứng quy hoạch: chỉ người có quyền quy hoạch', async () => {
+    const url = `/api/plannings/${ids2.planning}/files`;
+    await specialist.post(url).attach('files', tinyPdf, 'qd.pdf').expect(403);
+    await manager.post(url).attach('files', tinyPdf, 'qd.pdf').expect(403);
+    await admin.post(url).attach('files', tinyPdf, 'Quyết định phê duyệt.pdf').expect(201);
+    const files = (await manager.get(url).expect(200)).body;
+    expect(files).toHaveLength(1);
+    const download = await manager.get(`/api/files/${files[0].id}`).buffer(true).expect(200);
+    expect(Buffer.from(download.body).equals(tinyPdf)).toBe(true);
+    await specialist.get(`/api/files/${files[0].id}`).expect(403);
+    await manager.delete(`/api/files/${files[0].id}`).expect(403);
+    const list = (await manager.get(`/api/plannings/by-person?${q()}`).expect(200)).body;
+    expect(list[0].fileCount).toBe(1);
+    await admin.delete(`/api/files/${files[0].id}`).expect(204);
+  });
+
+  it('nhập Excel: xem trước không ghi, báo lỗi từng dòng, nhập thật dòng hợp lệ', async () => {
+    const third = await person('000000000903', 'Người Kế Cận Hai');
+    const workbook = new ExcelJS.Workbook();
+    const sheet = workbook.addWorksheet('Quy hoạch');
+    sheet.addRow(['CCCD', 'Chức vụ', 'Đơn vị', 'Nhiệm kỳ', 'Số', 'Ký hiệu', 'Ngày', 'Trạng thái']);
+    sheet.addRow([
+      '000000000903',
+      'QH1',
+      'KQH',
+      '2031-2036',
+      '21',
+      'QĐ-ĐU',
+      '05/03/2026',
+      'Đang quy hoạch',
+    ]);
+    sheet.addRow(['000000000903', 'QH1', 'KQH', '2031-2036', '', '', '', '']); // trùng dòng 2 khi nhập thật
+    sheet.addRow(['000000000999', 'QH1', 'KQH', '2031-2036', '', '', '', '']);
+    sheet.addRow(['000000000902', 'KHONG-CO', 'KQH', '2031-2036', '', '', '', '']);
+    sheet.addRow(['000000000902', 'QH1', 'KQH', '2031-2036', '', '', '31/02/2026', '']);
+    const buffer = Buffer.from(await workbook.xlsx.writeBuffer());
+    const preview = (
+      await admin.post('/api/plannings/import').attach('files', buffer, 'qh.xlsx').expect(200)
+    ).body;
+    expect(preview).toMatchObject({ committed: false, created: 1, failed: 4 });
+    expect(await prisma.planning.count({ where: { personId: third.id } })).toBe(0);
+    const real = (
+      await admin
+        .post('/api/plannings/import?commit=true')
+        .attach('files', buffer, 'qh.xlsx')
+        .expect(200)
+    ).body;
+    // Dòng 3 cùng người, chức vụ, nhiệm kỳ với dòng 2 nên bị coi là trùng khi nhập thật.
+    expect(real).toMatchObject({ committed: true, created: 1, failed: 4 });
+    expect(real.rows[1].messages[0]).toContain('Đã có quy hoạch');
+    const saved = await prisma.planning.findFirstOrThrow({ where: { personId: third.id } });
+    expect(saved).toMatchObject({ decisionNo: '21', decisionSymbol: 'QĐ-ĐU', status: 'PLANNED' });
+    await specialist.post('/api/plannings/import').attach('files', buffer, 'qh.xlsx').expect(403);
+    await specialist.get('/api/plannings/import-template').expect(403);
+    await admin.get('/api/plannings/import-template').expect(200);
+  });
+
+  it('xuất Excel và xem danh sách đều được ghi nhật ký; timeline hiện quy hoạch cho người được xem', async () => {
+    const res = await manager
+      .get(`/api/plannings/export?${q()}`)
+      .buffer(true)
+      .parse((r, done) => {
+        const chunks: Buffer[] = [];
+        r.on('data', (c: Buffer) => chunks.push(c));
+        r.on('end', () => done(null, Buffer.concat(chunks)));
+      })
+      .expect(200);
+    const workbook = new ExcelJS.Workbook();
+    await workbook.xlsx.load(res.body as ExcelJS.Buffer);
+    expect(workbook.getWorksheet('Theo người')!.rowCount).toBe(3);
+    expect(workbook.getWorksheet('Theo chức vụ')!.rowCount).toBeGreaterThan(1);
+    await specialist.get(`/api/plannings/export?${q()}`).expect(403);
+    const actions = await prisma.auditLog.findMany({
+      where: { resource: 'planning' },
+      select: { action: true },
+    });
+    const set = new Set(actions.map((a) => a.action));
+    for (const action of ['view_list', 'view_summary', 'export', 'update_status', 'import']) {
+      expect(set.has(action), action).toBe(true);
+    }
+    const withPlanning = (
+      await manager.get(`/api/dashboard/timeline/${ids2.successor}`).expect(200)
+    ).body;
+    expect(withPlanning.plannings).toHaveLength(1);
+    const without = (await specialist.get(`/api/dashboard/timeline/${ids2.successor}`).expect(200))
+      .body;
+    expect(without.plannings).toEqual([]);
+  });
+
+  it('job cảnh báo: thông báo chức vụ thiếu người kế cận cho người có quyền xem quy hoạch', async () => {
+    // Nhiệm kỳ mặc định là nhiệm kỳ đang dùng chứa năm hiện tại.
+    const current = await prisma.planningTerm.findFirstOrThrow({ where: { name: '2025-2030' } });
+    const created = await admin
+      .post('/api/plannings')
+      .send(planningBody(ids2.successor!, { termId: current.id }))
+      .expect(201);
+    await admin
+      .post(`/api/plannings/${created.body.id}/status`)
+      .send({ status: 'REMOVED' })
+      .expect(204);
+    await admin.post('/api/dashboard/run-alert-job').expect(200);
+    const mine = (await manager.get('/api/notifications').expect(200)).body.items;
+    expect(
+      mine.some(
+        (n: { title: string }) =>
+          n.title === 'Chưa có người kế cận: Trưởng ngành QH, Khoa Quy Hoạch',
+      ),
+    ).toBe(true);
+    const others = (await specialist.get('/api/notifications').expect(200)).body.items;
+    expect(others.some((n: { title: string }) => n.title.includes('Chưa có người kế cận'))).toBe(
+      false,
+    );
   });
 });

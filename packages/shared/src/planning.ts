@@ -69,3 +69,87 @@ export interface PlanningDto {
   decisionDate: string | null;
   status: PlanningStatusCode;
 }
+
+// ---------------------------------------------------------------------------
+// Quản lý quy hoạch theo nhiệm kỳ (P6b)
+// ---------------------------------------------------------------------------
+
+/** Số người kế cận tối thiểu mặc định của một chức vụ (cấu hình được). */
+export const DEFAULT_MIN_SUCCESSORS = 1;
+
+/** Trạng thái được tính là người kế cận còn hiệu lực. */
+export const ACTIVE_PLANNING_STATUSES: readonly PlanningStatusCode[] = ['PLANNED', 'ADDED'];
+
+/**
+ * Chức vụ chưa có người kế cận: đang có người giữ nhưng số người đang quy hoạch hoặc bổ sung
+ * quy hoạch (trong nhiệm kỳ quy hoạch đang xem) ít hơn mức tối thiểu.
+ */
+export function lacksSuccessor(
+  holders: number,
+  successors: readonly PlanningStatusCode[],
+  min: number = DEFAULT_MIN_SUCCESSORS,
+): boolean {
+  if (holders === 0) return false;
+  return successors.filter((s) => ACTIVE_PLANNING_STATUSES.includes(s)).length < min;
+}
+
+/** Nhiệm kỳ mặc định khi xem: nhiệm kỳ đang dùng chứa năm hiện tại, nếu không có thì nhiệm kỳ mới nhất. */
+export function defaultTermId(
+  terms: readonly { id: number; fromYear: number; toYear: number; active: boolean }[],
+  year: number,
+): number | null {
+  const usable = terms.filter((t) => t.active);
+  const current = usable.find((t) => t.fromYear <= year && year <= t.toYear);
+  if (current) return current.id;
+  return [...usable].sort((a, b) => b.fromYear - a.fromYear)[0]?.id ?? null;
+}
+
+export interface PlanningRowDto extends PlanningDto {
+  personId: number;
+  fullName: string;
+  fileCount: number;
+  /** Người này đang giữ đúng chức vụ, đơn vị đó: gợi ý chuyển sang "Đã bổ nhiệm". */
+  appointedMatch: boolean;
+}
+
+export interface PlanningPositionRow {
+  positionId: number;
+  positionName: string;
+  unitId: number;
+  unitName: string;
+  holders: { personId: number; fullName: string; endDate: string }[];
+  successors: {
+    planningId: number;
+    personId: number;
+    fullName: string;
+    status: PlanningStatusCode;
+    decisionNo: string | null;
+    decisionSymbol: string | null;
+    decisionDate: string | null;
+  }[];
+  /** Chưa có người kế cận. */
+  gap: boolean;
+}
+
+export interface PlanningSummary {
+  termId: number | null;
+  total: number;
+  byStatus: { status: PlanningStatusCode; count: number }[];
+  /** Số chức vụ đang có người giữ nhưng thiếu người kế cận. */
+  gaps: number;
+  positions: number;
+  minSuccessors: number;
+}
+
+export interface PlanningImportRow {
+  row: number;
+  nationalId: string;
+  action: 'CREATE' | 'ERROR';
+  messages: string[];
+}
+export interface PlanningImportResult {
+  committed: boolean;
+  created: number;
+  failed: number;
+  rows: PlanningImportRow[];
+}

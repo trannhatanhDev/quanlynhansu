@@ -26,6 +26,7 @@ export async function createPlanning(
   if (!position) throw new AppError(400, 'UNKNOWN_POSITION', 'Chức vụ quy hoạch không hợp lệ.');
   if (!unit) throw new AppError(400, 'UNKNOWN_UNIT', 'Đơn vị quy hoạch không tồn tại.');
   if (!term) throw new AppError(400, 'UNKNOWN_TERM', 'Nhiệm kỳ quy hoạch không hợp lệ.');
+  await assertNotDuplicate(db, personId, input);
   const created = await db.planning.create({
     data: {
       personId,
@@ -46,6 +47,32 @@ export async function createPlanning(
     ip: actor.ip,
   });
   return created.id;
+}
+
+/** Cùng người, chức vụ, đơn vị, nhiệm kỳ chỉ có một bản ghi quy hoạch. */
+async function assertNotDuplicate(
+  db: Db,
+  personId: number,
+  input: PlanningInput,
+  exceptId?: number,
+) {
+  const duplicate = await db.planning.findFirst({
+    where: {
+      personId,
+      positionId: input.positionId,
+      unitId: input.unitId,
+      termId: input.termId,
+      deletedAt: null,
+      ...(exceptId && { id: { not: exceptId } }),
+    },
+  });
+  if (duplicate) {
+    throw new AppError(
+      409,
+      'DUPLICATE',
+      'Đã có quy hoạch này trong hồ sơ (cùng chức vụ, đơn vị, nhiệm kỳ).',
+    );
+  }
 }
 
 async function assertRefs(
@@ -86,6 +113,7 @@ export async function updatePlanning(db: Db, actor: Actor, id: number, input: Pl
   requireWrite(actor);
   const row = await findEditablePlanning(db, actor, id);
   await assertRefs(db, input, row);
+  await assertNotDuplicate(db, row.personId, input, id);
   await db.planning.update({
     where: { id },
     data: {

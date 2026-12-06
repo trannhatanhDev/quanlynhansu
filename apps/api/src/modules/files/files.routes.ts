@@ -24,7 +24,7 @@ const toDto = (f: Prisma.StoredFileGetPayload<{ include: typeof include }>): Fil
 });
 
 /** Kiểm tra, ghi file lên đĩa và vào CSDL; lỗi thì dọn file đã ghi. */
-async function storeUploads(
+export async function storeUploads(
   { prisma, storageDir }: AppContext,
   req: Request,
   ownerType: FileOwnerType,
@@ -175,7 +175,12 @@ export function fileRoutes({ prisma, storageDir }: AppContext): Router {
 
   const findFile = async (actor: Actor, id: number, forEdit: boolean) => {
     const file = await prisma.storedFile.findFirst({ where: { id, deletedAt: null } });
-    if (!file || (file.ownerType !== 'PERSON' && file.ownerType !== 'APPOINTMENT')) {
+    if (
+      !file ||
+      (file.ownerType !== 'PERSON' &&
+        file.ownerType !== 'APPOINTMENT' &&
+        file.ownerType !== 'PLANNING')
+    ) {
       throw new AppError(404, 'NOT_FOUND', 'Không tìm thấy file.');
     }
     // File của lần bổ nhiệm thuộc về người được bổ nhiệm.
@@ -186,6 +191,20 @@ export function fileRoutes({ prisma, storageDir }: AppContext): Router {
       });
       if (!appointment) throw new AppError(404, 'NOT_FOUND', 'Không tìm thấy file.');
       personId = appointment.personId;
+    }
+    if (forEdit && file.ownerType !== 'PLANNING' && !actor.permissions.has('person:write')) {
+      throw new AppError(403, 'FORBIDDEN', 'Bạn không có quyền thực hiện thao tác này.');
+    }
+    if (file.ownerType === 'PLANNING') {
+      // File quy hoạch là dữ liệu nhạy cảm: cần quyền riêng về quy hoạch.
+      const planning = await prisma.planning.findFirst({
+        where: { id: file.ownerId, deletedAt: null },
+      });
+      if (!planning) throw new AppError(404, 'NOT_FOUND', 'Không tìm thấy file.');
+      if (!actor.permissions.has(forEdit ? 'planning:write' : 'planning:view')) {
+        throw new AppError(403, 'FORBIDDEN', 'Bạn không có quyền thực hiện thao tác này.');
+      }
+      personId = planning.personId;
     }
     await (forEdit ? findEditable : findViewable)(prisma, actor, personId);
     return { ...file, personId };
@@ -214,7 +233,11 @@ export function fileRoutes({ prisma, storageDir }: AppContext): Router {
     );
   });
 
-  router.delete('/:id', requirePermission('person:write'), async (req, res) => {
+  router.delete('/:id', async (req, res) => {
+    const { permissions } = actorOf(req);
+    if (!permissions.has('person:write') && !permissions.has('planning:write')) {
+      throw new AppError(403, 'FORBIDDEN', 'Bạn không có quyền thực hiện thao tác này.');
+    }
     const actor = actorOf(req);
     const file = await findFile(actor, idParam(req.params.id), true);
     // Xoá mềm: file trên đĩa vẫn được giữ.
