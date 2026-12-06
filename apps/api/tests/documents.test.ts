@@ -4,7 +4,7 @@ import ExcelJS from 'exceljs';
 import PizZip from 'pizzip';
 import { describe, expect, it } from 'vitest';
 import { renderDocx, scanDocx } from '../src/documents/docx.js';
-import { describeFields } from '../src/documents/placeholders.js';
+import { assertListsSupported, describeFields } from '../src/documents/placeholders.js';
 import { formatValues } from '../src/documents/values.js';
 import { renderXlsx, scanXlsx, shiftFormula } from '../src/documents/xlsx.js';
 import { makeDocx, textOf } from './helpers/office.js';
@@ -170,5 +170,42 @@ describe('ngày dạng dd/m/yyyy', () => {
     expect(out('2026-03-09')).toBe('09/3/2026');
     expect(out('2026-09-30')).toBe('30/9/2026');
     expect(out('2026-10-05')).toBe('05/10/2026');
+  });
+});
+
+describe('bảng lặp của bước 5', () => {
+  const cell = (text: string) => `<w:tc><w:p><w:r><w:t>${text}</w:t></w:r></w:p></w:tc>`;
+  const table = (...rows: string[]) =>
+    `<w:tbl>${rows.map((r) => `<w:tr>${r}</w:tr>`).join('')}</w:tbl>`;
+
+  it('dòng bảng Word lặp theo số hội nghị', () => {
+    const template = makeDocx(
+      table(
+        cell('Hội nghị') + cell('Đồng ý'),
+        cell('{#hoi_nghi}{loai_hoi_nghi}') + cell('{dong_y}{/hoi_nghi}'),
+      ),
+    );
+    const scan = scanDocx(template);
+    expect(scan.lists).toEqual({ hoi_nghi: ['loai_hoi_nghi', 'dong_y'] });
+    const output = renderDocx(template, {
+      hoi_nghi: [
+        { loai_hoi_nghi: 'Cán bộ chủ chốt', dong_y: '15' },
+        { loai_hoi_nghi: 'Lãnh đạo', dong_y: '6' },
+      ],
+    });
+    expect(textOf(output)).toBe('Hội nghịĐồng ýCán bộ chủ chốt15Lãnh đạo6');
+    expect(new PizZip(output).files['word/document.xml']!.asText().match(/<w:tr>/g)).toHaveLength(3);
+  });
+
+  it('chỉ nhận bảng và cột có trong từ điển', () => {
+    expect(() => assertListsSupported({ scalars: [], lists: { hoi_nghi: ['stt', 'dong_y'] } })).not.toThrow();
+    expect(() => assertListsSupported({ scalars: [], lists: { danh_sach: ['ten'] } })).toThrow(/chưa được hỗ trợ/);
+    expect(() => assertListsSupported({ scalars: [], lists: { hoi_nghi: ['ten_la'] } })).toThrow(/không có cột/);
+  });
+
+  it('cột của bảng lặp thuộc từ điển, trường bảng lặp không bắt người dùng nhập', () => {
+    const fields = describeFields({ scalars: ['ho_ten'], lists: { thanh_phan: ['stt', 'ho_ten'] } });
+    expect(fields.filter((f) => f.list !== null).every((f) => f.known && !f.required)).toBe(true);
+    expect(formatValues(fields, { ho_ten: 'A' })).toEqual({ ho_ten: 'A' });
   });
 });

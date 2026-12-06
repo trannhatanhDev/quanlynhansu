@@ -7,7 +7,7 @@ const parts = (iso: string) => iso.split('-') as [string, string, string];
 /** Quy ước văn bản hành chính: ngày luôn 2 chữ số; tháng 01, 02 giữ số 0, từ tháng 3 bỏ số 0. */
 const monthText = (month: string) => (Number(month) >= 3 ? String(Number(month)) : month);
 
-function formatDate(name: string, iso: string): string {
+export function formatDate(name: string, iso: string): string {
   if (name === 'ngay_thang_ky') {
     // Chưa có ngày ký thì chừa chỗ để ghi tay.
     if (!iso) return 'ngày      tháng      năm      ';
@@ -27,13 +27,8 @@ export function formatValues(
   const invalid: string[] = [];
   const result: Record<string, string> = {};
   for (const field of fields) {
-    if (field.list !== null) {
-      throw new AppError(
-        400,
-        'LIST_NOT_SUPPORTED',
-        `Mẫu có bảng lặp "${field.list}", dữ liệu cho bảng lặp sẽ được hỗ trợ ở giai đoạn P4.`,
-      );
-    }
+    // Bảng lặp do hệ thống điền, người dùng không nhập.
+    if (field.list !== null) continue;
     const value = (values[field.name] ?? '').trim();
     if (!value && field.required) missing.push(field.label);
     if (value && field.type === 'date' && !isValidIsoDate(value)) invalid.push(field.label);

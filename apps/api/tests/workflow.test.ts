@@ -4,6 +4,7 @@ import { addMonths, checkEligibility, type EligibilityInput } from '../src/rules
 import {
   assertCanComplete,
   assertEditable,
+  completionWarnings,
   currentStep,
   planReopen,
   type StepState,
@@ -64,12 +65,29 @@ const make = (statuses: StepStatusCode[]): StepState[] =>
   }));
 const ok = { confirm: false, note: '' };
 
+describe('bước 5: cảnh báo hội nghị', () => {
+  const step5 = (meetings: { total: number; incomplete: number; notAbove: number }) => ({
+    ...make(['COMPLETED', 'COMPLETED', 'COMPLETED', 'COMPLETED', 'ISSUED'])[4]!,
+    meetings,
+  });
+
+  it('đủ kết quả, trên 50% thì không cảnh báo', () => {
+    expect(completionWarnings(step5({ total: 3, incomplete: 0, notAbove: 0 }))).toEqual([]);
+  });
+
+  it('chưa có hội nghị, thiếu kết quả, không vượt 50% đều cảnh báo nhưng không chặn', () => {
+    expect(completionWarnings(step5({ total: 0, incomplete: 0, notAbove: 0 }))).toHaveLength(1);
+    expect(completionWarnings(step5({ total: 3, incomplete: 2, notAbove: 0 }))[0]).toMatch(/2 hội nghị/);
+    expect(completionWarnings(step5({ total: 3, incomplete: 0, notAbove: 1 }))[0]).toMatch(/50%/);
+  });
+});
+
 describe('máy trạng thái', () => {
-  it('bước sau khoá khi bước trước chưa hoàn thành; bước 5 chưa xây dựng', () => {
+  it('bước sau khoá khi bước trước chưa hoàn thành; bước 6 chưa xây dựng', () => {
     expect(() => assertEditable('IN_PROGRESS', make(['DRAFTING']), 2)).toThrow(/bước trước/);
-    const done = make(['COMPLETED', 'COMPLETED', 'COMPLETED', 'COMPLETED']);
-    expect(() => assertEditable('IN_PROGRESS', done, 5)).toThrow(/chưa được xây dựng/);
-    expect(currentStep(done)).toBe(5);
+    const done = make(['COMPLETED', 'COMPLETED', 'COMPLETED', 'COMPLETED', 'COMPLETED']);
+    expect(() => assertEditable('IN_PROGRESS', done, 6)).toThrow(/chưa được xây dựng/);
+    expect(currentStep(done)).toBe(6);
   });
 
   it('không tick khi thiếu minh chứng hoặc cấp trên không đồng ý', () => {

@@ -58,6 +58,26 @@ export const FIELD_DICTIONARY = {
   ngay_thang_ky: field('Ngày ký (dạng "ngày … tháng … năm …")', 'date', false),
   nguoi_ky: field('Người ký'),
   chuc_vu_nguoi_ky: field('Chức vụ người ký'),
+  // Hội nghị của bước 5: tự điền từ dữ liệu hội nghị được chọn.
+  loai_hoi_nghi: field('Loại hội nghị', 'text', false),
+  thoi_gian_hop: field('Thời gian họp (giờ và ngày)', 'text', false),
+  ngay_hop: field('Ngày họp', 'date', false),
+  gio_hop: field('Giờ họp', 'text', false),
+  dia_diem: field('Địa điểm họp', 'text', false),
+  chu_tri: field('Chủ trì', 'text', false),
+  thu_ky: field('Thư ký', 'text', false),
+  trieu_tap: field('Số được triệu tập', 'number', false),
+  co_mat: field('Số có mặt', 'number', false),
+  phat_ra: field('Số phiếu phát ra', 'number', false),
+  thu_ve: field('Số phiếu thu về', 'number', false),
+  hop_le: field('Số phiếu hợp lệ', 'number', false),
+  khong_hop_le: field('Số phiếu không hợp lệ', 'number', false),
+  dong_y: field('Số phiếu đồng ý', 'number', false),
+  khong_dong_y: field('Số phiếu không đồng ý', 'number', false),
+  ty_le_dong_y: field('Tỷ lệ đồng ý', 'text', false),
+  mau_so_ty_le: field('Mẫu số tính tỷ lệ', 'text', false),
+  ket_luan_hoi_nghi: field('Kết luận (trên, đúng, dưới 50%)', 'text', false),
+  so_hoi_nghi: field('Tổng số hội nghị của hồ sơ', 'number', false),
 } as const;
 
 export type KnownField = keyof typeof FIELD_DICTIONARY;
@@ -174,12 +194,131 @@ export const FIELD_NOTES: Record<KnownField, { group: string; source: string; ex
     source: 'Quản trị → Cấu hình → Người ký',
     example: 'Nguyễn Văn B',
   },
+  loai_hoi_nghi: {
+    group: 'Hội nghị (bước 5)',
+    source: 'Hội nghị được chọn khi tạo văn bản',
+    example: 'Hội nghị cán bộ chủ chốt',
+  },
+  thoi_gian_hop: {
+    group: 'Hội nghị (bước 5)',
+    source: 'Giờ và ngày họp của hội nghị',
+    example: '08 giờ 30 phút, ngày 05/3/2026',
+  },
+  ngay_hop: { group: 'Hội nghị (bước 5)', source: 'Ngày họp của hội nghị', example: '05/3/2026' },
+  gio_hop: { group: 'Hội nghị (bước 5)', source: 'Giờ họp của hội nghị', example: '08 giờ 30 phút' },
+  dia_diem: {
+    group: 'Hội nghị (bước 5)',
+    source: 'Địa điểm họp của hội nghị',
+    example: 'Phòng họp A',
+  },
+  chu_tri: { group: 'Hội nghị (bước 5)', source: 'Chủ trì của hội nghị', example: 'Nguyễn Văn A' },
+  thu_ky: { group: 'Hội nghị (bước 5)', source: 'Thư ký của hội nghị', example: 'Trần Thị B' },
+  trieu_tap: { group: 'Hội nghị (bước 5)', source: 'Số liệu phiếu của hội nghị', example: '20' },
+  co_mat: { group: 'Hội nghị (bước 5)', source: 'Số liệu phiếu của hội nghị', example: '18' },
+  phat_ra: { group: 'Hội nghị (bước 5)', source: 'Số liệu phiếu của hội nghị', example: '18' },
+  thu_ve: { group: 'Hội nghị (bước 5)', source: 'Số liệu phiếu của hội nghị', example: '18' },
+  hop_le: { group: 'Hội nghị (bước 5)', source: 'Số liệu phiếu của hội nghị', example: '17' },
+  khong_hop_le: { group: 'Hội nghị (bước 5)', source: 'Số liệu phiếu của hội nghị', example: '1' },
+  dong_y: { group: 'Hội nghị (bước 5)', source: 'Số liệu phiếu của hội nghị', example: '15' },
+  khong_dong_y: {
+    group: 'Hội nghị (bước 5)',
+    source: 'Số liệu phiếu của hội nghị',
+    example: '2',
+  },
+  ty_le_dong_y: {
+    group: 'Hội nghị (bước 5)',
+    source: 'Số đồng ý chia mẫu số của loại hội nghị',
+    example: '83,33%',
+  },
+  mau_so_ty_le: {
+    group: 'Hội nghị (bước 5)',
+    source: 'Quản trị → Loại hội nghị',
+    example: 'Số có mặt',
+  },
+  ket_luan_hoi_nghi: {
+    group: 'Hội nghị (bước 5)',
+    source: 'Kết luận người xử lý đã xác nhận',
+    example: 'Trên 50%',
+  },
+  so_hoi_nghi: {
+    group: 'Hội nghị (bước 5)',
+    source: 'Số hội nghị đã tạo cho hồ sơ',
+    example: '3',
+  },
   chuc_vu_nguoi_ky: {
     group: 'Người ký',
     source: 'Quản trị → Cấu hình → Người ký',
     example: 'Hiệu trưởng',
   },
 };
+/** Bảng lặp do hệ thống điền: người dùng không nhập, mẫu dùng {#ten}...{/ten}. */
+const MEMBER_FIELDS = {
+  stt: field('Số thứ tự', 'number', false),
+  ho_ten: field('Họ và tên', 'text', false),
+  chuc_vu: field('Chức vụ', 'text', false),
+  vai_tro: field('Vai trò', 'text', false),
+} as const;
+
+export const LIST_DICTIONARY = {
+  thanh_phan: { label: 'Thành phần dự hội nghị', fields: MEMBER_FIELDS },
+  ban_kiem_phieu: { label: 'Ban kiểm phiếu', fields: MEMBER_FIELDS },
+  hoi_nghi: {
+    label: 'Các hội nghị của hồ sơ (bảng tổng hợp)',
+    fields: {
+      stt: field('Số thứ tự', 'number', false),
+      loai_hoi_nghi: field('Loại hội nghị', 'text', false),
+      thoi_gian_hop: field('Thời gian họp', 'text', false),
+      dia_diem: field('Địa điểm họp', 'text', false),
+      trieu_tap: field('Số được triệu tập', 'number', false),
+      co_mat: field('Số có mặt', 'number', false),
+      phat_ra: field('Số phiếu phát ra', 'number', false),
+      thu_ve: field('Số phiếu thu về', 'number', false),
+      hop_le: field('Số phiếu hợp lệ', 'number', false),
+      khong_hop_le: field('Số phiếu không hợp lệ', 'number', false),
+      dong_y: field('Số phiếu đồng ý', 'number', false),
+      khong_dong_y: field('Số phiếu không đồng ý', 'number', false),
+      ty_le_dong_y: field('Tỷ lệ đồng ý', 'text', false),
+      ket_luan_hoi_nghi: field('Kết luận', 'text', false),
+    },
+  },
+} as const;
+export type KnownList = keyof typeof LIST_DICTIONARY;
+export const isKnownList = (name: string): name is KnownList =>
+  Object.hasOwn(LIST_DICTIONARY, name);
+export const isKnownListField = (list: string, name: string): boolean =>
+  isKnownList(list) && Object.hasOwn(LIST_DICTIONARY[list].fields, name);
+
+/** Trường lấy dữ liệu từ một hội nghị cụ thể, chọn khi tạo văn bản. */
+export const MEETING_SCALARS: readonly string[] = [
+  'loai_hoi_nghi',
+  'thoi_gian_hop',
+  'ngay_hop',
+  'gio_hop',
+  'dia_diem',
+  'chu_tri',
+  'thu_ky',
+  'trieu_tap',
+  'co_mat',
+  'phat_ra',
+  'thu_ve',
+  'hop_le',
+  'khong_hop_le',
+  'dong_y',
+  'khong_dong_y',
+  'ty_le_dong_y',
+  'mau_so_ty_le',
+  'ket_luan_hoi_nghi',
+];
+
+/** Mẫu nói về một hội nghị (biên bản) chứ không phải cả hồ sơ (bảng tổng hợp). */
+export const templateNeedsMeeting = (fields: TemplateField[]): boolean =>
+  fields.some(
+    (f) =>
+      (f.list === null && MEETING_SCALARS.includes(f.name)) ||
+      f.list === 'thanh_phan' ||
+      f.list === 'ban_kiem_phieu',
+  );
+
 export const isKnownField = (name: string): name is KnownField =>
   Object.hasOwn(FIELD_DICTIONARY, name);
 
@@ -222,6 +361,8 @@ export const createDocumentSchema = z.object({
   caseId: z.number().int().positive().optional(),
   stepNo: z.number().int().min(1).max(8).optional(),
   values: z.record(z.string(), z.string().max(5000)),
+  /** Hội nghị mà văn bản nói tới (mẫu biên bản của bước 5). */
+  meetingId: z.number().int().positive().optional(),
 });
 
 export const signerSchema = z.object({
@@ -259,6 +400,8 @@ export interface DocumentFormDto {
   fields: TemplateField[];
   /** Giá trị tự điền; ngày dạng YYYY-MM-DD. */
   values: Record<string, string>;
+  /** Mẫu nói về một hội nghị: người tạo phải chọn hội nghị. */
+  needsMeeting: boolean;
 }
 
 export interface DocumentDto {

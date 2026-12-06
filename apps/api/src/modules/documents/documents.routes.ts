@@ -4,15 +4,17 @@ import {
   type RatingCode,
   createDocumentSchema,
   signerSchema,
+  templateNeedsMeeting,
   type DocumentDto,
   type DocumentFormDto,
   type SignerSetting,
+  type TemplateField,
 } from '@qlns/shared';
 import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Router } from 'express';
 import { createLibreOfficeConverter } from '../../documents/pdf.js';
-import { renderDocx } from '../../documents/docx.js';
+import { renderDocx, type RenderData } from '../../documents/docx.js';
 import { formatValues } from '../../documents/values.js';
 import { renderXlsx } from '../../documents/xlsx.js';
 import type { Prisma } from '../../generated/prisma/client.js';
@@ -24,6 +26,8 @@ import { requirePermission } from '../../middleware/auth.js';
 import { loadFile, saveFile } from '../../storage/files.js';
 import { assertEditable } from '../../workflow/reappointment.js';
 import { findEditable, findViewable } from '../persons/persons.service.js';
+import { loadMeetings } from '../meetings/meetings.data.js';
+import { meetingRows, meetingValues, memberRows } from '../meetings/meetings.render.js';
 import { loadCase, touchStep } from '../reappointments/reappointments.service.js';
 import { OFFICE_MIME, fieldsOf } from '../templates/templates.routes.js';
 
@@ -96,6 +100,37 @@ export function documentRoutes({ prisma, storageDir, pdfConverter }: AppContext)
     };
   }
 
+  /** Hội nghị được chọn phải thuộc đúng quy trình. */
+  async function pickMeeting(caseId: number | undefined, meetingId: number | undefined) {
+    if (!meetingId) return null;
+    const found = caseId
+      ? (await loadMeetings(prisma, caseId)).find((m) => m.id === meetingId)
+      : undefined;
+    if (!found) throw new AppError(400, 'UNKNOWN_MEETING', 'Hội nghị không thuộc quy trình này.');
+    return found;
+  }
+
+  /** Bảng lặp do hệ thống điền từ dữ liệu hội nghị, không lấy từ form. */
+  async function addLists(
+    data: RenderData,
+    fields: TemplateField[],
+    caseId: number | undefined,
+    meetingId: number | undefined,
+  ) {
+    const lists = new Set(fields.filter((f) => f.list !== null).map((f) => f.list!));
+    if (lists.size === 0 && !templateNeedsMeeting(fields)) return;
+    if (!caseId) {
+      throw new AppError(400, 'NEED_CASE', 'Mẫu này chỉ tạo được từ bước của quy trình.');
+    }
+    const meeting = await pickMeeting(caseId, meetingId);
+    if (templateNeedsMeeting(fields) && !meeting) {
+      throw new AppError(400, 'MEETING_REQUIRED', 'Chọn hội nghị mà văn bản nói tới.');
+    }
+    if (lists.has('thanh_phan')) data.thanh_phan = memberRows(meeting!.participants);
+    if (lists.has('ban_kiem_phieu')) data.ban_kiem_phieu = memberRows(meeting!.board);
+    if (lists.has('hoi_nghi')) data.hoi_nghi = meetingRows(await loadMeetings(prisma, caseId));
+  }
+
   router.get('/form', create, async (req, res) => {
     const actor = actorOf(req);
     const { appointment, person, template, version, fields } = await source(
@@ -124,6 +159,13 @@ export function documentRoutes({ prisma, storageDir, pdfConverter }: AppContext)
         ngay_thang_ky: state.output.date ?? '',
       };
     }
+    const meeting = await pickMeeting(
+      req.query.caseId ? idParam(req.query.caseId) : undefined,
+      req.query.meetingId ? idParam(req.query.meetingId) : undefined,
+    );
+    const meetingCount = req.query.caseId
+      ? (await loadMeetings(prisma, idParam(req.query.caseId))).length
+      : 0;
     const year = Number(todayIso().slice(0, 4));
     const ratingText = (ratings: { year: number; rating: RatingCode }[], y: number) => {
       const found = ratings.find((x) => x.year === y);
@@ -160,6 +202,8 @@ export function documentRoutes({ prisma, storageDir, pdfConverter }: AppContext)
       nam_3: String(documentYear - 3),
       nguoi_ky: signerName,
       chuc_vu_nguoi_ky: signerTitle,
+      so_hoi_nghi: String(meetingCount),
+      ...(meeting ? meetingValues(meeting) : {}),
       ...fromCase,
     };
     const values = Object.fromEntries(
@@ -172,6 +216,7 @@ export function documentRoutes({ prisma, storageDir, pdfConverter }: AppContext)
       format: version.format,
       fields,
       values,
+      needsMeeting: templateNeedsMeeting(fields),
     };
     res.json(body);
   });
@@ -189,7 +234,7 @@ export function documentRoutes({ prisma, storageDir, pdfConverter }: AppContext)
         throw new AppError(400, 'TOO_LONG', 'Số, ký hiệu văn bản tối đa 64 ký tự.');
       }
     }
-    const data = formatValues(fields, input.values);
+    const data: RenderData = formatValues(fields, input.values);
     const target = input.caseId
       ? {
           caseId: input.caseId,
@@ -199,6 +244,7 @@ export function documentRoutes({ prisma, storageDir, pdfConverter }: AppContext)
         }
       : null;
     if (target) await prisma.$transaction((tx) => caseContext(tx, actor, target));
+    await addLists(data, fields, input.caseId, input.meetingId);
     const content = await loadFile(storageDir, version.file.path);
     const output =
       version.format === 'DOCX'

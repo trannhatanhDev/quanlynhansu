@@ -937,13 +937,13 @@ describe('quy trình bổ nhiệm lại', () => {
     expect(body.current.currentStep).toBe(4);
   });
 
-  it('bước 4 hoàn thành thì dừng ở bước 5 (chưa xây dựng); nhật ký đầy đủ', async () => {
+  it('bước 4 hoàn thành thì sang bước 5; nhật ký đầy đủ', async () => {
     await input(4, 'AGREE').expect(204);
     await upload(4);
     await issue(4).expect(204);
     await complete(4).expect(204);
     expect((await detail()).current.currentStep).toBe(5);
-    expect((await upload(5)).status).toBe(409);
+    expect((await upload(5)).status).toBe(201);
     const actions = await prisma.auditLog.findMany({
       where: { resource: 'case', resourceId: String(caseId) },
       select: { action: true },
@@ -960,5 +960,333 @@ describe('quy trình bổ nhiệm lại', () => {
         'resume',
       ]),
     );
+  });
+});
+
+describe('bước 5: hội nghị, phiếu, tổng hợp', () => {
+  let appointmentId = 0;
+  let caseId = 0;
+  const memberIds: number[] = [];
+  const pdf = Buffer.from('%PDF-1.7\nminh chứng');
+  const url = (step: number, action: string) =>
+    `/api/reappointments/cases/${caseId}/steps/${step}/${action}`;
+  const typeId = async (code: string) =>
+    (await prisma.meetingType.findUniqueOrThrow({ where: { code } })).id;
+  const votes = (agree: number, disagree: number, summoned = 20, present = 20) => ({
+    summoned,
+    present,
+    issued: present,
+    collected: present,
+    valid: present,
+    invalid: 0,
+    agree,
+    disagree,
+    conclusion: null,
+  });
+  let keyMeeting = 0;
+  let leaderMeeting = 0;
+
+  const detailOf = async () =>
+    (await specialist.get(`/api/reappointments/appointments/${appointmentId}`).expect(200)).body;
+  const binary = (
+    res: { on(event: string, cb: (chunk: Buffer) => void): void },
+    done: (error: Error | null, body: Buffer) => void,
+  ) => {
+    const chunks: Buffer[] = [];
+    res.on('data', (chunk) => chunks.push(chunk));
+    res.on('end', () => done(null, Buffer.concat(chunks)));
+  };
+  const putVote = (id: number, body: object) =>
+    specialist.put(`/api/meetings/${id}/vote`).send(body);
+
+  async function fetchForm(templateId: number, meetingId?: number) {
+    const meeting = meetingId ? `&meetingId=${meetingId}` : '';
+    return specialist
+      .get(
+        `/api/documents/form?appointmentId=${appointmentId}&templateId=${templateId}&caseId=${caseId}&stepNo=5${meeting}`,
+      )
+      .expect(200);
+  }
+  async function importTemplate(code: string, file: Buffer, name: string) {
+    const template = await prisma.template.findUniqueOrThrow({ where: { code } });
+    await admin
+      .post(`/api/templates/${template.id}/versions`)
+      .attach('files', file, name)
+      .expect(201);
+    return template.id;
+  }
+
+  beforeAll(async () => {
+    const make = async (nationalId: string, name: string) => {
+      const body = personBody(nationalId, ids.faculty, name);
+      return (await specialist.post('/api/persons').send(body).expect(201)).body;
+    };
+    const target = await make('000000000601', 'Người Được Bổ Nhiệm');
+    appointmentId = target.appointments[0].id;
+    for (const [index, name] of ['Chủ Trì Một', 'Thư Ký Hai', 'Thành Viên Ba'].entries()) {
+      memberIds.push((await make(`00000000061${index}`, name)).id);
+    }
+    // Đưa quy trình tới bước 5.
+    caseId = (
+      await specialist
+        .post(`/api/reappointments/appointments/${appointmentId}/open`)
+        .send({ note: 'thử' })
+        .expect(201)
+    ).body.id;
+    for (const step of [1, 2, 3, 4]) {
+      if (step > 1) {
+        await specialist
+          .put(url(step, 'input'))
+          .send({
+            number: `DEN-${step}`,
+            date: '2026-11-20',
+            result: step > 2 ? 'AGREE' : undefined,
+          })
+          .expect(204);
+      }
+      await specialist.post(url(step, 'files')).attach('files', pdf, 'mc.pdf').expect(201);
+      await specialist
+        .put(url(step, 'output'))
+        .send({ number: `VB-${step}`, date: '2026-12-01' })
+        .expect(204);
+      await specialist.post(url(step, 'complete')).send({}).expect(204);
+    }
+  });
+
+  it('loại hội nghị mặc định: (a), (b) tính trên số có mặt, (c) trên số triệu tập', async () => {
+    const list = (await specialist.get('/api/meeting-types').expect(200)).body;
+    const base = Object.fromEntries(
+      list.map((t: { code: string; ratioBase: string }) => [t.code, t.ratioBase]),
+    );
+    expect(base).toMatchObject({
+      KEY_STAFF: 'PRESENT',
+      PARTY_COMMITTEE: 'PRESENT',
+      LEADERSHIP: 'SUMMONED',
+    });
+  });
+
+  it('chỉ người quản lý danh mục thêm, sửa loại hội nghị; mã trùng bị từ chối', async () => {
+    const body = {
+      code: 'BAN_CHAP_HANH',
+      name: 'Hội nghị ban chấp hành',
+      ratioBase: null,
+      sortOrder: 9,
+      active: true,
+    };
+    await specialist.post('/api/meeting-types').send(body).expect(403);
+    const created = await admin.post('/api/meeting-types').send(body).expect(201);
+    await admin.post('/api/meeting-types').send(body).expect(409);
+    await admin
+      .put(`/api/meeting-types/${created.body.id}`)
+      .send({ ...body, active: false })
+      .expect(200);
+    const meeting = await specialist
+      .post('/api/meetings')
+      .send({ caseId, meetingTypeId: created.body.id })
+      .expect(400);
+    expect(meeting.body.error.code).toBe('UNKNOWN_MEETING_TYPE');
+  });
+
+  it('tạo hội nghị với thành phần chọn từ hồ sơ; ngoài phạm vi, trùng người đều bị chặn', async () => {
+    const meetingTypeId = await typeId('KEY_STAFF');
+    const body = {
+      caseId,
+      meetingTypeId,
+      heldAt: '2026-12-05T08:30',
+      location: 'Phòng họp A',
+      chair: 'Chủ Trì Một',
+      secretary: 'Thư Ký Hai',
+      participants: memberIds.map((personId) => ({ personId })),
+      board: [{ personId: memberIds[0], role: 'Trưởng ban' }, { personId: memberIds[2] }],
+    };
+    await outsider.post('/api/meetings').send(body).expect(404);
+    await manager.post('/api/meetings').send(body).expect(403);
+    const dup = await specialist
+      .post('/api/meetings')
+      .send({ ...body, participants: [{ personId: memberIds[0] }, { personId: memberIds[0] }] })
+      .expect(400);
+    expect(dup.body.error.code).toBe('DUPLICATE_MEMBER');
+    await specialist
+      .post('/api/meetings')
+      .send({ ...body, participants: [{ personId: 99999999 }] })
+      .expect(400);
+    keyMeeting = (await specialist.post('/api/meetings').send(body).expect(201)).body.id;
+    leaderMeeting = (
+      await specialist
+        .post('/api/meetings')
+        .send({ caseId, meetingTypeId: await typeId('LEADERSHIP'), heldAt: '2026-12-06T14:00' })
+        .expect(201)
+    ).body.id;
+    const list = (await specialist.get(`/api/meetings?caseId=${caseId}`).expect(200)).body;
+    expect(list).toHaveLength(2);
+    const key = list.find((m: { id: number }) => m.id === keyMeeting);
+    expect(key.participants.map((p: { name: string }) => p.name)).toEqual([
+      'Chủ Trì Một',
+      'Thư Ký Hai',
+      'Thành Viên Ba',
+    ]);
+    expect(key.participants[0].position).toBe('Trưởng khoa');
+    expect(key.board[0].role).toBe('Trưởng ban');
+    expect(key.vote).toBeNull();
+    await outsider.get(`/api/meetings?caseId=${caseId}`).expect(404);
+    expect((await detailOf()).current.steps[4].status).toBe('DRAFTING');
+  });
+
+  it('số liệu phiếu sai ràng buộc bị từ chối, đúng thì lưu', async () => {
+    expect((await putVote(keyMeeting, { ...votes(15, 5), present: 25 })).status).toBe(400);
+    expect((await putVote(keyMeeting, { ...votes(15, 5), collected: 21 })).status).toBe(400);
+    expect((await putVote(keyMeeting, votes(15, 4))).status).toBe(400);
+    expect((await putVote(keyMeeting, { ...votes(15, 5), invalid: 1 })).status).toBe(400);
+    expect((await putVote(keyMeeting, votes(15, 3, 20, 18))).status).toBe(204);
+    const list = (await specialist.get(`/api/meetings?caseId=${caseId}`).expect(200)).body;
+    const meeting = list.find((m: { id: number }) => m.id === keyMeeting);
+    expect(meeting.vote).toMatchObject({ agree: 15, present: 18, conclusion: null });
+  });
+
+  it('thiếu kết quả thì cảnh báo khi tick, không chặn', async () => {
+    await specialist.post(url(5, 'files')).attach('files', pdf, 'bien-ban.pdf').expect(201);
+    await specialist.put(url(5, 'input')).send({ number: 'BC-1', date: '2026-12-01' }).expect(204);
+    await specialist.put(url(5, 'output')).send({ number: 'TH-5', date: '2026-12-08' }).expect(204);
+    const res = await specialist.post(url(5, 'complete')).send({});
+    expect(res.body.error.code).toBe('NEEDS_CONFIRMATION');
+    expect(res.body.error.message).toMatch(/2 hội nghị chưa đủ/);
+  });
+
+  it('xác nhận kết luận; đúng 50% chỉ cảnh báo', async () => {
+    await putVote(keyMeeting, { ...votes(15, 3, 20, 18), conclusion: 'ABOVE_HALF' }).expect(204);
+    await putVote(leaderMeeting, { ...votes(4, 4, 8, 8), conclusion: 'EQUAL_HALF' }).expect(204);
+    const res = await specialist.post(url(5, 'complete')).send({});
+    expect(res.body.error.code).toBe('NEEDS_CONFIRMATION');
+    expect(res.body.error.message).toMatch(/50%/);
+    expect(res.body.error.message).not.toMatch(/chưa đủ/);
+  });
+
+  it('biên bản: số liệu, thành phần, ban kiểm phiếu tự điền; bảng lặp là dòng của bảng Word', async () => {
+    const cell = (text: string) => `<w:tc><w:p><w:r><w:t>${text}</w:t></w:r></w:p></w:tc>`;
+    const file = makeDocx(
+      '<w:p><w:r><w:t>{loai_hoi_nghi}|{thoi_gian_hop}|{dia_diem}|{co_mat}|{dong_y}|{ty_le_dong_y}|{mau_so_ty_le}|{ket_luan_hoi_nghi}</w:t></w:r></w:p>' +
+        `<w:tbl><w:tr>${cell('{#thanh_phan}{stt}')}${cell('{ho_ten}')}${cell('{chuc_vu}{/thanh_phan}')}</w:tr></w:tbl>` +
+        `<w:p><w:r><w:t>BKP:</w:t></w:r></w:p><w:tbl><w:tr>${cell('{#ban_kiem_phieu}{ho_ten}')}${cell('{vai_tro}{/ban_kiem_phieu}')}</w:tr></w:tbl>`,
+    );
+    const templateId = await importTemplate('BB05_HN', file, 'bb05.docx');
+    const form = await fetchForm(templateId, keyMeeting);
+    expect(form.body.needsMeeting).toBe(true);
+    expect(form.body.values).toMatchObject({
+      loai_hoi_nghi: 'Hội nghị cán bộ chủ chốt',
+      thoi_gian_hop: '08 giờ 30 phút, ngày 05/12/2026',
+      co_mat: '18',
+      dong_y: '15',
+      ty_le_dong_y: '83,33%',
+      mau_so_ty_le: 'Số có mặt',
+      ket_luan_hoi_nghi: 'Trên 50%',
+    });
+    const body = { appointmentId, templateId, caseId, stepNo: 5, values: form.body.values };
+    const missing = await specialist.post('/api/documents').send(body).expect(400);
+    expect(missing.body.error.code).toBe('MEETING_REQUIRED');
+    await specialist.post('/api/documents').send({ ...body, meetingId: 99999999 }).expect(400);
+    const created = await specialist
+      .post('/api/documents')
+      .send({ ...body, meetingId: keyMeeting })
+      .expect(201);
+    const download = await specialist
+      .get(`/api/documents/${created.body.id}/file`)
+      .buffer(true)
+      .parse(binary)
+      .expect(200);
+    const text = textOf(download.body as Buffer);
+    expect(text).toContain(
+      'Hội nghị cán bộ chủ chốt|08 giờ 30 phút, ngày 05/12/2026|Phòng họp A|18|15|83,33%|Số có mặt|Trên 50%',
+    );
+    expect(text).toContain(
+      '1Chủ Trì MộtTrưởng khoa2Thư Ký HaiTrưởng khoa3Thành Viên BaTrưởng khoa',
+    );
+    expect(text).toContain('BKP:Chủ Trì MộtTrưởng banThành Viên Ba');
+  });
+
+  it('bảng tổng hợp Excel: mỗi hội nghị một dòng, công thức tổng bao đủ dòng thêm', async () => {
+    const workbook = new ExcelJS.Workbook();
+    const sheet = workbook.addWorksheet('TH05');
+    sheet.addRow(['Tổng hợp {so_hoi_nghi} hội nghị của {ho_ten}']);
+    sheet.addRow(['STT', 'Hội nghị', 'Đồng ý', 'Tỷ lệ', 'Kết luận']);
+    sheet.addRow([
+      '{#hoi_nghi}{stt}',
+      '{loai_hoi_nghi}',
+      '{dong_y}',
+      '{ty_le_dong_y}',
+      '{ket_luan_hoi_nghi}{/hoi_nghi}',
+    ]);
+    sheet.addRow(['Tổng', '', { formula: 'SUM(C3:C3)' }, '', '']);
+    const templateId = await importTemplate(
+      'TH05',
+      Buffer.from(await workbook.xlsx.writeBuffer()),
+      'th05.xlsx',
+    );
+    const form = await fetchForm(templateId);
+    expect(form.body.needsMeeting).toBe(false);
+    expect(form.body.values.so_hoi_nghi).toBe('2');
+    const created = await specialist
+      .post('/api/documents')
+      .send({
+        appointmentId,
+        templateId,
+        caseId,
+        stepNo: 5,
+        values: { ...form.body.values, ho_ten: 'Người Được Bổ Nhiệm' },
+      })
+      .expect(201);
+    const res = await specialist
+      .get(`/api/documents/${created.body.id}/file`)
+      .buffer(true)
+      .parse(binary)
+      .expect(200);
+    const out = new ExcelJS.Workbook();
+    await out.xlsx.load(res.body as ExcelJS.Buffer);
+    const result = out.getWorksheet('TH05')!;
+    expect(result.getCell('A1').value).toBe('Tổng hợp 2 hội nghị của Người Được Bổ Nhiệm');
+    expect([3, 4].map((r) => result.getCell(`B${r}`).value)).toEqual([
+      'Hội nghị cán bộ chủ chốt',
+      'Hội nghị tập thể lãnh đạo',
+    ]);
+    expect([3, 4].map((r) => result.getCell(`C${r}`).value)).toEqual([15, 4]);
+    expect([3, 4].map((r) => result.getCell(`D${r}`).value)).toEqual(['83,33%', '50,00%']);
+    expect(result.getCell('C5').formula).toBe('SUM(C3:C4)');
+  });
+
+  it('xuất kết quả các hội nghị ra Excel', async () => {
+    await outsider.get(`/api/meetings/export?caseId=${caseId}`).expect(404);
+    const res = await specialist
+      .get(`/api/meetings/export?caseId=${caseId}`)
+      .buffer(true)
+      .parse(binary)
+      .expect(200);
+    const workbook = new ExcelJS.Workbook();
+    await workbook.xlsx.load(res.body as ExcelJS.Buffer);
+    const sheet = workbook.getWorksheet('Tổng hợp kết quả')!;
+    expect(sheet.getRow(5).getCell(2).value).toBe('Hội nghị cán bộ chủ chốt');
+    expect(sheet.getRow(5).getCell(12).value).toBe(15);
+    expect(sheet.getRow(6).getCell(15).value).toBe('Đúng 50%');
+  });
+
+  it('hoàn thành bước 5 khi đã xác nhận; sau đó khoá sửa hội nghị', async () => {
+    await specialist
+      .post(url(5, 'complete'))
+      .send({ confirm: true, note: 'Hội nghị lãnh đạo đúng 50%, đã báo cáo' })
+      .expect(204);
+    const lock = await putVote(keyMeeting, { ...votes(15, 3, 20, 18), conclusion: 'ABOVE_HALF' });
+    expect(lock.status).toBe(409);
+    expect(lock.body.error.code).toBe('STEP_COMPLETED');
+    await specialist.delete(`/api/meetings/${leaderMeeting}`).expect(409);
+  });
+
+  it('mở lại bước thì xoá được hội nghị; nhật ký ghi thao tác', async () => {
+    await manager.post(url(5, 'reopen')).send({ reason: 'Nhập nhầm' }).expect(204);
+    await specialist.delete(`/api/meetings/${leaderMeeting}`).expect(204);
+    const list = (await specialist.get(`/api/meetings?caseId=${caseId}`).expect(200)).body;
+    expect(list).toHaveLength(1);
+    const actions = await prisma.auditLog.findMany({
+      where: { resource: 'meeting' },
+      select: { action: true },
+    });
+    expect(new Set(actions.map((a) => a.action))).toEqual(new Set(['create', 'vote', 'delete']));
   });
 });

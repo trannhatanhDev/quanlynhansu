@@ -20,6 +20,16 @@ export interface StepState {
     result: StepResult | null;
   };
   output: { number: string | null; symbol: string | null; date: string | null };
+  /** Chỉ có ở bước 5: tình trạng các hội nghị. */
+  meetings?: MeetingCounts;
+}
+
+export interface MeetingCounts {
+  total: number;
+  /** Chưa có số liệu phiếu hoặc chưa xác nhận kết luận. */
+  incomplete: number;
+  /** Đã đủ kết quả nhưng tỷ lệ đồng ý đúng hoặc dưới 50%. */
+  notAbove: number;
 }
 
 const conflict = (code: string, message: string) => new AppError(409, code, message);
@@ -87,6 +97,16 @@ export function completionWarnings(step: StepState): string[] {
   }
   if (!step.output.number || !step.output.date) {
     warnings.push('Chưa ghi số và ngày văn bản đã phát hành.');
+  }
+  const meetings = step.meetings;
+  if (step.stepNo === 5 && meetings) {
+    if (meetings.total === 0) warnings.push('Chưa có hội nghị nào được ghi nhận.');
+    if (meetings.incomplete > 0) {
+      warnings.push(`Còn ${meetings.incomplete} hội nghị chưa đủ số liệu phiếu hoặc kết luận.`);
+    }
+    if (meetings.notAbove > 0) {
+      warnings.push(`${meetings.notAbove} hội nghị có tỷ lệ đồng ý không vượt quá 50%.`);
+    }
   }
   return warnings;
 }

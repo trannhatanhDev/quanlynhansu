@@ -41,10 +41,10 @@ const TEMPLATES = [
   ['QD08', 'Quyết định bổ nhiệm lại', 'Quyết định', 8],
 ] as const;
 
-// Mẫu số của hội nghị cấp ủy chưa có quy định (làm rõ trước P4).
+// Mẫu số tính tỷ lệ đồng ý: hội nghị (a) và ý kiến cấp ủy (b) trên số có mặt, (c) trên số triệu tập.
 const MEETING_TYPES = [
   ['KEY_STAFF', 'Hội nghị cán bộ chủ chốt', 'PRESENT'],
-  ['PARTY_COMMITTEE', 'Ý kiến cấp ủy bằng văn bản', null],
+  ['PARTY_COMMITTEE', 'Ý kiến cấp ủy bằng văn bản', 'PRESENT'],
   ['LEADERSHIP', 'Hội nghị tập thể lãnh đạo', 'SUMMONED'],
 ] as const;
 

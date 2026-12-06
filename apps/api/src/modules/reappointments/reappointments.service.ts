@@ -21,9 +21,11 @@ import {
   currentStep,
   isUnlocked,
   planReopen,
+  type MeetingCounts,
   type StepState,
 } from '../../workflow/reappointment.js';
 import { expandUnits } from '../auth/access.js';
+import { meetingCounts } from '../meetings/meetings.data.js';
 import { findEditable, findViewable, viewableWhere } from '../persons/persons.service.js';
 
 type Db = Prisma.TransactionClient;
@@ -134,13 +136,18 @@ async function stepFiles(db: Db, stepIds: number[]) {
   });
 }
 
-function toState(step: CaseRow['steps'][number], evidenceCount: number): StepState {
+function toState(
+  step: CaseRow['steps'][number],
+  evidenceCount: number,
+  meetings?: MeetingCounts,
+): StepState {
   const input = step.externalDocs[0];
   return {
     stepNo: step.stepNo,
     status: step.status,
     needsReview: step.needsReview,
     evidenceCount,
+    ...(meetings && { meetings }),
     input: {
       number: input?.number ?? null,
       symbol: input?.symbol ?? null,
@@ -160,7 +167,10 @@ async function toCaseDto(db: Db, row: CaseRow): Promise<CaseDto> {
     db,
     row.steps.map((s) => s.id),
   );
-  const states = row.steps.map((s) => toState(s, files.filter((f) => f.ownerId === s.id).length));
+  const counts = await meetingCounts(db, row.id);
+  const states = row.steps.map((s) =>
+    toState(s, files.filter((f) => f.ownerId === s.id).length, s.stepNo === 5 ? counts : undefined),
+  );
   return {
     id: row.id,
     status: row.status,
@@ -386,7 +396,10 @@ export async function loadCase(db: Db, actor: Actor, caseId: number) {
     db,
     row.steps.map((s) => s.id),
   );
-  const states = row.steps.map((s) => toState(s, files.filter((f) => f.ownerId === s.id).length));
+  const counts = await meetingCounts(db, row.id);
+  const states = row.steps.map((s) =>
+    toState(s, files.filter((f) => f.ownerId === s.id).length, s.stepNo === 5 ? counts : undefined),
+  );
   const stepId = (stepNo: number) => {
     const step = row.steps.find((s) => s.stepNo === stepNo);
     if (!step) throw new AppError(404, 'NOT_FOUND', 'Không có bước này.');

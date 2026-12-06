@@ -9,7 +9,7 @@ import {
 import { join } from 'node:path';
 import { Router, type Request } from 'express';
 import { scanDocx } from '../../documents/docx.js';
-import { describeFields } from '../../documents/placeholders.js';
+import { assertListsSupported, describeFields } from '../../documents/placeholders.js';
 import { scanXlsx } from '../../documents/xlsx.js';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { AppError } from '../../lib/app-error.js';
@@ -60,6 +60,7 @@ async function inspectUpload(req: Request) {
     throw new AppError(400, 'INVALID_TEMPLATE', 'Chỉ nhận file .docx hoặc .xlsx (không macro).');
   }
   const scan = extension === 'docx' ? scanDocx(file.buffer) : await scanXlsx(file.buffer);
+  assertListsSupported(scan);
   return {
     file,
     extension,

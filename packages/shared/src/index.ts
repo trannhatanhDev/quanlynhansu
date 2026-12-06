@@ -7,3 +7,4 @@ export * from './schemas.js';
 export * from './types.js';
 export * from './documents.js';
 export * from './reappointment.js';
+export * from './meetings.js';
