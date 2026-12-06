@@ -2,6 +2,8 @@ import {
   MAX_UPLOAD_BYTES,
   UPLOAD_EXTENSIONS,
   formatVietnameseDate,
+  PLANNING_STATUS_LABELS,
+  type PlanningDto,
   type TimelineGap,
   type TimelineItem,
 } from '@qlns/shared';
@@ -26,6 +28,8 @@ interface TimelineData {
   personName: string;
   items: TimelineItem[];
   gaps: TimelineGap[];
+  /** Chỉ có khi người xem có quyền xem quy hoạch. */
+  plannings?: PlanningDto[];
 }
 
 type Entry =
@@ -68,89 +72,112 @@ export function TimelineView({
   ].sort((a, b) => b.date.localeCompare(a.date));
 
   return (
-    <Timeline
-      items={entries.map((entry) => {
-        if (entry.kind === 'gap') {
+    <>
+      {(data.plannings?.length ?? 0) > 0 && (
+        <Alert
+          type="info"
+          showIcon
+          style={{ marginBottom: 12 }}
+          title="Quy hoạch chức vụ"
+          description={
+            <ul style={{ margin: 0, paddingLeft: 18 }}>
+              {data.plannings!.map((p) => (
+                <li key={p.id}>
+                  {p.positionName} – {p.unitName}, nhiệm kỳ {p.termName}:{' '}
+                  <b>{PLANNING_STATUS_LABELS[p.status]}</b>
+                  {p.decisionNo
+                    ? ` (QĐ ${[p.decisionNo, p.decisionSymbol].filter(Boolean).join('/')}${p.decisionDate ? ` ngày ${formatVietnameseDate(p.decisionDate)}` : ''})`
+                    : ''}
+                </li>
+              ))}
+            </ul>
+          }
+        />
+      )}
+      <Timeline
+        items={entries.map((entry) => {
+          if (entry.kind === 'gap') {
+            return {
+              color: 'red',
+              content: (
+                <Typography.Text type="danger">
+                  Khoảng trống {entry.gap.days} ngày: {formatVietnameseDate(entry.gap.from)} –{' '}
+                  {formatVietnameseDate(entry.gap.to)}
+                </Typography.Text>
+              ),
+            };
+          }
+          const { item } = entry;
           return {
-            color: 'red',
+            color: item.status === 'ACTIVE' ? 'green' : 'gray',
             content: (
-              <Typography.Text type="danger">
-                Khoảng trống {entry.gap.days} ngày: {formatVietnameseDate(entry.gap.from)} –{' '}
-                {formatVietnameseDate(entry.gap.to)}
-              </Typography.Text>
+              <Flex vertical gap={2}>
+                <Flex gap={8} wrap align="center">
+                  <Typography.Text strong>
+                    {item.positionName} – {item.unitName}
+                  </Typography.Text>
+                  {item.status === 'ACTIVE' ? (
+                    <Tag color="green">Đang giữ</Tag>
+                  ) : (
+                    <Tag>Đã kết thúc</Tag>
+                  )}
+                  {item.concurrent && <Tag color="purple">Kiêm nhiệm</Tag>}
+                  {item.caseStatus && (
+                    <Link to={`/bo-nhiem-lai/${item.appointmentId}`}>
+                      <Tag color="blue">Đang làm quy trình (bước {item.currentStep})</Tag>
+                    </Link>
+                  )}
+                </Flex>
+                <Typography.Text>
+                  {formatVietnameseDate(item.startDate)} – {formatVietnameseDate(item.endDate)}
+                  {item.termLabel ? ` (nhiệm kỳ ${item.termLabel})` : ''}
+                </Typography.Text>
+                <Typography.Text type="secondary">
+                  Quyết định {[item.decisionNo, item.decisionSymbol].filter(Boolean).join('/')} ngày{' '}
+                  {formatVietnameseDate(item.decisionDate)}
+                </Typography.Text>
+                <Flex vertical gap={2}>
+                  {item.files.map((f) => (
+                    <Flex key={f.id} gap={4} align="center" wrap>
+                      <Typography.Text>{f.originalName}</Typography.Text>
+                      {can('file:export') && (
+                        <Button
+                          type="link"
+                          size="small"
+                          onClick={() => api.download(`/files/${f.id}`, f.originalName)}
+                        >
+                          Tải về
+                        </Button>
+                      )}
+                      {editable && (
+                        <Popconfirm title="Xoá file này?" onConfirm={() => remove.mutate(f.id)}>
+                          <Button type="link" size="small" danger>
+                            Xoá
+                          </Button>
+                        </Popconfirm>
+                      )}
+                    </Flex>
+                  ))}
+                  {editable && (
+                    <Upload
+                      showUploadList={false}
+                      accept={UPLOAD_EXTENSIONS.map((e) => `.${e}`).join(',')}
+                      beforeUpload={(file) => {
+                        upload.mutate({ appointmentId: item.appointmentId, file });
+                        return false;
+                      }}
+                    >
+                      <Button size="small" loading={upload.isPending}>
+                        Tải file minh chứng lên (tối đa {MAX_UPLOAD_BYTES / 1024 / 1024} MB)
+                      </Button>
+                    </Upload>
+                  )}
+                </Flex>
+              </Flex>
             ),
           };
-        }
-        const { item } = entry;
-        return {
-          color: item.status === 'ACTIVE' ? 'green' : 'gray',
-          content: (
-            <Flex vertical gap={2}>
-              <Flex gap={8} wrap align="center">
-                <Typography.Text strong>
-                  {item.positionName} – {item.unitName}
-                </Typography.Text>
-                {item.status === 'ACTIVE' ? (
-                  <Tag color="green">Đang giữ</Tag>
-                ) : (
-                  <Tag>Đã kết thúc</Tag>
-                )}
-                {item.concurrent && <Tag color="purple">Kiêm nhiệm</Tag>}
-                {item.caseStatus && (
-                  <Link to={`/bo-nhiem-lai/${item.appointmentId}`}>
-                    <Tag color="blue">Đang làm quy trình (bước {item.currentStep})</Tag>
-                  </Link>
-                )}
-              </Flex>
-              <Typography.Text>
-                {formatVietnameseDate(item.startDate)} – {formatVietnameseDate(item.endDate)}
-                {item.termLabel ? ` (nhiệm kỳ ${item.termLabel})` : ''}
-              </Typography.Text>
-              <Typography.Text type="secondary">
-                Quyết định {[item.decisionNo, item.decisionSymbol].filter(Boolean).join('/')} ngày{' '}
-                {formatVietnameseDate(item.decisionDate)}
-              </Typography.Text>
-              <Flex vertical gap={2}>
-                {item.files.map((f) => (
-                  <Flex key={f.id} gap={4} align="center" wrap>
-                    <Typography.Text>{f.originalName}</Typography.Text>
-                    {can('file:export') && (
-                      <Button
-                        type="link"
-                        size="small"
-                        onClick={() => api.download(`/files/${f.id}`, f.originalName)}
-                      >
-                        Tải về
-                      </Button>
-                    )}
-                    {editable && (
-                      <Popconfirm title="Xoá file này?" onConfirm={() => remove.mutate(f.id)}>
-                        <Button type="link" size="small" danger>
-                          Xoá
-                        </Button>
-                      </Popconfirm>
-                    )}
-                  </Flex>
-                ))}
-                {editable && (
-                  <Upload
-                    showUploadList={false}
-                    accept={UPLOAD_EXTENSIONS.map((e) => `.${e}`).join(',')}
-                    beforeUpload={(file) => {
-                      upload.mutate({ appointmentId: item.appointmentId, file });
-                      return false;
-                    }}
-                  >
-                    <Button size="small" loading={upload.isPending}>
-                      Tải file minh chứng lên (tối đa {MAX_UPLOAD_BYTES / 1024 / 1024} MB)
-                    </Button>
-                  </Upload>
-                )}
-              </Flex>
-            </Flex>
-          ),
-        };
-      })}
-    />
+        })}
+      />
+    </>
   );
 }

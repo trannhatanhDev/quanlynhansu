@@ -81,7 +81,7 @@ interface PersonOption {
 }
 
 /** Chọn một hoặc nhiều người từ hồ sơ cá nhân (tìm theo họ tên, đủ 12 số CCCD). */
-function PersonSelect({
+export function PersonSelect({
   value,
   onChange,
   multiple,

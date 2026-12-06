@@ -2,7 +2,9 @@ import {
   ALERT_FLAG_LABELS,
   ALERT_LEVEL_LABELS,
   type AlertLevel,
+  PLANNING_STATUS_LABELS,
   type AlertRow,
+  type PlanningSummary,
   type DashboardOverview,
   type PersonListItem,
   formatVietnameseDate,
@@ -28,7 +30,7 @@ import {
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { api } from '../api/client';
-import { useSave, usePositions } from '../api/hooks';
+import { useCan, useSave, usePositions } from '../api/hooks';
 import { UnitSelect } from '../components/fields';
 import { BarList, ColumnChart, DonutChart, TrendChart } from './dashboard/Charts';
 import { TimelineView } from './dashboard/TimelineView';
@@ -45,7 +47,9 @@ type CardFilter = 'all' | 'expiring' | 'overdue' | 'inProgress' | 'retirement';
 function Filters({
   value,
   onChange,
+  hideYear = false,
 }: {
+  hideYear?: boolean;
   value: { unitId?: number; positionId?: number; year?: number };
   onChange: (value: { unitId?: number; positionId?: number; year?: number }) => void;
 }) {
@@ -69,17 +73,19 @@ function Filters({
         onChange={(positionId) => onChange({ ...value, positionId })}
         options={positions.map((p) => ({ value: p.id, label: p.name }))}
       />
-      <Select
-        allowClear
-        placeholder="Năm hết nhiệm kỳ"
-        style={{ width: 170 }}
-        value={value.year}
-        onChange={(y) => onChange({ ...value, year: y })}
-        options={Array.from({ length: 8 }, (_, i) => year - 1 + i).map((y) => ({
-          value: y,
-          label: `Năm ${y}`,
-        }))}
-      />
+      {!hideYear && (
+        <Select
+          allowClear
+          placeholder="Năm hết nhiệm kỳ"
+          style={{ width: 170 }}
+          value={value.year}
+          onChange={(y) => onChange({ ...value, year: y })}
+          options={Array.from({ length: 8 }, (_, i) => year - 1 + i).map((y) => ({
+            value: y,
+            label: `Năm ${y}`,
+          }))}
+        />
+      )}
     </Flex>
   );
 }
@@ -174,6 +180,60 @@ function AlertsTable({
   );
 }
 
+function PlanningTab({
+  filters,
+  onChange,
+}: {
+  filters: { unitId?: number; positionId?: number; year?: number };
+  onChange: (value: { unitId?: number; positionId?: number; year?: number }) => void;
+}) {
+  const summary = useQuery({
+    queryKey: ['plannings', 'summary', 'dashboard', filters],
+    queryFn: () => api.get<PlanningSummary>(`/plannings/summary?${query(filters)}`),
+  });
+  const s = summary.data;
+  return (
+    <>
+      <Filters value={filters} onChange={onChange} hideYear />
+      {s && s.gaps > 0 && (
+        <Alert
+          type="warning"
+          showIcon
+          style={{ marginBottom: 12 }}
+          title={`Có ${s.gaps} chức vụ đang có người giữ nhưng chưa có người kế cận.`}
+          action={<Link to="/quy-hoach">Xem chi tiết</Link>}
+        />
+      )}
+      <Row gutter={[16, 16]}>
+        <Col xs={24} xl={12}>
+          <Card size="small" title="Quy hoạch theo trạng thái (nhiệm kỳ đang xem)">
+            <DonutChart
+              items={(s?.byStatus ?? []).map((x) => ({
+                label: PLANNING_STATUS_LABELS[x.status],
+                count: x.count,
+              }))}
+              empty="Chưa có dữ liệu quy hoạch"
+            />
+          </Card>
+        </Col>
+        <Col xs={24} xl={12}>
+          <Card size="small" title="Chức vụ và người kế cận">
+            <Flex vertical gap={8}>
+              <Statistic title="Chức vụ đang có người giữ" value={s?.positions ?? 0} />
+              <Statistic
+                title="Chưa có người kế cận"
+                value={s?.gaps ?? 0}
+                styles={{ content: { color: '#d46b08' } }}
+              />
+              <Link to="/quy-hoach">Mở màn hình quản lý quy hoạch</Link>
+            </Flex>
+          </Card>
+        </Col>
+      </Row>
+    </>
+  );
+}
+
 function PersonTimelineTab() {
   const [personId, setPersonId] = useState<number>();
   const [search, setSearch] = useState('');
@@ -204,6 +264,7 @@ function PersonTimelineTab() {
 }
 
 export function DashboardPage() {
+  const can = useCan();
   const [filters, setFilters] = useState<{ unitId?: number; positionId?: number; year?: number }>(
     {},
   );
@@ -351,6 +412,15 @@ export function DashboardPage() {
             ),
           },
           { key: 'timeline', label: 'Timeline cá nhân', children: <PersonTimelineTab /> },
+          ...(can('planning:view')
+            ? [
+                {
+                  key: 'planning',
+                  label: 'Quy hoạch',
+                  children: <PlanningTab filters={filters} onChange={setFilters} />,
+                },
+              ]
+            : []),
         ]}
       />
     </>

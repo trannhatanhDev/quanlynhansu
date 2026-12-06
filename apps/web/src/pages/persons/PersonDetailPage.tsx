@@ -34,11 +34,11 @@ import { useCan, useSave } from '../../api/hooks';
 import {
   AppointmentFields,
   PersonFields,
-  PlanningFields,
   suggestEndDate,
   suggestRetirement,
 } from '../../components/person-forms';
 import { TimelineView } from '../dashboard/TimelineView';
+import { PlanningModal } from '../../components/planning';
 import { DocumentsPanel } from './DocumentsPanel';
 import { FilesPanel } from './FilesPanel';
 
@@ -106,57 +106,6 @@ function AppointmentModal({
         onFinish={(values) => save.mutate(values)}
       >
         <AppointmentFields withStatus currentPositionId={appointment?.positionId} />
-      </Form>
-    </Modal>
-  );
-}
-
-function PlanningModal({
-  personId,
-  planning,
-  onClose,
-}: {
-  personId: number;
-  /** null: thêm mới. */
-  planning: PlanningDto | null;
-  onClose: () => void;
-}) {
-  const [form] = Form.useForm();
-  const save = useSave(
-    (values: object) =>
-      planning
-        ? api.put(`/plannings/${planning.id}`, values)
-        : api.post('/plannings', { personId, ...values }),
-    { success: 'Đã lưu quy hoạch.', invalidate: ['plannings'], onDone: onClose },
-  );
-  return (
-    <Modal
-      title={planning ? 'Sửa quy hoạch' : 'Thêm quy hoạch'}
-      open
-      width={800}
-      onCancel={onClose}
-      onOk={() => form.submit()}
-      okText="Lưu"
-      confirmLoading={save.isPending}
-      destroyOnHidden
-    >
-      <Form
-        form={form}
-        layout="vertical"
-        initialValues={planning ?? undefined}
-        onFinish={(values) => save.mutate(values)}
-      >
-        <PlanningFields />
-        {planning && (
-          <Form.Item name="status" label="Trạng thái" rules={[{ required: true }]}>
-            <Select
-              options={Object.entries(PLANNING_STATUS_LABELS).map(([value, label]) => ({
-                value,
-                label,
-              }))}
-            />
-          </Form.Item>
-        )}
       </Form>
     </Modal>
   );

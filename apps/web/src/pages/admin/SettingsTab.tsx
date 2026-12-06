@@ -43,6 +43,12 @@ function AlertSettingsForm() {
           <InputNumber min={0} max={30} precision={0} />
         </Form.Item>
         <Form.Item
+          name="minSuccessors"
+          label="Số người kế cận tối thiểu cho mỗi chức vụ (cảnh báo khi thiếu, 0 = không cảnh báo)"
+        >
+          <InputNumber min={0} max={20} precision={0} />
+        </Form.Item>
+        <Form.Item
           name="holidays"
           label="Ngày nghỉ lễ (không tính là ngày làm việc)"
           extra="Gõ ngày dạng YYYY-MM-DD rồi Enter, ví dụ 2027-01-01."

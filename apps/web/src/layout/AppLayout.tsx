@@ -11,6 +11,7 @@ const MENU = [
   { key: '/ho-so', label: 'Hồ sơ cá nhân', any: ['person:view'] },
   { key: '/bo-nhiem-moi', label: 'Bổ nhiệm mới', any: ['reappointment:view'] },
   { key: '/bo-nhiem-lai', label: 'Bổ nhiệm lại', any: ['reappointment:view'] },
+  { key: '/quy-hoach', label: 'Quy hoạch', any: ['planning:view'] },
   {
     key: '/quan-tri',
     label: 'Quản trị',
