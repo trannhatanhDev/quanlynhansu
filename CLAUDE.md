@@ -74,6 +74,10 @@ Quy tắc chung:
 - Cấp trên không đồng ý → kết thúc hoặc tạm dừng hồ sơ, ghi lý do. Chuyên viên ghi kết quả "không đồng ý" (không tick được); người có quyền dừng hồ sơ chọn tạm dừng (mở tiếp được) hoặc kết thúc.
 - Dữ liệu đã nhập (số, ngày văn bản đến/đi) tự đưa sang văn bản bước sau, không nhập lại.
 - Tick Hoàn thành bước 8 (bắt buộc đã nhập số, ngày quyết định) → tự tạo bản ghi bổ nhiệm mới trong lịch sử, cập nhật ngày hết nhiệm kỳ.
+  - Ngày bắt đầu nhiệm kỳ mới lấy theo **ngày quyết định**; ở bước 8 nhập thời hạn (mặc định 5 năm), ngày hết nhiệm kỳ (gợi ý = ngày quyết định + thời hạn), nhiệm kỳ (ví dụ 2027-2032). Giữ cờ kiêm nhiệm của lần cũ.
+  - Trước khi hoàn thành có **hộp thoại xác nhận** nêu rõ lần bổ nhiệm sẽ kết thúc và lần mới sẽ tạo. Lần cũ chuyển "đã kết thúc", quy trình đóng ("hoàn thành", chỉ đọc).
+  - Chỉ **ADMIN** mở lại bước 8 đã hoàn thành; việc này hoàn tác lần bổ nhiệm vừa tạo (xoá mềm), khôi phục lần cũ và mở lại quy trình.
+  - Bước 7 và 8 có kết quả đồng ý / không đồng ý của cấp trên như bước 3, 4. Bước 6 không có văn bản đầu vào: ý kiến Đảng ủy được upload làm minh chứng, số và ngày ghi ở đầu vào bước 7.
 
 ### 4.3. Bước 5: hội nghị và phiếu
 - Danh sách hội nghị cấu hình được, lấy theo Kế hoạch (**Quản trị → Loại hội nghị**). Mặc định: (a) hội nghị cán bộ chủ chốt; (b) ý kiến cấp ủy bằng văn bản; (c) tập thể lãnh đạo. Không bắt buộc đủ 3 loại: mỗi hồ sơ thêm các hội nghị theo Kế hoạch, một loại có thể họp nhiều lần.

@@ -675,6 +675,7 @@ function NewTermCard({
       </Typography.Paragraph>
       <Form
         key={JSON.stringify(caseData.newTerm)}
+        form={form}
         name="new-term"
         layout="inline"
         disabled={!editable}
