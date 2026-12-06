@@ -76,9 +76,12 @@ export function StepPanel({
   const goNext = useRef(false);
   const screens = Grid.useBreakpoint();
 
+  const [inputForm] = Form.useForm();
   const saveInput = useSave((values: object) => api.put(`${base}/input`, values), {
     success: 'Đã lưu văn bản đầu vào.',
     invalidate: INVALIDATE,
+    // Dữ liệu đã lưu hiện ở dòng bên dưới nên xoá các ô để nhập tiếp.
+    onDone: () => inputForm.resetFields(),
   });
   const issue = useSave((values: object) => api.put(`${base}/output`, values), {
     success: 'Đã ghi nhận phát hành.',
@@ -204,12 +207,16 @@ export function StepPanel({
       {definition.input && (
         <Card size="small" title={`Văn bản đầu vào: ${definition.input}`}>
           <Form
-            key={JSON.stringify(step.input)}
+            form={inputForm}
             name="step-input"
             layout="inline"
             disabled={!editable}
-            initialValues={step.input}
-            onFinish={(values) => saveInput.mutate(values)}
+            onFinish={(values) => {
+              const filled = Object.values(values).some(
+                (v) => v !== undefined && v !== null && v !== '',
+              );
+              if (filled) saveInput.mutate(values);
+            }}
             style={{ rowGap: 8 }}
           >
             <Form.Item name="number" label="Số văn bản đến">
@@ -253,6 +260,19 @@ export function StepPanel({
                   title: 'Ngày',
                   render: () => step.input.date && formatVietnameseDate(step.input.date),
                 },
+                ...(definition.hasResult
+                  ? [
+                      {
+                        title: 'Kết quả',
+                        render: () =>
+                          step.input.result === 'AGREE'
+                            ? 'Đồng ý'
+                            : step.input.result === 'DISAGREE'
+                              ? 'Không đồng ý'
+                              : '',
+                      },
+                    ]
+                  : []),
                 {
                   title: 'Bản đã ký',
                   render: () =>
