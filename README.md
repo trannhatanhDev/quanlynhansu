@@ -73,7 +73,8 @@ pnpm test:db    # test tích hợp, cần MySQL đang chạy; tạo lại CSDL q
 Mỗi văn bản đã tạo có nút **Chuyển PDF/A**, sau đó **Xem trước** và **Tải PDF/A** để trình ký số ở hệ thống khác.
 
 - Chuyển bằng LibreOffice (không giao diện), ra PDF/A-2b; mỗi văn bản chuyển một lần, lần sau dùng lại bản đã chuyển.
-- Docker đã cài sẵn LibreOffice, font Liberation thay Times New Roman, Arial (cùng kích thước chữ nên bố cục
-  giữ nguyên). Muốn đúng font gốc, chép font vào image API.
+- Docker đã cài sẵn LibreOffice. Font Times New Roman có bản quyền nên không nằm trong git: chép
+  `times.ttf`, `timesbd.ttf`, `timesi.ttf`, `timesbi.ttf` vào `docker/fonts/` rồi build lại image API
+  (xem `docker/fonts/README.md`). Thiếu font thì dùng Liberation Serif thay thế, nét chữ hơi khác.
 - Chạy API trên máy (không Docker): cài LibreOffice và đặt `SOFFICE_PATH` nếu `soffice` không có trong PATH.
   Thiếu LibreOffice thì chỉ nút chuyển báo lỗi, các chức năng khác vẫn chạy.

@@ -10,3 +10,7 @@ apps/api/src/generated/
 *.log
 # File khoá tạm của Word, Excel
 ~$*
+
+# Font có bản quyền, tự chép vào máy chủ (xem docker/fonts/README.md)
+docker/fonts/*
+!docker/fonts/README.md
