@@ -38,6 +38,11 @@ export const DEFAULT_SETTINGS = [
     description:
       'Lộ trình tuổi nghỉ hưu (tháng): gợi ý ngày nghỉ hưu theo ngày sinh, giới tính (NĐ 135/2020/NĐ-CP)',
   },
+  {
+    key: 'alert.holidays',
+    value: [] as string[],
+    description: 'Ngày nghỉ lễ (YYYY-MM-DD) không tính là ngày làm việc khi xét hạn quyết định',
+  },
   { key: 'appointment.default_term_years', value: 5, description: 'Số năm nhiệm kỳ mặc định' },
   {
     key: 'email_report.resend_block_minutes',

@@ -1592,3 +1592,166 @@ describe('bước 6–8: quyết định tạo lần bổ nhiệm mới', () => 
     expect(await appointments()).toHaveLength(2);
   });
 });
+
+describe('dashboard, cảnh báo, thông báo, timeline', () => {
+  const dayShift = (days: number) => {
+    const date = new Date(`${new Date().toISOString().slice(0, 10)}T00:00:00Z`);
+    date.setUTCDate(date.getUTCDate() + days);
+    return date.toISOString().slice(0, 10);
+  };
+  const people: Record<string, { personId: number; appointmentId: number }> = {};
+  let outsiderCaseId = 0;
+
+  async function add(key: string, nationalId: string, unitId: number, endInDays: number) {
+    const res = await admin
+      .post('/api/persons')
+      .send({
+        person: {
+          nationalId,
+          fullName: `Cảnh Báo ${key}`,
+          unitId,
+          gender: 'FEMALE',
+          dob: '1980-05-05',
+        },
+        appointment: {
+          positionId: ids.position,
+          unitId,
+          startDate: dayShift(endInDays - 1825),
+          endDate: dayShift(endInDays),
+          decisionNo: `QĐ-${key}`,
+          decisionDate: dayShift(endInDays - 1830),
+        },
+      })
+      .expect(201);
+    people[key] = { personId: res.body.id, appointmentId: res.body.appointments[0].id };
+  }
+
+  beforeAll(async () => {
+    await add('A', '000000000801', ids.office, 100);
+    await add('B', '000000000802', ids.office, 60);
+    await add('C', '000000000803', ids.office, -10);
+    await add('D', '000000000804', ids.office, 400);
+    await add('E', '000000000805', ids.other, 30);
+    await specialist
+      .post(`/api/reappointments/appointments/${people.B!.appointmentId}/open`)
+      .send({ note: 'thử' })
+      .expect(201);
+    outsiderCaseId = 1;
+  });
+
+  const alerts = async (agent: Agent, query = `unitId=${ids.office}`) =>
+    (await agent.get(`/api/dashboard/alerts?${query}`).expect(200)).body as {
+      fullName: string;
+      level: string | null;
+      flags: string[];
+      daysLeft: number;
+    }[];
+
+  it('cảnh báo theo mức và cờ, đúng phạm vi đơn vị', async () => {
+    const rows = await alerts(specialist);
+    expect(rows.map((r) => r.fullName)).toEqual(['Cảnh Báo C', 'Cảnh Báo B', 'Cảnh Báo A']);
+    const by = Object.fromEntries(rows.map((r) => [r.fullName.slice(-1), r]));
+    expect(by.C).toMatchObject({ level: 'OVERDUE', daysLeft: -10 });
+    expect(by.B).toMatchObject({ level: 'URGENT' });
+    expect(by.B!.flags).toContain('NOTICE_LATE');
+    expect(by.A).toMatchObject({ level: 'NOTIFY', flags: [] });
+    // Người ở đơn vị khác chỉ thấy khi phụ trách đơn vị đó.
+    expect((await alerts(specialist, '')).some((r) => r.fullName === 'Cảnh Báo E')).toBe(false);
+    expect((await alerts(outsider, '')).some((r) => r.fullName === 'Cảnh Báo E')).toBe(true);
+    expect((await alerts(outsider, '')).some((r) => r.fullName === 'Cảnh Báo A')).toBe(false);
+  });
+
+  it('thẻ số liệu và thống kê của dashboard', async () => {
+    const res = await specialist.get(`/api/dashboard/overview?unitId=${ids.office}`).expect(200);
+    expect(res.body.cards).toMatchObject({
+      total: 4,
+      expiring: 2,
+      overdue: 1,
+      inProgress: 1,
+    });
+    expect(res.body.bySteps[0]).toEqual({ label: 'Bước 1', count: 1 });
+    expect(res.body.byGender).toEqual([{ label: 'Nữ', count: 4 }]);
+    expect(res.body.byAge.find((a: { label: string }) => a.label === '40–49').count).toBe(4);
+    expect(res.body.byMonth).toHaveLength(12);
+    // Lọc theo năm hết nhiệm kỳ.
+    const year = Number(dayShift(400).slice(0, 4));
+    const filtered = await specialist
+      .get(`/api/dashboard/overview?unitId=${ids.office}&year=${year}`)
+      .expect(200);
+    expect(filtered.body.cards.total).toBeLessThan(5);
+    await specialist.get('/api/dashboard/overview?unitId=abc').expect(400);
+  });
+
+  it('xuất Excel danh sách cảnh báo', async () => {
+    const res = await specialist
+      .get(`/api/dashboard/alerts/export?unitId=${ids.office}`)
+      .buffer(true)
+      .parse((r, done) => {
+        const chunks: Buffer[] = [];
+        r.on('data', (c: Buffer) => chunks.push(c));
+        r.on('end', () => done(null, Buffer.concat(chunks)));
+      })
+      .expect(200);
+    const workbook = new ExcelJS.Workbook();
+    await workbook.xlsx.load(res.body as ExcelJS.Buffer);
+    const sheet = workbook.getWorksheet('Cảnh báo hết nhiệm kỳ')!;
+    expect(sheet.rowCount).toBe(4);
+    expect(sheet.getRow(2).getCell(6).value).toBe('Quá hạn');
+  });
+
+  it('job cảnh báo: thông báo đúng người, không tạo trùng, chỉ đọc của mình', async () => {
+    await specialist.post('/api/dashboard/run-alert-job').expect(403);
+    const first = await admin.post('/api/dashboard/run-alert-job').expect(200);
+    expect(first.body.created).toBeGreaterThan(0);
+    const second = await admin.post('/api/dashboard/run-alert-job').expect(200);
+    expect(second.body.created).toBe(0);
+
+    const mine = (await specialist.get('/api/notifications').expect(200)).body;
+    const titles = mine.items.map((n: { title: string }) => n.title);
+    expect(titles).toContain('Quá hạn: Cảnh Báo C');
+    expect(titles).toContain('Trễ hạn thông báo: Cảnh Báo B');
+    expect(titles.some((t: string) => t.includes('Cảnh Báo E'))).toBe(false);
+    const theirs = (await outsider.get('/api/notifications').expect(200)).body;
+    expect(theirs.items.some((n: { title: string }) => n.title.includes('Cảnh Báo E'))).toBe(true);
+    expect(mine.unread).toBeGreaterThan(0);
+
+    // Không đánh dấu đọc được thông báo của người khác.
+    await outsider.post(`/api/notifications/${mine.items[0].id}/read`).expect(404);
+    await specialist.post(`/api/notifications/${mine.items[0].id}/read`).expect(204);
+    await specialist.post('/api/notifications/read-all').expect(204);
+    expect((await specialist.get('/api/notifications').expect(200)).body.unread).toBe(0);
+    expect((await outsider.get('/api/notifications').expect(200)).body.unread).toBeGreaterThan(0);
+  });
+
+  it('timeline: lịch sử bổ nhiệm bổ sung, khoảng trống, kiêm nhiệm', async () => {
+    const { personId } = people.D!;
+    const old = (startDate: string, endDate: string, extra: object = {}) =>
+      admin.post(`/api/persons/${personId}/appointments`).send({
+        positionId: ids.position,
+        unitId: ids.office,
+        startDate,
+        endDate,
+        termYears: 5,
+        decisionNo: 'QĐ-CŨ',
+        decisionDate: startDate,
+        status: 'ENDED',
+        ...extra,
+      });
+    await old('2005-01-01', '2009-12-31').expect(201);
+    await old('2011-03-01', '2015-02-28').expect(201);
+    await old('2007-01-01', '2013-01-01', { unitId: ids.faculty, concurrent: true }).expect(201);
+    const res = (await specialist.get(`/api/dashboard/timeline/${personId}`).expect(200)).body;
+    expect(res.items.map((i: { startDate: string }) => i.startDate).slice(0, 3)).toEqual([
+      '2005-01-01',
+      '2007-01-01',
+      '2011-03-01',
+    ]);
+    expect(res.gaps[0]).toEqual({ from: '2010-01-01', to: '2011-02-28', days: 424 });
+    // Từ lần kết thúc 2015 đến lần đang giữ cũng là khoảng trống.
+    expect(res.gaps).toHaveLength(2);
+    expect(res.gaps[1].from).toBe('2015-03-01');
+    expect(res.items.at(-1).status).toBe('ACTIVE');
+    await outsider.get(`/api/dashboard/timeline/${personId}`).expect(404);
+    void outsiderCaseId;
+  });
+});

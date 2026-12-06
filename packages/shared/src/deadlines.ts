@@ -1,0 +1,224 @@
+/**
+ * Quy tắc thời hạn và mức cảnh báo (CLAUDE.md mục 4.4, 4.5 B). Hàm thuần, mọi con số lấy từ cấu hình.
+ * Phải đối chiếu văn bản gốc trước khi dùng thật.
+ */
+export const ALERT_LEVEL_LABELS = {
+  PREPARE: 'Chuẩn bị',
+  NOTIFY: 'Sắp đến hạn thông báo',
+  URGENT: 'Khẩn',
+  OVERDUE: 'Quá hạn',
+} as const;
+export type AlertLevel = keyof typeof ALERT_LEVEL_LABELS;
+
+export const ALERT_FLAG_LABELS = {
+  NOTICE_LATE: 'Trễ hạn thông báo',
+  DECISION_LATE: 'Quyết định trễ hạn',
+  RETIREMENT_CLOSE: 'Thuộc diện kéo dài',
+} as const;
+export type AlertFlag = keyof typeof ALERT_FLAG_LABELS;
+
+export interface AlertLevelsDays {
+  prepare: number;
+  notify: number;
+  urgent: number;
+}
+
+/** Mức khẩn không được nhỏ hơn 90 ngày; các mức xếp giảm dần. */
+export const MIN_URGENT_DAYS = 90;
+export function validLevels(levels: AlertLevelsDays): boolean {
+  return (
+    levels.urgent >= MIN_URGENT_DAYS &&
+    levels.notify >= levels.urgent &&
+    levels.prepare >= levels.notify
+  );
+}
+
+export const daysBetweenIso = (from: string, to: string) =>
+  Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000);
+
+const shift = (iso: string, days: number) => {
+  const date = new Date(`${iso}T00:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().slice(0, 10);
+};
+
+/** Mức cảnh báo theo số ngày còn lại; null khi còn xa. */
+export function alertLevel(daysLeft: number, levels: AlertLevelsDays): AlertLevel | null {
+  if (daysLeft < 0) return 'OVERDUE';
+  if (daysLeft <= levels.urgent) return 'URGENT';
+  if (daysLeft <= levels.notify) return 'NOTIFY';
+  if (daysLeft <= levels.prepare) return 'PREPARE';
+  return null;
+}
+
+export const isWorkingDay = (iso: string, holidays: readonly string[] = []) => {
+  const day = new Date(`${iso}T00:00:00Z`).getUTCDay();
+  return day !== 0 && day !== 6 && !holidays.includes(iso);
+};
+
+/** Lùi `count` ngày làm việc (bỏ thứ Bảy, Chủ nhật và ngày nghỉ trong cấu hình). */
+export function subtractWorkingDays(iso: string, count: number, holidays: readonly string[] = []) {
+  let date = iso;
+  let left = count;
+  while (left > 0) {
+    date = shift(date, -1);
+    if (isWorkingDay(date, holidays)) left--;
+  }
+  return date;
+}
+
+export interface DeadlineInput {
+  today: string;
+  endDate: string;
+  /** Bước 1 đã phát hành (hoặc xong) chưa. */
+  noticeIssued: boolean;
+  /** Quyết định (bước 8) đã hoàn thành chưa. */
+  decided: boolean;
+  /** Hạn bước 1: số ngày trước hết nhiệm kỳ. */
+  notifyDueDays: number;
+  /** Quyết định ban hành trước ngày hết hạn tối thiểu bấy nhiêu ngày làm việc. */
+  decisionWorkingDays: number;
+  holidays?: readonly string[];
+  levels: AlertLevelsDays;
+}
+
+export interface DeadlineResult {
+  daysLeft: number;
+  level: AlertLevel | null;
+  flags: AlertFlag[];
+}
+
+export function evaluateDeadline(input: DeadlineInput): DeadlineResult {
+  const daysLeft = daysBetweenIso(input.today, input.endDate);
+  const flags: AlertFlag[] = [];
+  const level = input.decided ? null : alertLevel(daysLeft, input.levels);
+  if (!input.decided) {
+    if (!input.noticeIssued && input.today > shift(input.endDate, -input.notifyDueDays)) {
+      flags.push('NOTICE_LATE');
+    }
+    const decisionDeadline = subtractWorkingDays(
+      input.endDate,
+      input.decisionWorkingDays,
+      input.holidays,
+    );
+    if (daysLeft >= 0 && input.today > decisionDeadline) flags.push('DECISION_LATE');
+  }
+  return { daysLeft, level, flags };
+}
+
+/** Nhóm tuổi dùng cho thống kê. */
+export const AGE_GROUPS = [
+  { key: 'u40', label: 'Dưới 40', min: 0, max: 39 },
+  { key: '40-49', label: '40–49', min: 40, max: 49 },
+  { key: '50-54', label: '50–54', min: 50, max: 54 },
+  { key: '55-59', label: '55–59', min: 55, max: 59 },
+  { key: '60+', label: 'Từ 60', min: 60, max: 200 },
+] as const;
+
+export function ageOn(dob: string, today: string): number {
+  const [by, bm, bd] = dob.split('-').map(Number) as [number, number, number];
+  const [ty, tm, td] = today.split('-').map(Number) as [number, number, number];
+  return ty - by - (tm < bm || (tm === bm && td < bd) ? 1 : 0);
+}
+
+export const ageGroupLabel = (age: number) =>
+  AGE_GROUPS.find((g) => age >= g.min && age <= g.max)?.label ?? 'Chưa rõ';
+
+// ---------------------------------------------------------------------------
+// DTO của dashboard
+// ---------------------------------------------------------------------------
+
+export interface AlertRow {
+  appointmentId: number;
+  personId: number;
+  fullName: string;
+  positionName: string;
+  unitName: string;
+  endDate: string;
+  daysLeft: number;
+  level: AlertLevel | null;
+  flags: AlertFlag[];
+  caseStatus: string | null;
+  currentStep: number | null;
+}
+
+export interface CountItem {
+  label: string;
+  count: number;
+}
+
+export interface DashboardOverview {
+  cards: {
+    total: number;
+    expiring: number;
+    overdue: number;
+    inProgress: number;
+    reappointedThisYear: number;
+    retirementClose: number;
+  };
+  byUnit: CountItem[];
+  byPosition: CountItem[];
+  byGender: CountItem[];
+  byAge: CountItem[];
+  byQualification: CountItem[];
+  /** Số hồ sơ đang xử lý theo bước 1–8. */
+  bySteps: CountItem[];
+  /** Số lần hết nhiệm kỳ theo tháng (12 tháng tới), theo quý. */
+  byMonth: CountItem[];
+  byQuarter: CountItem[];
+}
+
+// ---------------------------------------------------------------------------
+// Timeline cá nhân
+// ---------------------------------------------------------------------------
+
+export interface TimelineItem {
+  appointmentId: number;
+  positionName: string;
+  unitName: string;
+  startDate: string;
+  endDate: string;
+  /** Đang giữ hoặc đã kết thúc. */
+  status: 'ACTIVE' | 'ENDED';
+  concurrent: boolean;
+  decisionNo: string;
+  decisionSymbol: string | null;
+  decisionDate: string;
+  termLabel: string | null;
+  /** Quy trình bổ nhiệm lại đang mở của lần bổ nhiệm này. */
+  caseStatus: string | null;
+  currentStep: number | null;
+  /** Thời điểm kết thúc thực tế: lần đã kết thúc có lần sau thì kết thúc ngày bắt đầu lần sau. */
+  files: { id: number; originalName: string }[];
+}
+
+export interface TimelineGap {
+  from: string;
+  to: string;
+  days: number;
+}
+
+/**
+ * Khoảng trống: giai đoạn giữa hai lần giữ chức vụ không kiêm nhiệm không nối tiếp nhau.
+ * Chức vụ kiêm nhiệm không làm đầy khoảng trống của chức vụ chính.
+ */
+export function timelineGaps(
+  items: readonly { startDate: string; endDate: string; concurrent: boolean }[],
+): TimelineGap[] {
+  const main = items
+    .filter((i) => !i.concurrent)
+    .sort((a, b) => a.startDate.localeCompare(b.startDate));
+  const gaps: TimelineGap[] = [];
+  let covered = '';
+  for (const item of main) {
+    if (covered && item.startDate > shift(covered, 1)) {
+      gaps.push({
+        from: shift(covered, 1),
+        to: shift(item.startDate, -1),
+        days: daysBetweenIso(covered, item.startDate) - 1,
+      });
+    }
+    if (item.endDate > covered) covered = item.endDate;
+  }
+  return gaps;
+}

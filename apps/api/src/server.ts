@@ -2,6 +2,7 @@ import './config/load-env.js';
 import { createApp } from './app.js';
 import { parseEnv } from './config/env.js';
 import { createLibreOfficeConverter } from './documents/pdf.js';
+import { startAlertScheduler } from './modules/notifications/notifications.service.js';
 import { createPrismaClient } from './lib/prisma.js';
 
 const env = parseEnv(process.env);
@@ -18,6 +19,8 @@ const app = createApp({
     await prisma.$queryRaw`SELECT 1`;
   },
 });
+
+startAlertScheduler(prisma);
 
 const server = app.listen(env.API_PORT, () => {
   console.log(`API đang chạy tại cổng ${env.API_PORT}`);

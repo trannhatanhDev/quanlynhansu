@@ -1,0 +1,72 @@
+import { ALERT_FLAG_LABELS, ALERT_LEVEL_LABELS } from '@qlns/shared';
+import ExcelJS from 'exceljs';
+import { Router } from 'express';
+import { audit } from '../../lib/audit.js';
+import { actorOf, idParam, type AppContext } from '../../lib/context.js';
+import { requirePermission } from '../../middleware/auth.js';
+import { runAlertJob } from '../notifications/notifications.service.js';
+import { alertRows, overview, parseFilters, personTimeline } from './dashboard.service.js';
+
+export function dashboardRoutes({ prisma }: AppContext): Router {
+  const router = Router();
+  const view = requirePermission('dashboard:view');
+
+  router.get('/overview', view, async (req, res) => {
+    res.json(await overview(prisma, actorOf(req), parseFilters(req.query)));
+  });
+
+  router.get('/alerts', view, async (req, res) => {
+    res.json(await alertRows(prisma, actorOf(req), parseFilters(req.query)));
+  });
+
+  router.get('/alerts/export', view, requirePermission('file:export'), async (req, res) => {
+    const actor = actorOf(req);
+    const rows = await alertRows(prisma, actor, parseFilters(req.query));
+    const workbook = new ExcelJS.Workbook();
+    const sheet = workbook.addWorksheet('Cảnh báo hết nhiệm kỳ');
+    sheet.addRow([
+      'Họ và tên',
+      'Chức vụ',
+      'Đơn vị',
+      'Hết nhiệm kỳ',
+      'Số ngày còn lại',
+      'Mức cảnh báo',
+      'Cờ',
+      'Bước hiện tại',
+    ]).font = { bold: true };
+    for (const r of rows) {
+      sheet.addRow([
+        r.fullName,
+        r.positionName,
+        r.unitName,
+        r.endDate.split('-').reverse().join('/'),
+        r.daysLeft,
+        r.level ? ALERT_LEVEL_LABELS[r.level] : '',
+        r.flags.map((f) => ALERT_FLAG_LABELS[f]).join('; '),
+        r.currentStep ? `Bước ${r.currentStep}` : 'Chưa mở quy trình',
+      ]);
+    }
+    sheet.columns.forEach((c) => (c.width = 22));
+    await audit(prisma, {
+      userId: actor.userId,
+      action: 'export_alerts',
+      resource: 'dashboard',
+      detail: { rows: rows.length },
+      ip: actor.ip,
+    });
+    res.attachment('canh-bao-het-nhiem-ky.xlsx');
+    res.type('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.send(Buffer.from(await workbook.xlsx.writeBuffer()));
+  });
+
+  router.get('/timeline/:personId', view, async (req, res) => {
+    res.json(await personTimeline(prisma, actorOf(req), idParam(req.params.personId)));
+  });
+
+  // Chạy tay job cảnh báo (mặc định chỉ quản trị cấu hình).
+  router.post('/run-alert-job', requirePermission('setting:manage'), async (_req, res) => {
+    res.json(await runAlertJob(prisma));
+  });
+
+  return router;
+}

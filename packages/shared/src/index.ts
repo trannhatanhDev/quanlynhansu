@@ -10,3 +10,4 @@ export * from './reappointment.js';
 export * from './meetings.js';
 export * from './planning.js';
 export * from './retirement.js';
+export * from './deadlines.js';

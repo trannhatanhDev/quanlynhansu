@@ -1,0 +1,290 @@
+import {
+  ageGroupLabel,
+  ageOn,
+  evaluateDeadline,
+  GENDER_LABELS,
+  validLevels,
+  AGE_GROUPS,
+  type AlertLevelsDays,
+  type AlertRow,
+  type CountItem,
+  type DashboardOverview,
+  type TimelineItem,
+  timelineGaps,
+} from '@qlns/shared';
+import type { Prisma, PrismaClient } from '../../generated/prisma/client.js';
+import { AppError } from '../../lib/app-error.js';
+import type { Actor } from '../../lib/context.js';
+import { todayIso, toIso, toIsoOrNull } from '../../lib/date.js';
+import { addMonths } from '../../rules/eligibility.js';
+import { expandUnits } from '../auth/access.js';
+import { findViewable, viewableWhere } from '../persons/persons.service.js';
+
+export interface DashboardFilters {
+  unitId?: number;
+  positionId?: number;
+  /** Chỉ lấy lần bổ nhiệm hết nhiệm kỳ trong năm này. */
+  year?: number;
+}
+
+export interface DeadlineSettings {
+  levels: AlertLevelsDays;
+  notifyDueDays: number;
+  decisionWorkingDays: number;
+  holidays: string[];
+  minMonthsByTerm: Record<string, number>;
+}
+
+const DEFAULTS: DeadlineSettings = {
+  levels: { prepare: 180, notify: 120, urgent: 90 },
+  notifyDueDays: 90,
+  decisionWorkingDays: 1,
+  holidays: [],
+  minMonthsByTerm: { '5': 24, '3': 18 },
+};
+
+export async function loadDeadlineSettings(db: PrismaClient | Prisma.TransactionClient) {
+  const rows = await db.setting.findMany({
+    where: {
+      key: {
+        in: [
+          'alert.levels_days',
+          'reappointment.notify_due_days',
+          'reappointment.decision_due_working_days',
+          'alert.holidays',
+          'retirement.min_months_by_term',
+        ],
+      },
+    },
+  });
+  const value = <T>(key: string, fallback: T) =>
+    (rows.find((r) => r.key === key)?.value as T) ?? fallback;
+  const levels = value<AlertLevelsDays>('alert.levels_days', DEFAULTS.levels);
+  return {
+    // Cấu hình sai mức khẩn thì dùng mặc định thay vì cảnh báo trễ.
+    levels: validLevels(levels) ? levels : DEFAULTS.levels,
+    notifyDueDays: value('reappointment.notify_due_days', DEFAULTS.notifyDueDays),
+    decisionWorkingDays: value(
+      'reappointment.decision_due_working_days',
+      DEFAULTS.decisionWorkingDays,
+    ),
+    holidays: value<string[]>('alert.holidays', DEFAULTS.holidays),
+    minMonthsByTerm: value('retirement.min_months_by_term', DEFAULTS.minMonthsByTerm),
+  } satisfies DeadlineSettings;
+}
+
+const OPEN = ['IN_PROGRESS', 'SUSPENDED'] as const;
+
+async function activeAppointments(
+  prisma: PrismaClient,
+  actor: Actor,
+  filters: DashboardFilters,
+  extra: Prisma.AppointmentWhereInput = {},
+) {
+  const where: Prisma.AppointmentWhereInput = {
+    deletedAt: null,
+    status: 'ACTIVE',
+    person: { AND: [viewableWhere(actor), { deactivatedAt: null }] },
+    ...(filters.positionId && { positionId: filters.positionId }),
+    ...(filters.year && {
+      endDate: {
+        gte: new Date(`${filters.year}-01-01T00:00:00Z`),
+        lte: new Date(`${filters.year}-12-31T00:00:00Z`),
+      },
+    }),
+    ...extra,
+  };
+  if (filters.unitId) {
+    const units = await prisma.unit.findMany({
+      where: { deletedAt: null },
+      select: { id: true, parentId: true },
+    });
+    where.unitId = { in: [...expandUnits([filters.unitId], units)] };
+  }
+  return prisma.appointment.findMany({
+    where,
+    include: {
+      person: true,
+      position: true,
+      unit: true,
+      cases: { where: { deletedAt: null, status: { in: [...OPEN] } }, include: { steps: true } },
+    },
+    orderBy: [{ endDate: 'asc' }, { id: 'asc' }],
+  });
+}
+type Row = Awaited<ReturnType<typeof activeAppointments>>[number];
+
+function toAlertRow(a: Row, today: string, settings: DeadlineSettings): AlertRow {
+  const c = a.cases[0];
+  const step1 = c?.steps.find((s) => s.stepNo === 1);
+  const result = evaluateDeadline({
+    today,
+    endDate: toIso(a.endDate),
+    noticeIssued: step1?.status === 'ISSUED' || step1?.status === 'COMPLETED',
+    decided: false,
+    notifyDueDays: settings.notifyDueDays,
+    decisionWorkingDays: settings.decisionWorkingDays,
+    holidays: settings.holidays,
+    levels: settings.levels,
+  });
+  const minMonths = settings.minMonthsByTerm[String(a.termYears)];
+  const retirement = toIsoOrNull(a.person.retirementDate);
+  const retirementClose =
+    minMonths !== undefined &&
+    retirement !== null &&
+    retirement < addMonths(toIso(a.endDate), minMonths);
+  return {
+    appointmentId: a.id,
+    personId: a.personId,
+    fullName: a.person.fullName,
+    positionName: a.position.name,
+    unitName: a.unit.name,
+    endDate: toIso(a.endDate),
+    daysLeft: result.daysLeft,
+    level: result.level,
+    flags: [...result.flags, ...(retirementClose ? (['RETIREMENT_CLOSE'] as const) : [])],
+    caseStatus: c?.status ?? null,
+    currentStep: c?.currentStep ?? null,
+  };
+}
+
+/** Danh sách cảnh báo: có mức cảnh báo hoặc cờ, gần hạn nhất lên trên. */
+export async function alertRows(
+  prisma: PrismaClient,
+  actor: Actor,
+  filters: DashboardFilters,
+  today = todayIso(),
+): Promise<AlertRow[]> {
+  const settings = await loadDeadlineSettings(prisma);
+  const rows = await activeAppointments(prisma, actor, filters);
+  return rows
+    .map((a) => toAlertRow(a, today, settings))
+    .filter((r) => r.level !== null || r.flags.length > 0);
+}
+
+const tally = (values: string[], order?: string[]): CountItem[] => {
+  const map = new Map<string, number>();
+  for (const v of values) map.set(v, (map.get(v) ?? 0) + 1);
+  const items = [...map].map(([label, count]) => ({ label, count }));
+  return order
+    ? order.map((label) => ({ label, count: map.get(label) ?? 0 }))
+    : items.sort((x, y) => y.count - x.count || x.label.localeCompare(y.label, 'vi'));
+};
+
+export async function overview(
+  prisma: PrismaClient,
+  actor: Actor,
+  filters: DashboardFilters,
+  today = todayIso(),
+): Promise<DashboardOverview> {
+  const settings = await loadDeadlineSettings(prisma);
+  const rows = await activeAppointments(prisma, actor, filters);
+  const alerts = rows.map((a) => toAlertRow(a, today, settings));
+  const year = Number(today.slice(0, 4));
+  const reappointed = await prisma.case.count({
+    where: {
+      deletedAt: null,
+      status: 'COMPLETED',
+      appointment: { person: { AND: [viewableWhere(actor)] } },
+      steps: { some: { stepNo: 8, doneAt: { gte: new Date(`${year}-01-01T00:00:00Z`) } } },
+    },
+  });
+
+  const people = [...new Map(rows.map((a) => [a.personId, a.person])).values()];
+  const months = Array.from({ length: 12 }, (_, i) =>
+    addMonths(`${today.slice(0, 7)}-01`, i).slice(0, 7),
+  );
+  const byMonth = months.map((month) => ({
+    label: `${month.slice(5)}/${month.slice(0, 4)}`,
+    count: alerts.filter((r) => r.endDate.startsWith(month)).length,
+  }));
+  const byQuarter = ['1', '2', '3', '4'].map((q) => ({
+    label: `Quý ${q}/${year}`,
+    count: alerts.filter(
+      (r) =>
+        r.endDate.startsWith(String(year)) &&
+        Math.ceil(Number(r.endDate.slice(5, 7)) / 3) === Number(q),
+    ).length,
+  }));
+  const inProgress = alerts.filter((r) => r.caseStatus === 'IN_PROGRESS');
+
+  return {
+    cards: {
+      total: people.length,
+      expiring: alerts.filter((r) => r.level && r.level !== 'OVERDUE').length,
+      overdue: alerts.filter((r) => r.level === 'OVERDUE').length,
+      inProgress: inProgress.length,
+      reappointedThisYear: reappointed,
+      retirementClose: alerts.filter((r) => r.flags.includes('RETIREMENT_CLOSE')).length,
+    },
+    byUnit: tally(rows.map((a) => a.unit.name)),
+    byPosition: tally(rows.map((a) => a.position.name)),
+    byGender: tally(people.map((p) => (p.gender ? GENDER_LABELS[p.gender] : 'Chưa ghi'))),
+    byAge: tally(
+      people.map((p) => (p.dob ? ageGroupLabel(ageOn(toIso(p.dob), today)) : 'Chưa ghi')),
+      [...AGE_GROUPS.map((g) => g.label), 'Chưa ghi'],
+    ),
+    byQualification: tally(people.map((p) => p.qualifications || 'Chưa ghi')),
+    bySteps: Array.from({ length: 8 }, (_, i) => ({
+      label: `Bước ${i + 1}`,
+      count: inProgress.filter((r) => r.currentStep === i + 1).length,
+    })),
+    byMonth,
+    byQuarter,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Timeline cá nhân
+// ---------------------------------------------------------------------------
+
+export async function personTimeline(prisma: PrismaClient, actor: Actor, personId: number) {
+  const person = await findViewable(prisma, actor, personId);
+  const rows = await prisma.appointment.findMany({
+    where: { personId, deletedAt: null },
+    include: {
+      position: true,
+      unit: true,
+      cases: { where: { deletedAt: null, status: { in: [...OPEN] } } },
+    },
+    orderBy: [{ startDate: 'asc' }, { id: 'asc' }],
+  });
+  const files = await prisma.storedFile.findMany({
+    where: { ownerType: 'APPOINTMENT', ownerId: { in: rows.map((r) => r.id) }, deletedAt: null },
+    select: { id: true, ownerId: true, originalName: true },
+  });
+  const items: TimelineItem[] = rows.map((a) => ({
+    appointmentId: a.id,
+    positionName: a.position.name,
+    unitName: a.unit.name,
+    startDate: toIso(a.startDate),
+    endDate: toIso(a.endDate),
+    status: a.status === 'ACTIVE' ? 'ACTIVE' : 'ENDED',
+    concurrent: a.concurrent,
+    decisionNo: a.decisionNo,
+    decisionSymbol: a.decisionSymbol,
+    decisionDate: toIso(a.decisionDate),
+    termLabel: a.termLabel,
+    caseStatus: a.cases[0]?.status ?? null,
+    currentStep: a.cases[0]?.currentStep ?? null,
+    files: files
+      .filter((f) => f.ownerId === a.id)
+      .map((f) => ({ id: f.id, originalName: f.originalName })),
+  }));
+  return { personName: person.fullName, items, gaps: timelineGaps(items) };
+}
+
+export function parseFilters(query: Record<string, unknown>): DashboardFilters {
+  const num = (v: unknown) => (v === undefined || v === '' ? undefined : Number(v));
+  const filters = {
+    unitId: num(query.unitId),
+    positionId: num(query.positionId),
+    year: num(query.year),
+  };
+  for (const v of Object.values(filters)) {
+    if (v !== undefined && !Number.isInteger(v)) {
+      throw new AppError(400, 'VALIDATION_ERROR', 'Bộ lọc không hợp lệ.');
+    }
+  }
+  return filters;
+}
