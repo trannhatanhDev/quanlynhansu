@@ -1,6 +1,7 @@
 import {
   appointmentSchema,
   createPersonSchema,
+  ratingEntrySchema,
   personQuerySchema,
   personSchema,
 } from '@qlns/shared';
@@ -60,6 +61,22 @@ export function personRoutes({ prisma }: AppContext): Router {
   router.put('/:id', write, async (req, res) => {
     const input = personSchema.parse(req.body);
     res.json(await service.updatePerson(prisma, actorOf(req), idParam(req.params.id), input));
+  });
+
+  router.put('/:id/ratings', write, async (req, res) => {
+    const entry = ratingEntrySchema.parse(req.body);
+    res.json(await service.setRating(prisma, actorOf(req), idParam(req.params.id), entry));
+  });
+
+  router.delete('/:id/ratings/:year', write, async (req, res) => {
+    res.json(
+      await service.deleteRating(
+        prisma,
+        actorOf(req),
+        idParam(req.params.id),
+        idParam(req.params.year),
+      ),
+    );
   });
 
   router.post('/:id/deactivate', deactivate, async (req, res) => {

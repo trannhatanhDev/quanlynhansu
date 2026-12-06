@@ -1,10 +1,12 @@
 import {
   APPOINTMENT_STATUS_LABELS,
   GENDER_LABELS,
+  RATINGS,
   RATING_LABELS,
   formatVietnameseDate,
   type AppointmentDto,
   type PersonDetail,
+  type RatingCode,
 } from '@qlns/shared';
 import { useQuery } from '@tanstack/react-query';
 import {
@@ -14,8 +16,10 @@ import {
   Descriptions,
   Flex,
   Form,
+  InputNumber,
   Modal,
   Popconfirm,
+  Select,
   Spin,
   Table,
   Tag,
@@ -25,14 +29,7 @@ import { useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router';
 import { api } from '../../api/client';
 import { useCan, useSave } from '../../api/hooks';
-import {
-  AppointmentFields,
-  PersonFields,
-  currentRatingYears,
-  suggestEndDate,
-  withRatingValues,
-  withRatingYears,
-} from '../../components/person-forms';
+import { AppointmentFields, PersonFields, suggestEndDate } from '../../components/person-forms';
 import { DocumentsPanel } from './DocumentsPanel';
 import { FilesPanel } from './FilesPanel';
 
@@ -56,8 +53,8 @@ function EditPersonModal({ person, onClose }: { person: PersonDetail; onClose: (
       <Form
         form={form}
         layout="vertical"
-        initialValues={withRatingValues(person)}
-        onFinish={(values) => save.mutate(withRatingYears(values, person.ratings))}
+        initialValues={person}
+        onFinish={(values) => save.mutate(values)}
       >
         <PersonFields />
       </Form>
@@ -101,6 +98,109 @@ function AppointmentModal({
         <AppointmentFields withStatus={!!appointment} currentPositionId={appointment?.positionId} />
       </Form>
     </Modal>
+  );
+}
+
+/** Xếp loại hằng năm: chỉ nhập Năm và Xếp loại; hệ thống giữ lịch sử mọi năm. */
+function RatingsCard({ person, editable }: { person: PersonDetail; editable: boolean }) {
+  const [form] = Form.useForm<{ year: number; rating: RatingCode }>();
+  const save = useSave(
+    (entry: { year: number; rating: RatingCode }) =>
+      api.put(`/persons/${person.id}/ratings`, entry),
+    {
+      success: 'Đã lưu xếp loại.',
+      invalidate: ['person', 'persons'],
+      onDone: () => form.resetFields(),
+    },
+  );
+  const remove = useSave((year: number) => api.delete(`/persons/${person.id}/ratings/${year}`), {
+    success: 'Đã xoá xếp loại.',
+    invalidate: ['person', 'persons'],
+  });
+  const rows = [...person.ratings].sort((x, y) => y.year - x.year);
+  const exists = (year?: number) => rows.some((r) => r.year === year);
+
+  return (
+    <Card title="Lịch sử đánh giá xếp loại hằng năm">
+      {editable && (
+        <Form
+          form={form}
+          layout="inline"
+          onFinish={(values) => save.mutate(values)}
+          style={{ marginBottom: 12, rowGap: 8 }}
+        >
+          <Form.Item name="year" label="Năm" rules={[{ required: true, message: 'Nhập năm' }]}>
+            <InputNumber
+              min={2000}
+              max={2100}
+              precision={0}
+              controls={false}
+              style={{ width: 90 }}
+            />
+          </Form.Item>
+          <Form.Item
+            name="rating"
+            label="Xếp loại"
+            rules={[{ required: true, message: 'Chọn xếp loại' }]}
+          >
+            <Select
+              style={{ width: 280 }}
+              placeholder="Chọn xếp loại"
+              options={RATINGS.map((value) => ({
+                value,
+                label: `${value} – ${RATING_LABELS[value]}`,
+              }))}
+            />
+          </Form.Item>
+          <Form.Item shouldUpdate noStyle>
+            {() => (
+              <Button type="primary" htmlType="submit" loading={save.isPending}>
+                {exists(form.getFieldValue('year')) ? 'Cập nhật' : 'Thêm'}
+              </Button>
+            )}
+          </Form.Item>
+        </Form>
+      )}
+      <Table<PersonDetail['ratings'][number]>
+        size="small"
+        rowKey="year"
+        dataSource={rows}
+        pagination={false}
+        locale={{ emptyText: 'Chưa có xếp loại nào' }}
+        columns={[
+          { title: 'Năm', dataIndex: 'year', width: 100 },
+          {
+            title: 'Xếp loại',
+            dataIndex: 'rating',
+            render: (rating: RatingCode) => `${rating} – ${RATING_LABELS[rating]}`,
+          },
+          {
+            title: '',
+            width: 160,
+            render: (_, row) =>
+              editable && (
+                <>
+                  <Button
+                    type="link"
+                    size="small"
+                    onClick={() => form.setFieldsValue({ year: row.year, rating: row.rating })}
+                  >
+                    Sửa
+                  </Button>
+                  <Popconfirm
+                    title={`Xoá xếp loại năm ${row.year}?`}
+                    onConfirm={() => remove.mutate(row.year)}
+                  >
+                    <Button type="link" size="small" danger>
+                      Xoá
+                    </Button>
+                  </Popconfirm>
+                </>
+              ),
+          },
+        ]}
+      />
+    </Card>
   );
 }
 
@@ -180,17 +280,11 @@ export function PersonProfile({ id }: { id: string }) {
             { key: 'ret', label: 'Ngày nghỉ hưu', children: date(person.retirementDate) || '—' },
             { key: 'jobCode', label: 'Mã số chức danh', children: person.jobCode ?? '—' },
             { key: 'jobTitle', label: 'Chức danh nghề nghiệp', children: person.jobTitle ?? '—' },
-            ...currentRatingYears().map((year) => {
-              const rating = person.ratings.find((r) => r.year === year)?.rating;
-              return {
-                key: `rating${year}`,
-                label: `Đánh giá xếp loại năm ${year}`,
-                children: rating ? `${rating} – ${RATING_LABELS[rating]}` : '—',
-              };
-            }),
           ]}
         />
       </Card>
+
+      <RatingsCard person={person} editable={editable} />
 
       <Card
         title="Lịch sử bổ nhiệm"

@@ -5,6 +5,7 @@ import type {
   PersonInput,
   PersonListItem,
   PersonQuery,
+  RatingCode,
 } from '@qlns/shared';
 import type { Prisma, PrismaClient } from '../../generated/prisma/client.js';
 import { AppError } from '../../lib/app-error.js';
@@ -326,6 +327,35 @@ export async function createPerson(
   return prisma.$transaction(async (tx) => {
     const id = await createPersonRecord(tx, actor, person, appointment);
     await log(tx, actor, 'create', id);
+    return toDetail(actor, await findViewable(tx, actor, id));
+  });
+}
+
+/** Thêm xếp loại của một năm; năm đã có thì thay. Lịch sử mọi năm được giữ lại. */
+export async function setRating(
+  prisma: PrismaClient,
+  actor: Actor,
+  id: number,
+  entry: { year: number; rating: RatingCode },
+): Promise<PersonDetail> {
+  return prisma.$transaction(async (tx) => {
+    await findEditable(tx, actor, id);
+    await saveRatings(tx, id, [entry]);
+    await log(tx, actor, 'set_rating', id);
+    return toDetail(actor, await findViewable(tx, actor, id));
+  });
+}
+
+export async function deleteRating(
+  prisma: PrismaClient,
+  actor: Actor,
+  id: number,
+  year: number,
+): Promise<PersonDetail> {
+  return prisma.$transaction(async (tx) => {
+    await findEditable(tx, actor, id);
+    await tx.personRating.deleteMany({ where: { personId: id, year } });
+    await log(tx, actor, 'delete_rating', id);
     return toDetail(actor, await findViewable(tx, actor, id));
   });
 }

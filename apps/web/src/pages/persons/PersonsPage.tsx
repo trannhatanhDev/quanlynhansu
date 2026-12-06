@@ -6,13 +6,7 @@ import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { api } from '../../api/client';
 import { useCan, usePositions, useSave } from '../../api/hooks';
 import { UnitSelect } from '../../components/fields';
-import {
-  AppointmentFields,
-  PersonFields,
-  suggestEndDate,
-  withRatingValues,
-  withRatingYears,
-} from '../../components/person-forms';
+import { AppointmentFields, PersonFields, suggestEndDate } from '../../components/person-forms';
 import { ImportModal } from './ImportModal';
 
 function CreateModal({ open, onClose }: { open: boolean; onClose: () => void }) {
@@ -39,10 +33,7 @@ function CreateModal({ open, onClose }: { open: boolean; onClose: () => void }) 
         form={form}
         layout="vertical"
         preserve={false}
-        initialValues={{
-          appointment: { termYears: 5, concurrent: false },
-          person: withRatingValues({ ratings: [] }),
-        }}
+        initialValues={{ appointment: { termYears: 5, concurrent: false } }}
         onValuesChange={(changed) => {
           suggestEndDate(form, changed, ['appointment']);
           // Mặc định đơn vị bổ nhiệm theo đơn vị công tác.
@@ -50,7 +41,7 @@ function CreateModal({ open, onClose }: { open: boolean; onClose: () => void }) 
             form.setFieldValue(['appointment', 'unitId'], changed.person.unitId);
           }
         }}
-        onFinish={(values) => create.mutate({ ...values, person: withRatingYears(values.person) })}
+        onFinish={(values) => create.mutate(values)}
       >
         <PersonFields prefix={['person']} />
         <Typography.Title level={5}>Bổ nhiệm hiện tại</Typography.Title>

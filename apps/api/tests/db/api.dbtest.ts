@@ -497,6 +497,32 @@ describe('Excel', () => {
     ]);
   });
 
+  it('xếp loại hằng năm: thêm theo năm, giữ lịch sử, thay cùng năm, xoá', async () => {
+    const created = await specialist
+      .post('/api/persons')
+      .send(personBody('001080000009', ids.faculty, 'Có Lịch Sử'))
+      .expect(201);
+    const url = `/api/persons/${created.body.id}/ratings`;
+    await specialist.put(url).send({ year: 2022, rating: 'HTNV' }).expect(200);
+    await specialist.put(url).send({ year: 2023, rating: 'HTTNV' }).expect(200);
+    const res = await specialist.put(url).send({ year: 2022, rating: 'HTXSNV' }).expect(200);
+    expect(res.body.ratings).toEqual([
+      { year: 2022, rating: 'HTXSNV' },
+      { year: 2023, rating: 'HTTNV' },
+    ]);
+    await specialist.put(url).send({ year: 2024, rating: 'GIOI' }).expect(400);
+    await outsider.put(url).send({ year: 2024, rating: 'HTNV' }).expect(404);
+    // Sửa thông tin cá nhân không làm mất lịch sử.
+    const person = {
+      ...personBody('001080000009', ids.faculty, 'Có Lịch Sử').person,
+      fullName: 'Có Lịch Sử 2',
+    };
+    const edited = await specialist.put(`/api/persons/${created.body.id}`).send(person).expect(200);
+    expect(edited.body.ratings).toHaveLength(2);
+    const after = await specialist.delete(`${url}/2023`).expect(200);
+    expect(after.body.ratings).toEqual([{ year: 2022, rating: 'HTXSNV' }]);
+  });
+
   it('nhật ký không chứa số CCCD', async () => {
     const logs = await prisma.auditLog.findMany({ select: { detail: true } });
     expect(logs.length).toBeGreaterThan(0);

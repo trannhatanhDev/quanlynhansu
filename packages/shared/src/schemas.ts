@@ -146,6 +146,16 @@ export const personSchema = z.object({
     .default([]),
 });
 
+/** Một xếp loại của một năm; nhập lại cùng năm thì thay xếp loại cũ. */
+export const ratingEntrySchema = z.object({
+  year: z
+    .number({ error: 'Bắt buộc nhập' })
+    .int()
+    .min(2000, 'Năm không hợp lệ')
+    .max(2100, 'Năm không hợp lệ'),
+  rating: z.enum(RATINGS, { error: 'Bắt buộc chọn' }),
+});
+
 export const appointmentSchema = z
   .object({
     positionId: id,

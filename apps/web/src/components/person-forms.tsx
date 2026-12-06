@@ -3,61 +3,15 @@ import {
   APPOINTMENT_STATUS_LABELS,
   GENDERS,
   GENDER_LABELS,
-  RATINGS,
-  RATING_LABELS,
   addYearsToIsoDate,
-  ratingYears,
-  type PersonDetail,
 } from '@qlns/shared';
-import {
-  Checkbox,
-  Col,
-  Form,
-  Input,
-  InputNumber,
-  Row,
-  Select,
-  Space,
-  Typography,
-  type FormInstance,
-} from 'antd';
+import { Checkbox, Col, Form, Input, InputNumber, Row, Select, type FormInstance } from 'antd';
 import { usePositions } from '../api/hooks';
 import { DateField, QualificationSelect, UnitSelect } from './fields';
 
 const required = [{ required: true, message: 'Bắt buộc nhập' }];
 
 const path = (prefix: string[], name: string) => [...prefix, name];
-
-/** Năm gợi ý ban đầu cho 3 dòng xếp loại: năm hiện tại và hai năm trước; người dùng đổi được. */
-export const currentRatingYears = () => ratingYears(new Date().getFullYear());
-
-/** Giá trị ban đầu: tối đa 3 xếp loại gần nhất đã lưu; thiếu thì bổ sung năm gợi ý. */
-export function withRatingValues<T extends { ratings: PersonDetail['ratings'] }>(person: T) {
-  const stored = [...person.ratings].sort((x, y) => x.year - y.year).slice(-3);
-  const rows: { year: number; rating?: string }[] = [...stored];
-  for (const year of [...currentRatingYears()].reverse()) {
-    if (rows.length < 3 && !rows.some((r) => r.year === year)) rows.push({ year });
-  }
-  return { ...person, ratings: rows.sort((x, y) => x.year - y.year) };
-}
-
-/**
- * Chuẩn hoá các dòng xếp loại trước khi gửi: dòng không có năm bị bỏ; năm đã lưu mà không còn
- * trên form (do đổi năm hoặc xoá) được gửi với rating null để xoá.
- */
-export function withRatingYears<
-  T extends { ratings?: { year?: number | null; rating?: string | null }[] },
->(person: T, stored: PersonDetail['ratings'] = []) {
-  const rows = (person.ratings ?? []).filter((r) => r.year);
-  const kept = new Map(rows.map((r) => [r.year!, r.rating ?? null]));
-  const removed = stored
-    .filter((r) => !kept.has(r.year))
-    .map((r) => ({ year: r.year, rating: null }));
-  return {
-    ...person,
-    ratings: [...[...kept].map(([year, rating]) => ({ year, rating })), ...removed],
-  };
-}
 
 export function PersonFields({ prefix = [] }: { prefix?: string[] }) {
   return (
@@ -122,60 +76,6 @@ export function PersonFields({ prefix = [] }: { prefix?: string[] }) {
           <Input maxLength={191} autoComplete="off" />
         </Form.Item>
       </Col>
-      <Col span={24}>
-        <Typography.Text strong>Kết quả đánh giá xếp loại 3 năm gần nhất</Typography.Text>
-        <Typography.Text type="secondary" style={{ marginLeft: 8 }}>
-          Nhập năm và xếp loại tương ứng; đổi năm được nếu cần.
-        </Typography.Text>
-      </Col>
-      {[0, 1, 2].map((index) => (
-        <Col xs={24} md={8} key={index}>
-          <Space.Compact block>
-            <Form.Item
-              name={[...prefix, 'ratings', index, 'year']}
-              label="Năm"
-              style={{ width: 120, marginBottom: 24 }}
-              rules={[
-                ({ getFieldValue }) => ({
-                  validator: (_, year?: number) => {
-                    if (!year) return Promise.resolve();
-                    const rows = (getFieldValue([...prefix, 'ratings']) ?? []) as {
-                      year?: number;
-                    }[];
-                    return rows.filter((r) => r.year === year).length > 1
-                      ? Promise.reject(new Error('Trùng năm'))
-                      : Promise.resolve();
-                  },
-                }),
-              ]}
-            >
-              <InputNumber
-                min={2000}
-                max={2100}
-                precision={0}
-                controls={false}
-                placeholder="Năm"
-                style={{ width: '100%' }}
-              />
-            </Form.Item>
-            <Form.Item
-              name={[...prefix, 'ratings', index, 'rating']}
-              label="Xếp loại"
-              style={{ flex: 1, marginBottom: 24 }}
-            >
-              <Select
-                allowClear
-                popupMatchSelectWidth={false}
-                placeholder="Chưa có"
-                options={RATINGS.map((value) => ({
-                  value,
-                  label: `${value} – ${RATING_LABELS[value]}`,
-                }))}
-              />
-            </Form.Item>
-          </Space.Compact>
-        </Col>
-      ))}
     </Row>
   );
 }
