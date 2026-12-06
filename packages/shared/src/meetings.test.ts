@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { expandQualification } from './documents.js';
 import {
   agreeRatio,
   conclusionWarning,
@@ -65,5 +66,15 @@ describe('tỷ lệ đồng ý và gợi ý kết luận', () => {
   it('định dạng tỷ lệ kiểu Việt Nam', () => {
     expect(formatRatio(83.333)).toBe('83,33%');
     expect(formatRatio(null)).toBe('');
+  });
+});
+
+describe('trình độ in vào văn bản', () => {
+  it('viết đầy đủ học hàm, học vị', () => {
+    expect(expandQualification('TS.')).toBe('Tiến sĩ');
+    expect(expandQualification('PGS.TS.')).toBe('Phó giáo sư, Tiến sĩ');
+    expect(expandQualification('ThS')).toBe('Thạc sĩ');
+    expect(expandQualification('Tiến sĩ')).toBe('Tiến sĩ');
+    expect(expandQualification('')).toBe('');
   });
 });

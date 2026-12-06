@@ -423,3 +423,24 @@ export interface DocumentDto {
   createdBy: string;
   createdAt: string;
 }
+
+const QUALIFICATION_NAMES: Record<string, string> = {
+  GS: 'Giáo sư',
+  PGS: 'Phó giáo sư',
+  TSKH: 'Tiến sĩ khoa học',
+  TS: 'Tiến sĩ',
+  THS: 'Thạc sĩ',
+  CN: 'Cử nhân',
+  KS: 'Kỹ sư',
+  BS: 'Bác sĩ',
+  CKI: 'Bác sĩ chuyên khoa I',
+  CKII: 'Bác sĩ chuyên khoa II',
+  NCS: 'Nghiên cứu sinh',
+};
+
+/** "PGS.TS." thành "Phó giáo sư, Tiến sĩ" khi in vào văn bản; có phần lạ thì giữ nguyên. */
+export function expandQualification(text: string): string {
+  const tokens = text.split(/[.,;/\s]+/).filter(Boolean);
+  const names = tokens.map((t) => QUALIFICATION_NAMES[t.toUpperCase()]);
+  return tokens.length > 0 && names.every(Boolean) ? names.join(', ') : text;
+}

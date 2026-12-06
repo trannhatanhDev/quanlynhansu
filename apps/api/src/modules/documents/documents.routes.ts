@@ -3,6 +3,7 @@ import {
   RATING_LABELS,
   type RatingCode,
   createDocumentSchema,
+  expandQualification,
   signerSchema,
   templateNeedsMeeting,
   type DocumentDto,
@@ -235,6 +236,8 @@ export function documentRoutes({ prisma, storageDir, pdfConverter }: AppContext)
       }
     }
     const data: RenderData = formatValues(fields, input.values);
+    // Học hàm, học vị in đầy đủ (TS. thành Tiến sĩ).
+    if (typeof data.trinh_do === 'string') data.trinh_do = expandQualification(data.trinh_do);
     const target = input.caseId
       ? {
           caseId: input.caseId,

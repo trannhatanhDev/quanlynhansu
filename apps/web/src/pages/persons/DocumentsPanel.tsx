@@ -1,4 +1,5 @@
 import {
+  expandQualification,
   formatVietnameseDate,
   type AppointmentDto,
   type DocumentDto,
@@ -150,7 +151,9 @@ export function CreateDocumentModal({
             children:
               f.type === 'date'
                 ? formatVietnameseDate(review[f.name]) || '(để trống)'
-                : review[f.name] || '(để trống)',
+                : (f.name === 'trinh_do' && f.known
+                    ? expandQualification(review[f.name] ?? '')
+                    : review[f.name]) || '(để trống)',
           }))}
         />
       ) : null}
