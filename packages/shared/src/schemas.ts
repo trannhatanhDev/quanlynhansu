@@ -112,6 +112,12 @@ export const appointmentSchema = z
     endDate: isoDate,
     termYears: z.number().int().min(1, 'Từ 1 đến 10 năm').max(10, 'Từ 1 đến 10 năm').default(5),
     decisionNo: text(64),
+    decisionSymbol: z
+      .string()
+      .trim()
+      .max(64, 'Tối đa 64 ký tự')
+      .nullish()
+      .transform((v) => v || null),
     decisionDate: isoDate,
     concurrent: z.boolean().default(false),
     status: z.enum(APPOINTMENT_STATUSES).optional(),

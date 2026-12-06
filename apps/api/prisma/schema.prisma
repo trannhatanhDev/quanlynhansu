@@ -285,20 +285,21 @@ model Person {
 
 /// Nguồn chính cho các nhiệm kỳ có quyết định.
 model Appointment {
-  id           Int               @id @default(autoincrement())
-  personId     Int               @map("person_id")
-  positionId   Int               @map("position_id")
-  unitId       Int               @map("unit_id")
-  startDate    DateTime          @map("start_date") @db.Date
-  endDate      DateTime          @map("end_date") @db.Date
-  termYears    Int               @default(5) @map("term_years")
-  decisionNo   String            @map("decision_no") @db.VarChar(64)
-  decisionDate DateTime          @map("decision_date") @db.Date
-  status       AppointmentStatus @default(ACTIVE)
-  concurrent   Boolean           @default(false)
-  createdAt    DateTime          @default(now()) @map("created_at")
-  updatedAt    DateTime          @updatedAt @map("updated_at")
-  deletedAt    DateTime?         @map("deleted_at")
+  id             Int               @id @default(autoincrement())
+  personId       Int               @map("person_id")
+  positionId     Int               @map("position_id")
+  unitId         Int               @map("unit_id")
+  startDate      DateTime          @map("start_date") @db.Date
+  endDate        DateTime          @map("end_date") @db.Date
+  termYears      Int               @default(5) @map("term_years")
+  decisionNo     String            @map("decision_no") @db.VarChar(64)
+  decisionSymbol String?           @map("decision_symbol") @db.VarChar(64)
+  decisionDate   DateTime          @map("decision_date") @db.Date
+  status         AppointmentStatus @default(ACTIVE)
+  concurrent     Boolean           @default(false)
+  createdAt      DateTime          @default(now()) @map("created_at")
+  updatedAt      DateTime          @updatedAt @map("updated_at")
+  deletedAt      DateTime?         @map("deleted_at")
 
   person          Person            @relation(fields: [personId], references: [id])
   position        Position          @relation(fields: [positionId], references: [id])
@@ -659,6 +660,7 @@ model Document {
   appointmentId     Int       @map("appointment_id")
   templateVersionId Int       @map("template_version_id")
   number            String?   @db.VarChar(64)
+  symbol            String?   @db.VarChar(64)
   date              DateTime? @db.Date
   dataSnapshot      Json      @map("data_snapshot")
   fileId            Int       @map("file_id")

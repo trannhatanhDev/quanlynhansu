@@ -1,4 +1,5 @@
 import {
+  FIELD_DICTIONARY,
   createDocumentSchema,
   signerSchema,
   type DocumentDto,
@@ -59,7 +60,18 @@ export function documentRoutes({ prisma, storageDir }: AppContext): Router {
     if (!template || !version) {
       throw new AppError(409, 'NO_TEMPLATE', 'Mẫu chưa có file hoặc đã ngừng sử dụng.');
     }
-    return { appointment, person, template, version, fields: fieldsOf(version.placeholders) };
+    // Ô ký hiệu luôn có trên form, kể cả khi mẫu không dùng {ky_hieu_van_ban}.
+    const fields = fieldsOf(version.placeholders);
+    if (!fields.some((f) => f.name === 'ky_hieu_van_ban' && f.list === null)) {
+      const after = fields.findIndex((f) => f.name === 'so_van_ban' && f.list === null);
+      fields.splice(after < 0 ? fields.length : after + 1, 0, {
+        ...FIELD_DICTIONARY.ky_hieu_van_ban,
+        name: 'ky_hieu_van_ban',
+        known: true,
+        list: null,
+      });
+    }
+    return { appointment, person, template, version, fields };
   }
 
   /** Tạo từ quy trình: đúng lần bổ nhiệm, bước còn thao tác được, mẫu thuộc bước đó. */
@@ -119,6 +131,7 @@ export function documentRoutes({ prisma, storageDir }: AppContext): Router {
       chuc_vu: appointment.position.name,
       don_vi: appointment.unit.name,
       so_qd_cu: appointment.decisionNo,
+      ky_hieu_qd_cu: appointment.decisionSymbol ?? '',
       ngay_qd_cu: toIso(appointment.decisionDate),
       tu_ngay: toIso(appointment.startDate),
       den_ngay: toIso(appointment.endDate),
@@ -149,6 +162,11 @@ export function documentRoutes({ prisma, storageDir }: AppContext): Router {
       input.appointmentId,
       input.templateId,
     );
+    for (const name of ['so_van_ban', 'ky_hieu_van_ban']) {
+      if ((input.values[name]?.trim().length ?? 0) > 64) {
+        throw new AppError(400, 'TOO_LONG', 'Số, ký hiệu văn bản tối đa 64 ký tự.');
+      }
+    }
     const data = formatValues(fields, input.values);
     const target = input.caseId
       ? {
@@ -195,6 +213,7 @@ export function documentRoutes({ prisma, storageDir }: AppContext): Router {
             appointmentId: appointment.id,
             templateVersionId: version.id,
             number: input.values.so_van_ban?.trim() || null,
+            symbol: input.values.ky_hieu_van_ban?.trim() || null,
             date: toDateOrNull(input.values.ngay_ky || input.values.ngay_thang_ky || null),
             // Đủ để tái tạo cùng với phiên bản mẫu.
             dataSnapshot: {
@@ -245,6 +264,7 @@ export function documentRoutes({ prisma, storageDir }: AppContext): Router {
         templateName: d.templateVersion.template.name,
         version: d.templateVersion.version,
         number: d.number,
+        symbol: d.symbol,
         date: toIsoOrNull(d.date),
         fileName: d.file.originalName,
         createdBy: d.createdBy.fullName,

@@ -232,6 +232,7 @@ export function DocumentsPanel({ person, editable }: { person: PersonDetail; edi
           { title: 'Mẫu', render: (_, d) => `${d.templateCode} (v${d.version})` },
           { title: 'Tên mẫu', dataIndex: 'templateName' },
           { title: 'Số văn bản', dataIndex: 'number' },
+          { title: 'Ký hiệu', dataIndex: 'symbol' },
           { title: 'Ngày ký', dataIndex: 'date', render: formatVietnameseDate },
           { title: 'Người tạo', dataIndex: 'createdBy' },
           {

@@ -63,6 +63,7 @@ export interface AppointmentDto {
   endDate: string;
   termYears: number;
   decisionNo: string;
+  decisionSymbol: string | null;
   decisionDate: string;
   concurrent: boolean;
   status: (typeof APPOINTMENT_STATUSES)[number];

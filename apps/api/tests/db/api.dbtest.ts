@@ -59,6 +59,7 @@ const personBody = (nationalId: string, unitId: number, fullName = 'Người Th�
     startDate: '2022-01-10',
     endDate: '2027-01-10',
     decisionNo: 'QĐ-1',
+    decisionSymbol: 'QĐ-ĐHSP',
     decisionDate: '2022-01-05',
   },
 });
@@ -728,9 +729,12 @@ describe('quy trình bổ nhiệm lại', () => {
     expect(form.body.values).toMatchObject({
       so_van_ban_den: 'DEN-2',
       ky_hieu_van_ban_den: 'TTr-KH',
+      // Mẫu không có trường này, form vẫn có ô ký hiệu.
+      ky_hieu_van_ban: '',
       ngay_van_ban_den: '2026-11-20',
     });
-    const body = { appointmentId, templateId, caseId, values: form.body.values };
+    const values = { ...form.body.values, ky_hieu_van_ban: 'TTr-ĐHSP' };
+    const body = { appointmentId, templateId, caseId, values };
     await specialist
       .post('/api/documents')
       .send({ ...body, stepNo: 3 })
@@ -740,6 +744,9 @@ describe('quy trình bổ nhiệm lại', () => {
       .send({ ...body, stepNo: 2 })
       .expect(201);
     const saved = await prisma.document.findUniqueOrThrow({ where: { id: created.body.id } });
+    expect(saved.symbol).toBe('TTr-ĐHSP');
+    const owner = await prisma.appointment.findUniqueOrThrow({ where: { id: appointmentId } });
+    expect(owner.decisionSymbol).toBe('QĐ-ĐHSP');
     expect(saved.caseId).toBe(caseId);
     expect((await upload(2)).status).toBe(201);
     await issue(2).expect(204);

@@ -124,12 +124,17 @@ export function AppointmentFields({
           <DateField />
         </Form.Item>
       </Col>
-      <Col xs={24} md={12}>
+      <Col xs={24} md={8}>
         <Form.Item name={path(prefix, 'decisionNo')} label="Số quyết định" rules={required}>
           <Input maxLength={64} />
         </Form.Item>
       </Col>
-      <Col xs={24} md={12}>
+      <Col xs={24} md={8}>
+        <Form.Item name={path(prefix, 'decisionSymbol')} label="Ký hiệu văn bản">
+          <Input maxLength={64} />
+        </Form.Item>
+      </Col>
+      <Col xs={24} md={8}>
         <Form.Item
           name={path(prefix, 'decisionDate')}
           label="Ngày ban hành quyết định"

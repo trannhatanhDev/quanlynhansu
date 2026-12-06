@@ -34,6 +34,7 @@ export const FIELD_DICTIONARY = {
   chuc_vu: field('Chức vụ'),
   don_vi: field('Đơn vị'),
   so_qd_cu: field('Số quyết định bổ nhiệm hiện tại'),
+  ky_hieu_qd_cu: field('Ký hiệu quyết định bổ nhiệm hiện tại', 'text', false),
   ngay_qd_cu: field('Ngày quyết định bổ nhiệm hiện tại', 'date'),
   so_van_ban_den: field('Số văn bản đến'),
   ky_hieu_van_ban_den: field('Ký hiệu văn bản đến', 'text', false),
@@ -137,6 +138,7 @@ export interface DocumentDto {
   templateName: string;
   version: number;
   number: string | null;
+  symbol: string | null;
   date: string | null;
   fileName: string;
   createdBy: string;

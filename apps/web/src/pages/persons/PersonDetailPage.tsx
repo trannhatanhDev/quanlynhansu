@@ -198,7 +198,8 @@ export function PersonProfile({ id }: { id: string }) {
             { title: 'Hết nhiệm kỳ', dataIndex: 'endDate', render: date },
             {
               title: 'Quyết định',
-              render: (_, a) => `${a.decisionNo} ngày ${date(a.decisionDate)}`,
+              render: (_, a) =>
+                `${[a.decisionNo, a.decisionSymbol].filter(Boolean).join('/')} ngày ${date(a.decisionDate)}`,
             },
             {
               title: 'Trạng thái',

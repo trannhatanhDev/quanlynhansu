@@ -39,6 +39,8 @@ const COLUMNS = [
   { key: 'decisionNo', header: 'Số quyết định (*)', width: 20 },
   { key: 'decisionDate', header: 'Ngày ban hành QĐ (*)', width: 22 },
   { key: 'concurrent', header: 'Kiêm nhiệm', width: 13 },
+  // Thêm sau nên đặt cuối: file theo mẫu cũ (không có cột này) vẫn nhập được.
+  { key: 'decisionSymbol', header: 'Ký hiệu quyết định', width: 20 },
 ] as const;
 type ColumnKey = (typeof COLUMNS)[number]['key'];
 
@@ -49,7 +51,8 @@ function addDataSheet(workbook: ExcelJS.Workbook) {
   sheet.columns = COLUMNS.map((c) => ({ key: c.key, header: c.header, width: c.width }));
   sheet.getRow(1).font = { bold: true };
   // Định dạng chữ để không mất số 0 ở đầu CCCD và không bị đổi kiểu ngày.
-  for (const key of ['nationalId', 'decisionNo', ...DATE_KEYS]) sheet.getColumn(key).numFmt = '@';
+  for (const key of ['nationalId', 'decisionNo', 'decisionSymbol', ...DATE_KEYS])
+    sheet.getColumn(key).numFmt = '@';
   return sheet;
 }
 
@@ -142,7 +145,10 @@ async function readRows(buffer: Buffer): Promise<RawRow[]> {
       .getCell(i + 1)
       .text.trim(),
   );
-  if (!sheet || COLUMNS.some((c, i) => headers[i] !== c.header)) {
+  if (
+    !sheet ||
+    COLUMNS.some((c, i) => headers[i] !== c.header && !(c.key === 'decisionSymbol' && !headers[i]))
+  ) {
     throw new AppError(
       400,
       'INVALID_TEMPLATE',
@@ -241,6 +247,7 @@ function parseRow(raw: RawRow, catalog: Catalog): ParsedRow {
     endDate,
     termYears,
     decisionNo: raw.decisionNo,
+    decisionSymbol: raw.decisionSymbol,
     decisionDate: raw.decisionDate,
     concurrent: concurrentText === 'có',
   });
@@ -396,6 +403,7 @@ export async function exportPersons(
         endDate: date(a.endDate),
         termYears: a.termYears,
         decisionNo: a.decisionNo,
+        decisionSymbol: a.decisionSymbol ?? '',
         decisionDate: date(a.decisionDate),
         concurrent: a.concurrent ? 'Có' : 'Không',
       });
