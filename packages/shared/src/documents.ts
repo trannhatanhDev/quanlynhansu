@@ -130,7 +130,7 @@ export const FIELD_NOTES: Record<KnownField, { group: string; source: string; ex
     example: '01/9/2022',
   },
   so_bb_dang_uy: {
-    group: 'Văn bản đến',
+    group: 'Biên bản họp Đảng ủy (bước 3)',
     source:
       'Số văn bản đến ghi ở bước 3 (Biên bản họp Đảng ủy) của quy trình; chỉ tự điền khi tạo từ quy trình',
     example: '12',
