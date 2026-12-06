@@ -92,6 +92,18 @@ export function StepPanel({
     },
     { success: 'Đã tải lên.', invalidate: INVALIDATE },
   );
+  const uploadInput = useSave(
+    (file: File) => {
+      const body = new FormData();
+      body.append('files', file);
+      return api.post(`${base}/input/file`, body);
+    },
+    { success: 'Đã tải lên bản đã ký.', invalidate: INVALIDATE },
+  );
+  const removeInput = useSave(() => api.delete(`${base}/input/file`), {
+    success: 'Đã xoá file.',
+    invalidate: INVALIDATE,
+  });
   const remove = useSave((id: number) => api.delete(`/reappointments/files/${id}`), {
     success: 'Đã xoá file.',
     invalidate: INVALIDATE,
@@ -225,6 +237,72 @@ export function StepPanel({
               </Button>
             )}
           </Form>
+          {(step.input.number || step.input.date) && (
+            <Table
+              size="small"
+              style={{ marginTop: 12 }}
+              rowKey="key"
+              pagination={false}
+              scroll={{ x: true }}
+              dataSource={[{ key: 'input' }]}
+              columns={[
+                { title: 'Văn bản', render: () => definition.input },
+                { title: 'Số', render: () => step.input.number },
+                { title: 'Ký hiệu', render: () => step.input.symbol },
+                {
+                  title: 'Ngày',
+                  render: () => step.input.date && formatVietnameseDate(step.input.date),
+                },
+                {
+                  title: 'Bản đã ký',
+                  render: () =>
+                    step.inputFile ? (
+                      <Flex gap={4} align="center" wrap>
+                        <span>{step.inputFile.originalName}</span>
+                        {can('file:export') && (
+                          <Button
+                            type="link"
+                            size="small"
+                            onClick={() =>
+                              api.download(`${base}/input/file`, step.inputFile!.originalName)
+                            }
+                          >
+                            Tải về
+                          </Button>
+                        )}
+                        {editable && (
+                          <Popconfirm title="Xoá file này?" onConfirm={() => removeInput.mutate()}>
+                            <Button type="link" size="small" danger>
+                              Xoá
+                            </Button>
+                          </Popconfirm>
+                        )}
+                      </Flex>
+                    ) : (
+                      <Typography.Text type="secondary">Chưa tải lên</Typography.Text>
+                    ),
+                },
+                {
+                  title: '',
+                  render: () =>
+                    editable && (
+                      <Upload
+                        showUploadList={false}
+                        accept={UPLOAD_EXTENSIONS.map((e) => `.${e}`).join(',')}
+                        beforeUpload={(file) => {
+                          uploadInput.mutate(file);
+                          return false;
+                        }}
+                      >
+                        <Button size="small" loading={uploadInput.isPending}>
+                          {step.inputFile ? 'Thay file đã ký' : 'Tải file đã ký lên'}
+                        </Button>
+                      </Upload>
+                    ),
+                },
+              ]}
+            />
+          )}
           {step.input.result === 'DISAGREE' && (
             <Alert
               type="error"

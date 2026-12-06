@@ -77,6 +77,8 @@ enum FileOwnerType {
   TEMPLATE_VERSION
   DOCUMENT
   EMAIL_LOG
+  /// Bản đã ký của văn bản đầu vào của bước.
+  EXTERNAL_DOC
 }
 
 enum FileFormat {

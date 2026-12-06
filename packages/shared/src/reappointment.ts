@@ -159,6 +159,8 @@ export interface CaseStepDto {
     result: StepResult | null;
   };
   output: { number: string | null; symbol: string | null; date: string | null };
+  /** Bản đã ký của văn bản đầu vào; null khi chưa tải lên. */
+  inputFile: StepFileDto | null;
   files: StepFileDto[];
   /** Bước trước đã hoàn thành nên được thao tác. */
   unlocked: boolean;

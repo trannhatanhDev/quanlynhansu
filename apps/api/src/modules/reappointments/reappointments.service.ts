@@ -122,7 +122,11 @@ const caseInclude = {
     orderBy: { stepNo: 'asc' },
     include: {
       doneBy: { select: { fullName: true } },
-      externalDocs: { where: { deletedAt: null, kind: 'INPUT' }, take: 1 },
+      externalDocs: {
+        where: { deletedAt: null, kind: 'INPUT' },
+        take: 1,
+        include: { file: { include: { uploadedBy: { select: { fullName: true } } } } },
+      },
     },
   },
 } satisfies Prisma.CaseInclude;
@@ -162,6 +166,19 @@ function toState(
   };
 }
 
+function inputFileOf(
+  file: (CaseRow['steps'][number]['externalDocs'][number]['file'] & object) | null | undefined,
+) {
+  if (!file || file.deletedAt) return null;
+  return {
+    id: file.id,
+    originalName: file.originalName,
+    size: file.size,
+    uploadedBy: file.uploadedBy?.fullName ?? null,
+    createdAt: file.createdAt.toISOString(),
+  };
+}
+
 async function toCaseDto(db: Db, row: CaseRow): Promise<CaseDto> {
   const files = await stepFiles(
     db,
@@ -190,6 +207,7 @@ async function toCaseDto(db: Db, row: CaseRow): Promise<CaseDto> {
         doneAt: s.doneAt?.toISOString() ?? null,
         input: state.input,
         output: state.output,
+        inputFile: inputFileOf(s.externalDocs[0]?.file),
         files: files
           .filter((f) => f.ownerId === s.id)
           .map((f) => ({

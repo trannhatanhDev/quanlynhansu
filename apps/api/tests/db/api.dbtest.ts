@@ -900,6 +900,27 @@ describe('quy trình bổ nhiệm lại', () => {
     await complete(2).expect(204);
   });
 
+  it('bước 3: bản đã ký của biên bản họp Đảng ủy – tải lên, thay, tải về, xoá', async () => {
+    const file = `/api/reappointments/cases/${caseId}/steps/3/input/file`;
+    const stepInput = async () => (await detail()).current.steps[2].inputFile;
+    const noInput = await specialist.post(file).attach('files', pdf, 'bb-dang-uy.pdf');
+    expect(noInput.body.error.code).toBe('NO_INPUT');
+    await input(3, 'AGREE').expect(204);
+    await outsider.post(file).attach('files', pdf, 'x.pdf').expect(404);
+    await specialist.post(file).attach('files', pdf, 'bb-dang-uy.pdf').expect(201);
+    expect((await stepInput()).originalName).toBe('bb-dang-uy.pdf');
+    // Không lẫn vào danh sách minh chứng.
+    expect((await detail()).current.steps[2].files).toHaveLength(0);
+    await specialist.post(file).attach('files', pdf, 'bb-da-ky.pdf').expect(201);
+    expect((await stepInput()).originalName).toBe('bb-da-ky.pdf');
+    const download = await manager.get(file).buffer(true).expect(200);
+    expect(Buffer.from(download.body).equals(pdf)).toBe(true);
+    await outsider.get(file).expect(404);
+    await specialist.delete(file).expect(204);
+    expect(await stepInput()).toBeNull();
+    await specialist.post(file).attach('files', pdf, 'bb-da-ky.pdf').expect(201);
+  });
+
   it('bước 3: cấp trên không đồng ý thì không tick; lãnh đạo tạm dừng, mở tiếp', async () => {
     await input(3, 'DISAGREE').expect(204);
     await upload(3);

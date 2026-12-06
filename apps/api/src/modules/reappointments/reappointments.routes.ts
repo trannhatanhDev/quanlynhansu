@@ -174,6 +174,130 @@ export function reappointmentRoutes({ prisma, storageDir }: AppContext): Router 
     },
   );
 
+  // Bản đã ký của văn bản đầu vào: một file, tải lên lại thì thay file cũ.
+  router.post(
+    `${stepPath}/input/file`,
+    process,
+    async (req, _res, next) => {
+      const { caseId, stepNo } = ids(req);
+      await editableStep(actorOf(req), caseId, stepNo);
+      next();
+    },
+    receiveFiles,
+    async (req, res) => {
+      const actor = actorOf(req);
+      const { caseId, stepNo } = ids(req);
+      const upload = ((req.files ?? []) as Express.Multer.File[])[0];
+      if (!upload) throw new AppError(400, 'NO_FILE', 'Chưa chọn file.');
+      const { extension, mime } = detectFileType(upload.originalname, upload.buffer);
+      const path = await saveFile(storageDir, 'attachments', extension, upload.buffer);
+      try {
+        await prisma.$transaction(async (tx) => {
+          const { row, states, stepId } = await service.loadCase(tx, actor, caseId);
+          const state = assertEditable(row.status, states, stepNo);
+          const doc = await tx.externalDoc.findFirst({
+            where: { caseStepId: stepId(stepNo), kind: 'INPUT', deletedAt: null },
+          });
+          if (!doc) {
+            throw new AppError(
+              409,
+              'NO_INPUT',
+              'Hãy lưu số, ngày văn bản đầu vào trước khi tải file.',
+            );
+          }
+          const stored = await tx.storedFile.create({
+            data: {
+              ownerType: 'EXTERNAL_DOC',
+              ownerId: doc.id,
+              originalName: upload.originalname.slice(-255),
+              path,
+              mime,
+              size: upload.size,
+              uploadedById: actor.userId,
+            },
+          });
+          if (doc.fileId) {
+            await tx.storedFile.update({
+              where: { id: doc.fileId },
+              data: { deletedAt: new Date() },
+            });
+          }
+          await tx.externalDoc.update({ where: { id: doc.id }, data: { fileId: stored.id } });
+          await service.touchStep(tx, stepId(stepNo), state);
+          await audit(tx, {
+            userId: actor.userId,
+            action: 'upload_input',
+            resource: 'file',
+            resourceId: stored.id,
+            detail: { caseId, stepNo },
+            ip: actor.ip,
+          });
+        });
+      } catch (error) {
+        await rm(join(storageDir, path), { force: true });
+        throw error;
+      }
+      res.status(201).end();
+    },
+  );
+
+  const inputFileOf = async (actor: Actor, caseId: number, stepNo: number) => {
+    const step = await prisma.caseStep.findFirst({
+      where: { caseId, stepNo, case: { deletedAt: null } },
+      include: { case: { include: { appointment: true } } },
+    });
+    if (!step) throw new AppError(404, 'NOT_FOUND', 'Không tìm thấy bước.');
+    await findViewable(prisma, actor, step.case.appointment.personId);
+    const doc = await prisma.externalDoc.findFirst({
+      where: { caseStepId: step.id, kind: 'INPUT', deletedAt: null },
+      include: { file: true },
+    });
+    if (!doc?.file || doc.file.deletedAt) throw new AppError(404, 'NOT_FOUND', 'Chưa có file.');
+    return { doc, file: doc.file };
+  };
+
+  router.get(
+    `${stepPath}/input/file`,
+    view,
+    requirePermission('file:export'),
+    async (req, res, next) => {
+      const actor = actorOf(req);
+      const { caseId, stepNo } = ids(req);
+      const { file } = await inputFileOf(actor, caseId, stepNo);
+      await audit(prisma, {
+        userId: actor.userId,
+        action: 'download',
+        resource: 'file',
+        resourceId: file.id,
+        detail: { caseId, stepNo },
+        ip: actor.ip,
+      });
+      res.download(join(storageDir, file.path), file.originalName, (error) => {
+        if (error && !res.headersSent) next(error);
+      });
+    },
+  );
+
+  router.delete(`${stepPath}/input/file`, process, async (req, res) => {
+    const actor = actorOf(req);
+    const { caseId, stepNo } = ids(req);
+    await editableStep(actor, caseId, stepNo);
+    const { doc, file } = await inputFileOf(actor, caseId, stepNo);
+    await prisma.$transaction([
+      prisma.storedFile.update({ where: { id: file.id }, data: { deletedAt: new Date() } }),
+      prisma.externalDoc.update({ where: { id: doc.id }, data: { fileId: null } }),
+    ]);
+    await audit(prisma, {
+      userId: actor.userId,
+      action: 'delete',
+      resource: 'file',
+      resourceId: file.id,
+      detail: { caseId, stepNo },
+      ip: actor.ip,
+    });
+    res.status(204).end();
+  });
+
   const findStepFile = async (actor: Actor, id: number) => {
     const file = await prisma.storedFile.findFirst({
       where: { id, ownerType: 'CASE_STEP', deletedAt: null },
