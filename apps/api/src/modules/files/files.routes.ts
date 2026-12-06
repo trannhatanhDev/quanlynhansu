@@ -23,8 +23,68 @@ const toDto = (f: Prisma.StoredFileGetPayload<{ include: typeof include }>): Fil
   createdAt: f.createdAt.toISOString(),
 });
 
+/** Kiểm tra, ghi file lên đĩa và vào CSDL; lỗi thì dọn file đã ghi. */
+async function storeUploads(
+  { prisma, storageDir }: AppContext,
+  req: Request,
+  ownerType: FileOwnerType,
+  ownerId: number,
+  personId: number,
+): Promise<number> {
+  const actor = actorOf(req);
+  const uploads = (req.files ?? []) as Express.Multer.File[];
+  if (uploads.length === 0) throw new AppError(400, 'NO_FILE', 'Chưa chọn file.');
+
+  // Kiểm tra hết trước khi ghi để không lưu dở một phần.
+  const checked = uploads.map((file) => ({
+    file,
+    ...detectFileType(file.originalname, file.buffer),
+  }));
+  const now = new Date();
+  const folder = `attachments/${now.getUTCFullYear()}/${String(now.getUTCMonth() + 1).padStart(2, '0')}`;
+  const written: string[] = [];
+  try {
+    const rows: Prisma.StoredFileUncheckedCreateInput[] = [];
+    for (const { file, extension, mime } of checked) {
+      // Tên trên đĩa do máy chủ sinh, không dùng tên người dùng gửi.
+      const path = `${folder}/${randomUUID()}.${extension}`;
+      const absolute = join(storageDir, path);
+      await mkdir(dirname(absolute), { recursive: true });
+      await writeFile(absolute, file.buffer, { flag: 'wx' });
+      written.push(absolute);
+      rows.push({
+        ownerType,
+        ownerId,
+        originalName: file.originalname.slice(-255),
+        path,
+        mime,
+        size: file.size,
+        uploadedById: actor.userId,
+      });
+    }
+    await prisma.$transaction(async (tx) => {
+      for (const data of rows) {
+        const saved = await tx.storedFile.create({ data });
+        await audit(tx, {
+          userId: actor.userId,
+          action: 'upload',
+          resource: 'file',
+          resourceId: saved.id,
+          detail: { personId, ...(ownerType === 'APPOINTMENT' && { appointmentId: ownerId }) },
+          ip: actor.ip,
+        });
+      }
+    });
+  } catch (error) {
+    await Promise.all(written.map((path) => rm(path, { force: true })));
+    throw error;
+  }
+  return checked.length;
+}
+
 /** Minh chứng của hồ sơ cá nhân (P1). Loại chủ sở hữu khác được thêm ở giai đoạn sau. */
-export function personFileRoutes({ prisma, storageDir }: AppContext): Router {
+export function personFileRoutes(ctx: AppContext): Router {
+  const { prisma } = ctx;
   const router = Router({ mergeParams: true });
   const owner = (personId: number) => ({
     ownerType: 'PERSON' as FileOwnerType,
@@ -53,56 +113,57 @@ export function personFileRoutes({ prisma, storageDir }: AppContext): Router {
     },
     receiveFiles,
     async (req, res) => {
-      const actor = actorOf(req);
       const id = personId(req);
-      const uploads = (req.files ?? []) as Express.Multer.File[];
-      if (uploads.length === 0) throw new AppError(400, 'NO_FILE', 'Chưa chọn file.');
+      const count = await storeUploads(ctx, req, 'PERSON', id, id);
+      res.status(201).json({ count });
+    },
+  );
 
-      // Kiểm tra hết trước khi ghi để không lưu dở một phần.
-      const checked = uploads.map((file) => ({
-        file,
-        ...detectFileType(file.originalname, file.buffer),
-      }));
-      const now = new Date();
-      const folder = `attachments/${now.getUTCFullYear()}/${String(now.getUTCMonth() + 1).padStart(2, '0')}`;
-      const written: string[] = [];
-      try {
-        const rows: Prisma.StoredFileUncheckedCreateInput[] = [];
-        for (const { file, extension, mime } of checked) {
-          // Tên trên đĩa do máy chủ sinh, không dùng tên người dùng gửi.
-          const path = `${folder}/${randomUUID()}.${extension}`;
-          const absolute = join(storageDir, path);
-          await mkdir(dirname(absolute), { recursive: true });
-          await writeFile(absolute, file.buffer, { flag: 'wx' });
-          written.push(absolute);
-          rows.push({
-            ownerType: 'PERSON' as const,
-            ownerId: id,
-            originalName: file.originalname.slice(-255),
-            path,
-            mime,
-            size: file.size,
-            uploadedById: actor.userId,
-          });
-        }
-        await prisma.$transaction(async (tx) => {
-          for (const data of rows) {
-            const saved = await tx.storedFile.create({ data });
-            await audit(tx, {
-              userId: actor.userId,
-              action: 'upload',
-              resource: 'file',
-              resourceId: saved.id,
-              detail: { personId: id },
-              ip: actor.ip,
-            });
-          }
-        });
-      } catch (error) {
-        await Promise.all(written.map((path) => rm(path, { force: true })));
-        throw error;
-      }
-      res.status(201).json({ count: checked.length });
+  return router;
+}
+
+/** Minh chứng riêng của từng lần bổ nhiệm (hiện trên timeline). */
+export function appointmentFileRoutes(ctx: AppContext): Router {
+  const { prisma } = ctx;
+  const router = Router({ mergeParams: true });
+  const appointmentOf = async (req: Request) => {
+    const appointment = await prisma.appointment.findFirst({
+      where: { id: idParam(req.params.appointmentId), deletedAt: null },
+    });
+    if (!appointment) throw new AppError(404, 'NOT_FOUND', 'Không tìm thấy lần bổ nhiệm.');
+    return appointment;
+  };
+
+  router.get('/', requirePermission('person:view'), async (req, res) => {
+    const appointment = await appointmentOf(req);
+    await findViewable(prisma, actorOf(req), appointment.personId);
+    const files = await prisma.storedFile.findMany({
+      where: { ownerType: 'APPOINTMENT', ownerId: appointment.id, deletedAt: null },
+      include,
+      orderBy: { createdAt: 'desc' },
+    });
+    res.json(files.map(toDto));
+  });
+
+  router.post(
+    '/',
+    requirePermission('person:write'),
+    async (req, _res, next) => {
+      const appointment = await appointmentOf(req);
+      await findEditable(prisma, actorOf(req), appointment.personId);
+      next();
+    },
+    receiveFiles,
+    async (req, res) => {
+      const appointment = await appointmentOf(req);
+      const count = await storeUploads(
+        ctx,
+        req,
+        'APPOINTMENT',
+        appointment.id,
+        appointment.personId,
+      );
+      res.status(201).json({ count });
     },
   );
 
@@ -114,11 +175,20 @@ export function fileRoutes({ prisma, storageDir }: AppContext): Router {
 
   const findFile = async (actor: Actor, id: number, forEdit: boolean) => {
     const file = await prisma.storedFile.findFirst({ where: { id, deletedAt: null } });
-    if (!file || file.ownerType !== 'PERSON') {
+    if (!file || (file.ownerType !== 'PERSON' && file.ownerType !== 'APPOINTMENT')) {
       throw new AppError(404, 'NOT_FOUND', 'Không tìm thấy file.');
     }
-    await (forEdit ? findEditable : findViewable)(prisma, actor, file.ownerId);
-    return file;
+    // File của lần bổ nhiệm thuộc về người được bổ nhiệm.
+    let personId = file.ownerId;
+    if (file.ownerType === 'APPOINTMENT') {
+      const appointment = await prisma.appointment.findFirst({
+        where: { id: file.ownerId, deletedAt: null },
+      });
+      if (!appointment) throw new AppError(404, 'NOT_FOUND', 'Không tìm thấy file.');
+      personId = appointment.personId;
+    }
+    await (forEdit ? findEditable : findViewable)(prisma, actor, personId);
+    return { ...file, personId };
   };
   const log = (actor: Actor, action: string, id: number, personId: number) =>
     audit(prisma, {
@@ -133,7 +203,7 @@ export function fileRoutes({ prisma, storageDir }: AppContext): Router {
   router.get('/:id', requirePermission('person:view', 'file:export'), async (req, res, next) => {
     const actor = actorOf(req);
     const file = await findFile(actor, idParam(req.params.id), false);
-    await log(actor, 'download', file.id, file.ownerId);
+    await log(actor, 'download', file.id, file.personId);
     res.download(
       join(storageDir, file.path),
       file.originalName,
@@ -149,7 +219,7 @@ export function fileRoutes({ prisma, storageDir }: AppContext): Router {
     const file = await findFile(actor, idParam(req.params.id), true);
     // Xoá mềm: file trên đĩa vẫn được giữ.
     await prisma.storedFile.update({ where: { id: file.id }, data: { deletedAt: new Date() } });
-    await log(actor, 'delete', file.id, file.ownerId);
+    await log(actor, 'delete', file.id, file.personId);
     res.status(204).end();
   });
 

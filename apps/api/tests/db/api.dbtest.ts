@@ -1776,4 +1776,28 @@ describe('dashboard, cảnh báo, thông báo, timeline', () => {
     await outsider.get(`/api/dashboard/timeline/${personId}`).expect(404);
     void outsiderCaseId;
   });
+
+  it('minh chứng riêng của từng lần bổ nhiệm: tải lên, hiện trên timeline, tải về, xoá', async () => {
+    const { personId, appointmentId } = people.D!;
+    const url = `/api/appointments/${appointmentId}/files`;
+    const pdf = Buffer.from('%PDF-1.7\nquyết định bổ nhiệm');
+    await outsider.post(url).attach('files', pdf, 'qd.pdf').expect(404);
+    await manager.post(url).attach('files', pdf, 'qd.pdf').expect(403);
+    await specialist.post(url).attach('files', Buffer.from('MZ exe'), 'x.pdf').expect(400);
+    await specialist.post(url).attach('files', pdf, 'Quyết định.pdf').expect(201);
+    const list = (await manager.get(url).expect(200)).body;
+    expect(list).toHaveLength(1);
+    await outsider.get(url).expect(404);
+    const timeline = (await specialist.get(`/api/dashboard/timeline/${personId}`).expect(200)).body;
+    const item = timeline.items.find(
+      (i: { appointmentId: number }) => i.appointmentId === appointmentId,
+    );
+    expect(item.files).toEqual([{ id: list[0].id, originalName: 'Quyết định.pdf' }]);
+    const download = await manager.get(`/api/files/${list[0].id}`).buffer(true).expect(200);
+    expect(Buffer.from(download.body).equals(pdf)).toBe(true);
+    await outsider.get(`/api/files/${list[0].id}`).expect(404);
+    await manager.delete(`/api/files/${list[0].id}`).expect(403);
+    await specialist.delete(`/api/files/${list[0].id}`).expect(204);
+    expect((await manager.get(url).expect(200)).body).toHaveLength(0);
+  });
 });

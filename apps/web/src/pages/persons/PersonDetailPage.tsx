@@ -443,7 +443,7 @@ export function PersonProfile({ id }: { id: string }) {
 
       {can('dashboard:view') && (
         <Card title="Timeline giữ chức vụ">
-          <TimelineView personId={person.id} />
+          <TimelineView personId={person.id} editable={editable} />
         </Card>
       )}
 

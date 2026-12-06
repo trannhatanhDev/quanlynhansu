@@ -1,8 +1,26 @@
-import { formatVietnameseDate, type TimelineGap, type TimelineItem } from '@qlns/shared';
+import {
+  MAX_UPLOAD_BYTES,
+  UPLOAD_EXTENSIONS,
+  formatVietnameseDate,
+  type TimelineGap,
+  type TimelineItem,
+} from '@qlns/shared';
 import { useQuery } from '@tanstack/react-query';
-import { Alert, Empty, Flex, Spin, Tag, Timeline, Typography } from 'antd';
+import {
+  Alert,
+  Button,
+  Empty,
+  Flex,
+  Popconfirm,
+  Spin,
+  Tag,
+  Timeline,
+  Typography,
+  Upload,
+} from 'antd';
 import { Link } from 'react-router';
 import { api } from '../../api/client';
+import { useCan, useSave } from '../../api/hooks';
 
 interface TimelineData {
   personName: string;
@@ -15,7 +33,27 @@ type Entry =
   | { kind: 'gap'; date: string; gap: TimelineGap };
 
 /** Trục thời gian các giai đoạn giữ chức vụ, mới nhất ở trên; khoảng trống được đánh dấu riêng. */
-export function TimelineView({ personId }: { personId: number }) {
+export function TimelineView({
+  personId,
+  editable = false,
+}: {
+  personId: number;
+  /** Được tải lên, xoá file minh chứng của từng lần bổ nhiệm. */
+  editable?: boolean;
+}) {
+  const can = useCan();
+  const upload = useSave(
+    ({ appointmentId, file }: { appointmentId: number; file: File }) => {
+      const body = new FormData();
+      body.append('files', file);
+      return api.post(`/appointments/${appointmentId}/files`, body);
+    },
+    { success: 'Đã tải lên.', invalidate: ['timeline'] },
+  );
+  const remove = useSave((id: number) => api.delete(`/files/${id}`), {
+    success: 'Đã xoá file.',
+    invalidate: ['timeline'],
+  });
   const { data, error, isLoading } = useQuery({
     queryKey: ['timeline', personId],
     queryFn: () => api.get<TimelineData>(`/dashboard/timeline/${personId}`),
@@ -71,8 +109,44 @@ export function TimelineView({ personId }: { personId: number }) {
               <Typography.Text type="secondary">
                 Quyết định {[item.decisionNo, item.decisionSymbol].filter(Boolean).join('/')} ngày{' '}
                 {formatVietnameseDate(item.decisionDate)}
-                {item.files.length > 0 && ` · ${item.files.length} file minh chứng`}
               </Typography.Text>
+              <Flex vertical gap={2}>
+                {item.files.map((f) => (
+                  <Flex key={f.id} gap={4} align="center" wrap>
+                    <Typography.Text>{f.originalName}</Typography.Text>
+                    {can('file:export') && (
+                      <Button
+                        type="link"
+                        size="small"
+                        onClick={() => api.download(`/files/${f.id}`, f.originalName)}
+                      >
+                        Tải về
+                      </Button>
+                    )}
+                    {editable && (
+                      <Popconfirm title="Xoá file này?" onConfirm={() => remove.mutate(f.id)}>
+                        <Button type="link" size="small" danger>
+                          Xoá
+                        </Button>
+                      </Popconfirm>
+                    )}
+                  </Flex>
+                ))}
+                {editable && (
+                  <Upload
+                    showUploadList={false}
+                    accept={UPLOAD_EXTENSIONS.map((e) => `.${e}`).join(',')}
+                    beforeUpload={(file) => {
+                      upload.mutate({ appointmentId: item.appointmentId, file });
+                      return false;
+                    }}
+                  >
+                    <Button size="small" loading={upload.isPending}>
+                      Tải file minh chứng lên (tối đa {MAX_UPLOAD_BYTES / 1024 / 1024} MB)
+                    </Button>
+                  </Upload>
+                )}
+              </Flex>
             </Flex>
           ),
         };
