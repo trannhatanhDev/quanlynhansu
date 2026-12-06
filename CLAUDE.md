@@ -241,7 +241,7 @@ Làm từng giai đoạn; xong thì chạy test, tóm tắt và **dừng chờ x
 - [x] P1: đăng nhập, phân quyền, đơn vị, danh mục chức vụ, hồ sơ cá nhân, upload minh chứng.
 - [x] P2: import mẫu và sinh văn bản (thử với `CV01`).
 - [x] P3: quy trình bước 1–4.
-- [ ] P4: bước 5 (hội nghị, phiếu, tổng hợp).
+- [x] P4: bước 5 (hội nghị, phiếu, tổng hợp).
 - [ ] P5: bước 6–8, cập nhật lịch sử bổ nhiệm.
 - [ ] P6: quy tắc thời hạn, cảnh báo, dashboard tổng quan, timeline.
 - [ ] P6b: quản lý quy hoạch theo nhiệm kỳ.
