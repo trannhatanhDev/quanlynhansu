@@ -34,6 +34,7 @@ import { useCan, useSave } from '../../api/hooks';
 import {
   AppointmentFields,
   PersonFields,
+  PlanningFields,
   suggestEndDate,
   suggestRetirement,
 } from '../../components/person-forms';
@@ -109,14 +110,74 @@ function AppointmentModal({
   );
 }
 
+function PlanningModal({
+  personId,
+  planning,
+  onClose,
+}: {
+  personId: number;
+  /** null: thêm mới. */
+  planning: PlanningDto | null;
+  onClose: () => void;
+}) {
+  const [form] = Form.useForm();
+  const save = useSave(
+    (values: object) =>
+      planning
+        ? api.put(`/plannings/${planning.id}`, values)
+        : api.post('/plannings', { personId, ...values }),
+    { success: 'Đã lưu quy hoạch.', invalidate: ['plannings'], onDone: onClose },
+  );
+  return (
+    <Modal
+      title={planning ? 'Sửa quy hoạch' : 'Thêm quy hoạch'}
+      open
+      width={800}
+      onCancel={onClose}
+      onOk={() => form.submit()}
+      okText="Lưu"
+      confirmLoading={save.isPending}
+      destroyOnHidden
+    >
+      <Form
+        form={form}
+        layout="vertical"
+        initialValues={planning ?? undefined}
+        onFinish={(values) => save.mutate(values)}
+      >
+        <PlanningFields />
+        {planning && (
+          <Form.Item name="status" label="Trạng thái" rules={[{ required: true }]}>
+            <Select
+              options={Object.entries(PLANNING_STATUS_LABELS).map(([value, label]) => ({
+                value,
+                label,
+              }))}
+            />
+          </Form.Item>
+        )}
+      </Form>
+    </Modal>
+  );
+}
+
 /** Quy hoạch chức vụ của người này (chỉ người có quyền xem quy hoạch). */
-function PlanningCard({ personId }: { personId: number }) {
+function PlanningCard({ personId, editable }: { personId: number; editable: boolean }) {
+  // undefined: đóng; null: thêm mới
+  const [editing, setEditing] = useState<PlanningDto | null | undefined>();
   const { data, isLoading } = useQuery({
     queryKey: ['plannings', personId],
     queryFn: () => api.get<PlanningDto[]>(`/plannings?personId=${personId}`),
   });
+  const remove = useSave((id: number) => api.delete(`/plannings/${id}`), {
+    success: 'Đã xoá quy hoạch.',
+    invalidate: ['plannings'],
+  });
   return (
-    <Card title="Quy hoạch chức vụ">
+    <Card
+      title="Quy hoạch chức vụ"
+      extra={editable && <Button onClick={() => setEditing(null)}>Thêm quy hoạch</Button>}
+    >
       <Table<PlanningDto>
         size="small"
         rowKey="id"
@@ -138,10 +199,39 @@ function PlanningCard({ personId }: { personId: number }) {
           {
             title: 'Trạng thái',
             dataIndex: 'status',
-            render: (status: PlanningDto['status']) => PLANNING_STATUS_LABELS[status],
+            render: (status: PlanningDto['status']) => (
+              <Tag
+                color={status === 'REMOVED' ? 'red' : status === 'APPOINTED' ? 'green' : undefined}
+              >
+                {PLANNING_STATUS_LABELS[status]}
+              </Tag>
+            ),
+          },
+          {
+            title: '',
+            render: (_, p) =>
+              editable && (
+                <>
+                  <Button type="link" size="small" onClick={() => setEditing(p)}>
+                    Sửa
+                  </Button>
+                  <Popconfirm title="Xoá quy hoạch này?" onConfirm={() => remove.mutate(p.id)}>
+                    <Button type="link" size="small" danger>
+                      Xoá
+                    </Button>
+                  </Popconfirm>
+                </>
+              ),
           },
         ]}
       />
+      {editing !== undefined && (
+        <PlanningModal
+          personId={personId}
+          planning={editing}
+          onClose={() => setEditing(undefined)}
+        />
+      )}
     </Card>
   );
 }
@@ -350,7 +440,9 @@ export function PersonProfile({ id }: { id: string }) {
 
       <RatingsCard person={person} editable={editable} />
 
-      {can('planning:view') && <PlanningCard personId={person.id} />}
+      {can('planning:view') && (
+        <PlanningCard personId={person.id} editable={editable && can('planning:write')} />
+      )}
 
       <Card
         title="Lịch sử bổ nhiệm"

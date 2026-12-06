@@ -48,6 +48,14 @@ export const planningSchema = z.object({
 });
 export type PlanningInput = z.infer<typeof planningSchema>;
 
+/** Sửa quy hoạch: thêm trạng thái (đang quy hoạch, bổ sung, đưa ra khỏi quy hoạch, đã bổ nhiệm). */
+export const planningUpdateSchema = planningSchema.extend({
+  status: z.enum(
+    Object.keys(PLANNING_STATUS_LABELS) as [PlanningStatusCode, ...PlanningStatusCode[]],
+  ),
+});
+export type PlanningUpdateInput = z.infer<typeof planningUpdateSchema>;
+
 export interface PlanningDto {
   id: number;
   positionId: number;

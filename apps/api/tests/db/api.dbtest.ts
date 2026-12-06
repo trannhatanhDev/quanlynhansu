@@ -570,6 +570,36 @@ describe('Excel', () => {
       status: 'PLANNED',
     });
     await specialist.get(`/api/plannings?personId=${created.body.id}`).expect(403);
+    // Sửa, đổi trạng thái, thêm, xoá.
+    const planningId = list[0].id;
+    const change = {
+      positionId: planning.positionId,
+      unitId: planning.unitId,
+      termId,
+      decisionNo: '16',
+      decisionSymbol: 'QĐ-ĐU',
+      decisionDate: '2025-04-01',
+      status: 'REMOVED',
+    };
+    await manager.put(`/api/plannings/${planningId}`).send(change).expect(403);
+    await outsider.put(`/api/plannings/${planningId}`).send(change).expect(403);
+    await admin
+      .put(`/api/plannings/${planningId}`)
+      .send({ ...change, status: 'LA' })
+      .expect(400);
+    await admin.put(`/api/plannings/${planningId}`).send(change).expect(204);
+    const after = (await manager.get(`/api/plannings?personId=${created.body.id}`).expect(200))
+      .body;
+    expect(after[0]).toMatchObject({ decisionNo: '16', status: 'REMOVED' });
+    await admin
+      .post('/api/plannings')
+      .send({ personId: created.body.id, ...planning })
+      .expect(201);
+    await admin.delete(`/api/plannings/${planningId}`).expect(204);
+    expect(
+      (await manager.get(`/api/plannings?personId=${created.body.id}`).expect(200)).body,
+    ).toHaveLength(1);
+    await admin.delete(`/api/plannings/${planningId}`).expect(404);
     await admin
       .post('/api/persons')
       .send({

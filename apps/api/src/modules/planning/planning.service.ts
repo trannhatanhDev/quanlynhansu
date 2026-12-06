@@ -1,9 +1,10 @@
-import type { PlanningDto, PlanningInput } from '@qlns/shared';
+import type { PlanningDto, PlanningInput, PlanningUpdateInput } from '@qlns/shared';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { AppError } from '../../lib/app-error.js';
 import { audit } from '../../lib/audit.js';
 import type { Actor } from '../../lib/context.js';
 import { toDate, toIsoOrNull } from '../../lib/date.js';
+import { findEditable } from '../persons/persons.service.js';
 
 type Db = Prisma.TransactionClient;
 
@@ -45,6 +46,79 @@ export async function createPlanning(
     ip: actor.ip,
   });
   return created.id;
+}
+
+async function assertRefs(
+  db: Db,
+  input: PlanningInput,
+  keep?: { termId: number; positionId: number },
+) {
+  const [position, unit, term] = await Promise.all([
+    db.position.findFirst({ where: { id: input.positionId, deletedAt: null } }),
+    db.unit.findFirst({ where: { id: input.unitId, deletedAt: null } }),
+    db.planningTerm.findFirst({ where: { id: input.termId, deletedAt: null } }),
+  ]);
+  // Bản ghi cũ giữ được chức vụ, nhiệm kỳ đã ngừng dùng; chọn mới thì phải còn dùng.
+  if (!position || (!position.active && position.id !== keep?.positionId)) {
+    throw new AppError(400, 'UNKNOWN_POSITION', 'Chức vụ quy hoạch không hợp lệ.');
+  }
+  if (!unit) throw new AppError(400, 'UNKNOWN_UNIT', 'Đơn vị quy hoạch không tồn tại.');
+  if (!term || (!term.active && term.id !== keep?.termId)) {
+    throw new AppError(400, 'UNKNOWN_TERM', 'Nhiệm kỳ quy hoạch không hợp lệ.');
+  }
+}
+
+function requireWrite(actor: Actor) {
+  if (!actor.permissions.has('planning:write')) {
+    throw new AppError(403, 'FORBIDDEN', 'Bạn không có quyền thêm, sửa quy hoạch.');
+  }
+}
+
+/** Quy hoạch thuộc người mà người dùng được sửa (đúng phạm vi đơn vị). */
+export async function findEditablePlanning(db: Db, actor: Actor, id: number) {
+  const row = await db.planning.findFirst({ where: { id, deletedAt: null } });
+  if (!row) throw new AppError(404, 'NOT_FOUND', 'Không tìm thấy quy hoạch.');
+  await findEditable(db, actor, row.personId);
+  return row;
+}
+
+export async function updatePlanning(db: Db, actor: Actor, id: number, input: PlanningUpdateInput) {
+  requireWrite(actor);
+  const row = await findEditablePlanning(db, actor, id);
+  await assertRefs(db, input, row);
+  await db.planning.update({
+    where: { id },
+    data: {
+      positionId: input.positionId,
+      unitId: input.unitId,
+      termId: input.termId,
+      decisionNo: input.decisionNo,
+      decisionSymbol: input.decisionSymbol,
+      decisionDate: input.decisionDate ? toDate(input.decisionDate) : null,
+      status: input.status,
+    },
+  });
+  await audit(db, {
+    userId: actor.userId,
+    action: 'update',
+    resource: 'planning',
+    resourceId: id,
+    detail: { status: input.status, previousStatus: row.status },
+    ip: actor.ip,
+  });
+}
+
+export async function deletePlanning(db: Db, actor: Actor, id: number) {
+  requireWrite(actor);
+  await findEditablePlanning(db, actor, id);
+  await db.planning.update({ where: { id }, data: { deletedAt: new Date() } });
+  await audit(db, {
+    userId: actor.userId,
+    action: 'delete',
+    resource: 'planning',
+    resourceId: id,
+    ip: actor.ip,
+  });
 }
 
 export async function listPlannings(db: Db, personId: number): Promise<PlanningDto[]> {
