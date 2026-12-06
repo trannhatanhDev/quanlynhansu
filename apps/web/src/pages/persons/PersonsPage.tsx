@@ -10,6 +10,7 @@ import {
   AppointmentFields,
   PersonFields,
   suggestEndDate,
+  withRatingValues,
   withRatingYears,
 } from '../../components/person-forms';
 import { ImportModal } from './ImportModal';
@@ -38,7 +39,10 @@ function CreateModal({ open, onClose }: { open: boolean; onClose: () => void }) 
         form={form}
         layout="vertical"
         preserve={false}
-        initialValues={{ appointment: { termYears: 5, concurrent: false } }}
+        initialValues={{
+          appointment: { termYears: 5, concurrent: false },
+          person: withRatingValues({ ratings: [] }),
+        }}
         onValuesChange={(changed) => {
           suggestEndDate(form, changed, ['appointment']);
           // Mặc định đơn vị bổ nhiệm theo đơn vị công tác.

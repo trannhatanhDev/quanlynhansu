@@ -57,7 +57,7 @@ function EditPersonModal({ person, onClose }: { person: PersonDetail; onClose: (
         form={form}
         layout="vertical"
         initialValues={withRatingValues(person)}
-        onFinish={(values) => save.mutate(withRatingYears(values))}
+        onFinish={(values) => save.mutate(withRatingYears(values, person.ratings))}
       >
         <PersonFields />
       </Form>
