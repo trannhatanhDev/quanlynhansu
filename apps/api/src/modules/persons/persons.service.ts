@@ -226,7 +226,7 @@ async function assertQualification(db: Db, value: string | null, current?: strin
 }
 
 /** Giữ position_history (dữ liệu timeline) khớp với lần bổ nhiệm. */
-async function syncHistory(db: Db, appointmentId: number) {
+export async function syncHistory(db: Db, appointmentId: number) {
   const a = await db.appointment.findUniqueOrThrow({
     where: { id: appointmentId },
     include: { positionHistory: true },

@@ -85,10 +85,11 @@ describe('bước 5: cảnh báo hội nghị', () => {
 });
 
 describe('máy trạng thái', () => {
-  it('bước sau khoá khi bước trước chưa hoàn thành; bước 6 chưa xây dựng', () => {
+  it('bước sau khoá khi bước trước chưa hoàn thành; đủ 8 bước đã xây dựng', () => {
     expect(() => assertEditable('IN_PROGRESS', make(['DRAFTING']), 2)).toThrow(/bước trước/);
     const done = make(['COMPLETED', 'COMPLETED', 'COMPLETED', 'COMPLETED', 'COMPLETED']);
-    expect(() => assertEditable('IN_PROGRESS', done, 6)).toThrow(/chưa được xây dựng/);
+    expect(() => assertEditable('IN_PROGRESS', done, 7)).toThrow(/bước trước/);
+    expect(assertEditable('IN_PROGRESS', done, 6).stepNo).toBe(6);
     expect(currentStep(done)).toBe(6);
   });
 

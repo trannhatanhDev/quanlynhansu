@@ -1439,3 +1439,156 @@ describe('bước 5: hội nghị, phiếu, tổng hợp', () => {
     expect(new Set(actions.map((a) => a.action))).toEqual(new Set(['create', 'vote', 'delete']));
   });
 });
+
+describe('bước 6–8: quyết định tạo lần bổ nhiệm mới', () => {
+  let appointmentId = 0;
+  let personId = 0;
+  let caseId = 0;
+  const pdf = Buffer.from('%PDF-1.7\nminh chứng');
+  const url = (step: number, action: string) =>
+    `/api/reappointments/cases/${caseId}/steps/${step}/${action}`;
+  const evidence = (step: number) =>
+    specialist.post(url(step, 'files')).attach('files', pdf, 'mc.pdf').expect(201);
+  const issue = (step: number, date = '2026-12-01') =>
+    specialist
+      .put(url(step, 'output'))
+      .send({ number: `VB-${step}`, symbol: `KH-${step}`, date })
+      .expect(204);
+  const input = (step: number) =>
+    specialist
+      .put(url(step, 'input'))
+      .send({ number: `DEN-${step}`, symbol: `CV-${step}`, date: '2026-11-20', result: 'AGREE' })
+      .expect(204);
+  const appointments = async () =>
+    (await specialist.get(`/api/persons/${personId}`).expect(200)).body.appointments;
+
+  beforeAll(async () => {
+    const body = personBody('000000000701', ids.faculty, 'Người Được Quyết Định');
+    const res = await specialist.post('/api/persons').send(body).expect(201);
+    personId = res.body.id;
+    appointmentId = res.body.appointments[0].id;
+    caseId = (
+      await specialist
+        .post(`/api/reappointments/appointments/${appointmentId}/open`)
+        .send({ note: 'thử' })
+        .expect(201)
+    ).body.id;
+    for (const step of [1, 2, 3, 4, 5, 6, 7]) {
+      if (step === 2 || step === 3 || step === 4 || step === 5 || step === 7) await input(step);
+      await evidence(step);
+      await issue(step);
+      await specialist
+        .post(url(step, 'complete'))
+        .send({ confirm: true, note: 'bỏ qua cảnh báo khi thử' })
+        .expect(204);
+    }
+  });
+
+  it('bước 8: thiếu ngày quyết định, nhiệm kỳ mới hoặc xác nhận thì không hoàn thành được', async () => {
+    await input(8);
+    await evidence(8);
+    const complete = (body: object) => specialist.post(url(8, 'complete')).send(body);
+    expect(
+      (await complete({ confirm: true, note: 'x', appointConfirm: true })).body.error.code,
+    ).toBe('DECISION_MISSING');
+    await issue(8);
+    expect(
+      (await complete({ confirm: true, note: 'x', appointConfirm: true })).body.error.code,
+    ).toBe('NEW_TERM_MISSING');
+    const newTerm = `/api/reappointments/cases/${caseId}/new-term`;
+    await specialist.put(newTerm).send({ termYears: 5, endDate: '2026-11-30' }).expect(400);
+    await manager.put(newTerm).send({ termYears: 5, endDate: '2031-12-01' }).expect(403);
+    await specialist
+      .put(newTerm)
+      .send({ termYears: 5, endDate: '2031-12-01', termLabel: '2026-2031' })
+      .expect(204);
+    expect((await complete({ confirm: true, note: 'x' })).body.error.code).toBe(
+      'NEEDS_APPOINT_CONFIRM',
+    );
+    expect(await appointments()).toHaveLength(1);
+  });
+
+  it('văn bản bước 8: trường nhiệm kỳ mới và văn bản đến, đi của các bước trước tự điền', async () => {
+    const file = makeDocx(
+      '<w:p><w:r><w:t>{tu_ngay_moi}|{den_ngay_moi}|{thoi_han_moi}|{nhiem_ky_moi}|{so_cv_dhdn_b8}|{ky_hieu_cv_dhdn_b8}|{so_vb_b4}|{ngay_vb_b4}|{so_bb_dang_uy}</w:t></w:r></w:p>',
+    );
+    const template = await prisma.template.findUniqueOrThrow({ where: { code: 'QD08' } });
+    await admin
+      .post(`/api/templates/${template.id}/versions`)
+      .attach('files', file, 'qd08.docx')
+      .expect(201);
+    const form = await specialist
+      .get(
+        `/api/documents/form?appointmentId=${appointmentId}&templateId=${template.id}&caseId=${caseId}&stepNo=8`,
+      )
+      .expect(200);
+    expect(form.body.values).toMatchObject({
+      tu_ngay_moi: '2026-12-01',
+      den_ngay_moi: '2031-12-01',
+      thoi_han_moi: '05',
+      nhiem_ky_moi: '2026-2031',
+      so_cv_dhdn_b8: 'DEN-8',
+      ky_hieu_cv_dhdn_b8: 'CV-8',
+      so_vb_b4: 'VB-4',
+      ngay_vb_b4: '2026-12-01',
+      so_bb_dang_uy: 'DEN-3',
+    });
+  });
+
+  it('hoàn thành bước 8: kết thúc lần cũ, tạo lần mới theo ngày quyết định, đóng quy trình', async () => {
+    await specialist
+      .post(url(8, 'complete'))
+      .send({ confirm: true, note: 'bỏ qua cảnh báo khi thử', appointConfirm: true })
+      .expect(204);
+    const list = await appointments();
+    expect(list).toHaveLength(2);
+    const fresh = list.find((a: { id: number }) => a.id !== appointmentId);
+    expect(fresh).toMatchObject({
+      status: 'ACTIVE',
+      startDate: '2026-12-01',
+      endDate: '2031-12-01',
+      termYears: 5,
+      termLabel: '2026-2031',
+      decisionNo: 'VB-8',
+      decisionSymbol: 'KH-8',
+      decisionDate: '2026-12-01',
+    });
+    expect(list.find((a: { id: number }) => a.id === appointmentId).status).toBe('ENDED');
+    const history = await prisma.positionHistory.findMany({ where: { personId, deletedAt: null } });
+    expect(history).toHaveLength(2);
+    expect(history.filter((h) => h.toDate === null)).toHaveLength(1);
+    const detail = (
+      await specialist.get(`/api/reappointments/appointments/${appointmentId}`).expect(200)
+    ).body;
+    expect(detail.current).toBeNull();
+    expect(detail.previous[0].status).toBe('COMPLETED');
+    // Quy trình đã đóng thì khoá sửa.
+    expect(
+      (await specialist.put(url(8, 'output')).send({ number: 'X', date: '2026-12-02' })).status,
+    ).toBe(409);
+  });
+
+  it('chỉ quản trị viên mở lại bước 8: hoàn tác lần bổ nhiệm mới', async () => {
+    await manager.post(url(8, 'reopen')).send({ reason: 'Nhập nhầm' }).expect(403);
+    await specialist.post(url(8, 'reopen')).send({ reason: 'Nhập nhầm' }).expect(403);
+    await admin.post(url(7, 'reopen')).send({ reason: 'Nhập nhầm' }).expect(403);
+    await admin.post(url(8, 'reopen')).send({ reason: 'Nhập nhầm số quyết định' }).expect(204);
+    const list = await appointments();
+    expect(list).toHaveLength(1);
+    expect(list[0]).toMatchObject({ id: appointmentId, status: 'ACTIVE' });
+    const history = await prisma.positionHistory.findMany({ where: { personId, deletedAt: null } });
+    expect(history).toHaveLength(1);
+    expect(history[0]!.toDate).toBeNull();
+    const detail = (
+      await specialist.get(`/api/reappointments/appointments/${appointmentId}`).expect(200)
+    ).body;
+    expect(detail.current.status).toBe('IN_PROGRESS');
+    expect(detail.current.resultAppointmentId).toBeNull();
+    // Làm lại: hoàn thành lần nữa tạo đúng một lần bổ nhiệm mới.
+    await specialist
+      .post(url(8, 'complete'))
+      .send({ confirm: true, note: 'lần hai', appointConfirm: true })
+      .expect(204);
+    expect(await appointments()).toHaveLength(2);
+  });
+});

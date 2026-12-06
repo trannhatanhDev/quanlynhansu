@@ -3,6 +3,8 @@ import {
   RATING_LABELS,
   type RatingCode,
   createDocumentSchema,
+  INPUT_DOC_KEYS,
+  addYearsToIsoDate,
   expandQualification,
   signerSchema,
   templateNeedsMeeting,
@@ -31,6 +33,24 @@ import { loadMeetings } from '../meetings/meetings.data.js';
 import { meetingRows, meetingValues, memberRows } from '../meetings/meetings.render.js';
 import { loadCase, touchStep } from '../reappointments/reappointments.service.js';
 import { OFFICE_MIME, fieldsOf } from '../templates/templates.routes.js';
+
+/** Nhiệm kỳ mới của bước 8: từ ngày = ngày quyết định; chưa nhập thì suy từ nhiệm kỳ hiện tại. */
+function newTermValues(
+  appointment: { termYears: number },
+  decisionDate: string,
+  term: { termYears: number | null; endDate: string | null; termLabel: string | null },
+): Record<string, string> {
+  const years = term.termYears ?? appointment.termYears;
+  const end = term.endDate ?? (decisionDate ? addYearsToIsoDate(decisionDate, years) : '');
+  const label =
+    term.termLabel ?? (decisionDate && end ? `${decisionDate.slice(0, 4)}-${end.slice(0, 4)}` : '');
+  return {
+    tu_ngay_moi: decisionDate,
+    den_ngay_moi: end,
+    thoi_han_moi: String(years).padStart(2, '0'),
+    nhiem_ky_moi: label,
+  };
+}
 
 export const SIGNER_KEY = 'document.signer';
 
@@ -167,16 +187,40 @@ export function documentRoutes({ prisma, storageDir, pdfConverter }: AppContext)
     const meetingCount = req.query.caseId
       ? (await loadMeetings(prisma, idParam(req.query.caseId))).length
       : 0;
-    // Biên bản họp Đảng ủy (đầu vào bước 3) dùng được ở mọi bước của quy trình.
-    const partyMinutes = req.query.caseId
-      ? await prisma.externalDoc.findFirst({
-          where: {
-            kind: 'INPUT',
-            deletedAt: null,
-            caseStep: { caseId: idParam(req.query.caseId), stepNo: 3 },
-          },
-        })
-      : null;
+    // Văn bản đến và văn bản đi đã ghi ở các bước của quy trình dùng được ở mọi bước sau.
+    const fromSteps: Record<string, string> = {};
+    let newTerm: { termYears: number | null; endDate: string | null; termLabel: string | null } = {
+      termYears: null,
+      endDate: null,
+      termLabel: null,
+    };
+    if (req.query.caseId) {
+      const caseRow = await prisma.case.findFirst({
+        where: { id: idParam(req.query.caseId), deletedAt: null },
+        include: {
+          steps: { include: { externalDocs: { where: { deletedAt: null, kind: 'INPUT' } } } },
+        },
+      });
+      for (const step of caseRow?.steps ?? []) {
+        const key = INPUT_DOC_KEYS[step.stepNo];
+        const doc = step.externalDocs[0];
+        if (key && doc) {
+          fromSteps[`so_${key}`] = doc.number ?? '';
+          fromSteps[`ky_hieu_${key}`] = doc.symbol ?? '';
+          fromSteps[`ngay_${key}`] = toIsoOrNull(doc.date) ?? '';
+        }
+        if (step.stepNo < 8 && step.outputNumber) {
+          fromSteps[`so_vb_b${step.stepNo}`] = step.outputNumber;
+          fromSteps[`ky_hieu_vb_b${step.stepNo}`] = step.outputSymbol ?? '';
+          fromSteps[`ngay_vb_b${step.stepNo}`] = toIsoOrNull(step.outputDate) ?? '';
+        }
+      }
+      newTerm = {
+        termYears: caseRow?.newTermYears ?? null,
+        endDate: toIsoOrNull(caseRow?.newEndDate ?? null),
+        termLabel: caseRow?.newTermLabel ?? null,
+      };
+    }
     const year = Number(todayIso().slice(0, 4));
     const ratingText = (ratings: { year: number; rating: RatingCode }[], y: number) => {
       const found = ratings.find((x) => x.year === y);
@@ -213,10 +257,9 @@ export function documentRoutes({ prisma, storageDir, pdfConverter }: AppContext)
       nam_3: String(documentYear - 3),
       nguoi_ky: signerName,
       chuc_vu_nguoi_ky: signerTitle,
-      so_bb_dang_uy: partyMinutes?.number ?? '',
-      ky_hieu_bb_dang_uy: partyMinutes?.symbol ?? '',
-      ngay_bb_dang_uy: toIsoOrNull(partyMinutes?.date ?? null) ?? '',
+      ...fromSteps,
       so_hoi_nghi: String(meetingCount),
+      ...newTermValues(appointment, fromCase.ngay_ky || '', newTerm),
       ...(meeting ? meetingValues(meeting) : {}),
       ...fromCase,
     };

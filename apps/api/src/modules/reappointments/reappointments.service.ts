@@ -1,6 +1,8 @@
 import {
+  DECISION_STEP,
   REAPPOINT_STEPS,
   type CaseDto,
+  type NewTermInput,
   type ReappointmentDetail,
   type ReappointmentQuery,
   type ReappointmentRow,
@@ -26,7 +28,13 @@ import {
 } from '../../workflow/reappointment.js';
 import { expandUnits } from '../auth/access.js';
 import { meetingCounts } from '../meetings/meetings.data.js';
-import { findEditable, findViewable, viewableWhere } from '../persons/persons.service.js';
+import {
+  addAppointment,
+  findEditable,
+  findViewable,
+  syncHistory,
+  viewableWhere,
+} from '../persons/persons.service.js';
 
 type Db = Prisma.TransactionClient;
 
@@ -196,6 +204,15 @@ async function toCaseDto(db: Db, row: CaseRow): Promise<CaseDto> {
     openNote: row.openNote,
     stopReason: row.stopReason,
     createdAt: row.createdAt.toISOString(),
+    newTerm:
+      row.newTermYears && row.newEndDate
+        ? {
+            termYears: row.newTermYears,
+            endDate: toIso(row.newEndDate),
+            termLabel: row.newTermLabel,
+          }
+        : null,
+    resultAppointmentId: row.resultAppointmentId,
     steps: row.steps.map((s, i) => {
       const state = states[i]!;
       return {
@@ -520,16 +537,51 @@ async function refreshCurrentStep(db: Db, caseId: number) {
   });
 }
 
+/** Nhập nhiệm kỳ mới ở bước 8; từ ngày lấy theo ngày quyết định nên không nhập ở đây. */
+export async function saveNewTerm(
+  prisma: PrismaClient,
+  actor: Actor,
+  caseId: number,
+  input: NewTermInput,
+) {
+  await prisma.$transaction(async (tx) => {
+    const { row, states, stepId } = await loadCase(tx, actor, caseId);
+    const state = assertEditable(row.status, states, DECISION_STEP);
+    if (state.output.date && input.endDate <= state.output.date) {
+      throw new AppError(400, 'INVALID_TERM', 'Ngày hết nhiệm kỳ phải sau ngày quyết định.');
+    }
+    await tx.case.update({
+      where: { id: caseId },
+      data: {
+        newTermYears: input.termYears,
+        newEndDate: toDate(input.endDate),
+        newTermLabel: input.termLabel,
+      },
+    });
+    await touchStep(tx, stepId(DECISION_STEP), state);
+    await log(tx, actor, 'new_term', caseId, { ...input });
+  });
+}
+
 export async function completeStep(
   prisma: PrismaClient,
   actor: Actor,
   caseId: number,
   stepNo: number,
-  confirmation: { confirm: boolean; note: string },
+  confirmation: { confirm: boolean; note: string; appointConfirm?: boolean },
 ) {
   await prisma.$transaction(async (tx) => {
     const { row, states, stepId } = await loadCase(tx, actor, caseId);
     assertCanComplete(row.status, states, stepNo, confirmation);
+    let createdAppointmentId: number | null = null;
+    if (stepNo === DECISION_STEP) {
+      createdAppointmentId = await appointFromDecision(
+        tx,
+        row,
+        states.find((s) => s.stepNo === stepNo)!,
+        confirmation.appointConfirm === true,
+      );
+    }
     const warnings = completionWarnings(states.find((s) => s.stepNo === stepNo)!);
     await tx.caseStep.update({
       where: { id: stepId(stepNo) },
@@ -542,11 +594,87 @@ export async function completeStep(
       },
     });
     await refreshCurrentStep(tx, caseId);
+    if (createdAppointmentId !== null) {
+      await tx.case.update({
+        where: { id: caseId },
+        data: { status: 'COMPLETED', resultAppointmentId: createdAppointmentId },
+      });
+    }
     await log(tx, actor, 'step_complete', caseId, {
       stepNo,
       warnings,
       note: confirmation.note,
+      ...(createdAppointmentId !== null && { appointmentId: createdAppointmentId }),
     });
+  });
+}
+
+/** Tạo lần bổ nhiệm mới từ quyết định ở bước 8; lần cũ chuyển "đã kết thúc", lịch sử được cập nhật. */
+async function appointFromDecision(
+  tx: Db,
+  row: Awaited<ReturnType<typeof loadCase>>['row'],
+  state: StepState,
+  confirmed: boolean,
+): Promise<number> {
+  const { output } = state;
+  if (!output.number || !output.date) {
+    throw new AppError(409, 'DECISION_MISSING', 'Phải ghi số và ngày quyết định đã ban hành.');
+  }
+  if (!row.newTermYears || !row.newEndDate) {
+    throw new AppError(
+      409,
+      'NEW_TERM_MISSING',
+      'Phải nhập nhiệm kỳ mới (số năm, ngày hết nhiệm kỳ).',
+    );
+  }
+  if (!confirmed) {
+    throw new AppError(
+      409,
+      'NEEDS_APPOINT_CONFIRM',
+      'Cần xác nhận tạo lần bổ nhiệm mới trước khi hoàn thành bước.',
+    );
+  }
+  const old = row.appointment;
+  if (output.date <= toIso(old.startDate)) {
+    throw new AppError(
+      409,
+      'INVALID_DECISION_DATE',
+      'Ngày quyết định phải sau ngày bắt đầu nhiệm kỳ hiện tại.',
+    );
+  }
+  if (toIso(row.newEndDate) <= output.date) {
+    throw new AppError(409, 'INVALID_TERM', 'Ngày hết nhiệm kỳ mới phải sau ngày quyết định.');
+  }
+  return addAppointment(tx, old.personId, {
+    positionId: old.positionId,
+    unitId: old.unitId,
+    startDate: output.date,
+    endDate: toIso(row.newEndDate),
+    termYears: row.newTermYears,
+    decisionNo: output.number,
+    decisionSymbol: output.symbol,
+    decisionDate: output.date,
+    termLabel: row.newTermLabel,
+    concurrent: old.concurrent,
+  });
+}
+
+/** Admin mở lại bước 8 đã hoàn thành: hoàn tác lần bổ nhiệm vừa tạo, khôi phục lần cũ. */
+async function revertDecision(tx: Db, row: Awaited<ReturnType<typeof loadCase>>['row']) {
+  const resultId = row.resultAppointmentId;
+  if (resultId) {
+    const now = new Date();
+    await tx.appointment.update({ where: { id: resultId }, data: { deletedAt: now } });
+    await tx.positionHistory.updateMany({
+      where: { sourceAppointmentId: resultId },
+      data: { deletedAt: now },
+    });
+  }
+  await tx.appointment.update({ where: { id: row.appointmentId }, data: { status: 'ACTIVE' } });
+  await syncHistory(tx, row.appointmentId);
+  await tx.case.update({
+    where: { id: row.id },
+    data: { status: 'IN_PROGRESS', resultAppointmentId: null },
   });
 }
 
@@ -559,7 +687,20 @@ export async function reopenStep(
 ) {
   await prisma.$transaction(async (tx) => {
     const { row, states, stepId } = await loadCase(tx, actor, caseId);
-    const plan = planReopen(row.status, states, stepNo);
+    let caseStatus = row.status;
+    if (row.status === 'COMPLETED') {
+      // Quy trình đã đóng: chỉ admin mở lại bước 8 và việc này hoàn tác lần bổ nhiệm mới.
+      if (stepNo !== DECISION_STEP || actor.roleCode !== 'ADMIN') {
+        throw new AppError(
+          403,
+          'ADMIN_ONLY',
+          'Quy trình đã hoàn thành: chỉ quản trị viên mở lại được bước 8.',
+        );
+      }
+      await revertDecision(tx, row);
+      caseStatus = 'IN_PROGRESS';
+    }
+    const plan = planReopen(caseStatus, states, stepNo);
     await tx.caseStep.update({
       where: { id: stepId(stepNo) },
       data: { status: plan.status, doneById: null, doneAt: null, note: `Mở lại: ${reason}` },

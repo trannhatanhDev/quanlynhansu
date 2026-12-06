@@ -3,6 +3,7 @@ import {
   openCaseSchema,
   reappointmentQuerySchema,
   reasonSchema,
+  newTermSchema,
   stepInputSchema,
   stepOutputSchema,
   stopCaseSchema,
@@ -71,6 +72,12 @@ export function reappointmentRoutes({ prisma, storageDir }: AppContext): Router 
   router.delete(`${stepPath}/input`, process, async (req, res) => {
     const { caseId, stepNo } = ids(req);
     await service.deleteStepInput(prisma, actorOf(req), caseId, stepNo);
+    res.status(204).end();
+  });
+
+  router.put('/cases/:caseId/new-term', process, async (req, res) => {
+    const input = newTermSchema.parse(req.body);
+    await service.saveNewTerm(prisma, actorOf(req), idParam(req.params.caseId), input);
     res.status(204).end();
   });
 

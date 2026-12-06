@@ -28,12 +28,15 @@ export const REAPPOINT_STEPS: readonly StepDefinition[] = [
   step(4, 'Kế hoạch', 'Công văn phản hồi của ĐHĐN', 'ĐHĐN đồng ý', true),
   step(5, 'Hội nghị, kiểm phiếu', 'Báo cáo tự đánh giá', 'Đủ kết quả các hội nghị'),
   step(6, 'Xin ý kiến Đảng ủy Trường', null, 'Có ý kiến đồng ý (upload)'),
-  step(7, 'Đề nghị ĐHĐN phê duyệt', 'Ý kiến Đảng ủy', 'Đã trình'),
-  step(8, 'Quyết định', 'Công văn phản hồi của ĐHĐN', 'Đã ban hành'),
+  step(7, 'Đề nghị ĐHĐN phê duyệt', 'Ý kiến Đảng ủy', 'Đã trình', true),
+  step(8, 'Quyết định', 'Công văn phản hồi của ĐHĐN', 'Đã ban hành', true),
 ];
 
-/** Bước đã xây dựng; các bước sau thuộc P5. */
-export const LAST_AVAILABLE_STEP = 5;
+/** Bước đã xây dựng. */
+export const LAST_AVAILABLE_STEP = 8;
+
+/** Bước ban hành quyết định: hoàn thành thì tạo lần bổ nhiệm mới. */
+export const DECISION_STEP = 8;
 
 export const STEP_STATUS_LABELS = {
   NOT_STARTED: 'Chưa làm',
@@ -86,7 +89,26 @@ export const stepOutputSchema = z.object({
   date: isoDate,
   symbol: number,
 });
+/** Nhiệm kỳ mới ghi ở bước 8; ngày bắt đầu lấy theo ngày quyết định. */
+export const newTermSchema = z.object({
+  termYears: z
+    .number({ error: 'Bắt buộc nhập' })
+    .int()
+    .min(1, 'Từ 1 đến 10 năm')
+    .max(10, 'Từ 1 đến 10 năm'),
+  endDate: isoDate,
+  termLabel: z
+    .string()
+    .trim()
+    .max(32, 'Tối đa 32 ký tự')
+    .nullish()
+    .transform((v) => v || null),
+});
+export type NewTermInput = z.infer<typeof newTermSchema>;
+
 export const completeStepSchema = z.object({
+  /** Bước 8: đã xem và xác nhận lần bổ nhiệm mới sẽ được tạo. */
+  appointConfirm: z.boolean().default(false),
   /** Đã xem cảnh báo thiếu dữ liệu và vẫn xác nhận. */
   confirm: z.boolean().default(false),
   note: z.string().trim().max(2000).default(''),
@@ -168,7 +190,17 @@ export interface CaseStepDto {
   warnings: string[];
 }
 
+export interface NewTermDto {
+  termYears: number;
+  endDate: string;
+  termLabel: string | null;
+}
+
 export interface CaseDto {
+  /** Nhiệm kỳ mới của bước 8; null khi chưa nhập. */
+  newTerm: NewTermDto | null;
+  /** Lần bổ nhiệm đã tạo khi hoàn thành bước 8. */
+  resultAppointmentId: number | null;
   id: number;
   status: CaseStatusCode;
   currentStep: number;

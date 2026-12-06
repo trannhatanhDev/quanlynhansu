@@ -1,9 +1,11 @@
 import {
+  DECISION_STEP,
   LAST_AVAILABLE_STEP,
   MAX_UPLOAD_BYTES,
   REAPPOINT_STEPS,
   STEP_STATUS_LABELS,
   UPLOAD_EXTENSIONS,
+  addYearsToIsoDate,
   formatVietnameseDate,
   type CaseDto,
   type CaseStepDto,
@@ -18,10 +20,12 @@ import {
   Button,
   Card,
   Checkbox,
+  Descriptions,
   Flex,
   Form,
   Grid,
   Input,
+  InputNumber,
   Modal,
   Popconfirm,
   Radio,
@@ -33,7 +37,7 @@ import {
 } from 'antd';
 import { useRef, useState } from 'react';
 import { api } from '../../api/client';
-import { useCan, useSave } from '../../api/hooks';
+import { useCan, useMe, useSave } from '../../api/hooks';
 import { DateField } from '../../components/fields';
 import { CreateDocumentModal, DocumentTable } from '../persons/DocumentsPanel';
 import { MeetingsCard } from './MeetingsCard';
@@ -66,7 +70,15 @@ export function StepPanel({
     step.unlocked &&
     step.status !== 'COMPLETED' &&
     can('reappointment:process');
-  const canReopen = open && step.status === 'COMPLETED' && can('reappointment:reopen');
+  const me = useMe();
+  // Bước 8 đã hoàn thành đã tạo lần bổ nhiệm mới: chỉ quản trị viên mở lại (hoàn tác lần bổ nhiệm đó).
+  const adminReopen =
+    step.stepNo === DECISION_STEP &&
+    caseData.status === 'COMPLETED' &&
+    step.status === 'COMPLETED' &&
+    me.data?.roleCode === 'ADMIN';
+  const canReopen =
+    adminReopen || (open && step.status === 'COMPLETED' && can('reappointment:reopen'));
 
   const [confirming, setConfirming] = useState(false);
   const [reopening, setReopening] = useState(false);
@@ -119,7 +131,7 @@ export function StepPanel({
     api.download(`/reappointments/files/${f.id}`, f.originalName),
   );
   const complete = useSave(
-    (confirmation: { confirm: boolean; note: string }) =>
+    (confirmation: { confirm: boolean; note: string; appointConfirm?: boolean }) =>
       api.post(`${base}/complete`, confirmation),
     {
       success: `Đã hoàn thành bước ${step.stepNo}.`,
@@ -179,7 +191,7 @@ export function StepPanel({
   };
 
   const tick = () => {
-    if (step.warnings.length) setConfirming(true);
+    if (step.stepNo === DECISION_STEP || step.warnings.length) setConfirming(true);
     else complete.mutate({ confirm: false, note: '' });
   };
 
@@ -394,6 +406,15 @@ export function StepPanel({
         </Card>
       )}
 
+      {step.stepNo === DECISION_STEP && (
+        <NewTermCard
+          base={`/reappointments/cases/${caseData.id}`}
+          caseData={caseData}
+          step={step}
+          editable={editable}
+        />
+      )}
+
       <Card size="small" title="Phát hành">
         <Form
           key={JSON.stringify(step.output)}
@@ -510,7 +531,19 @@ export function StepPanel({
         )}
       </Flex>
 
-      {confirming && (
+      {confirming && step.stepNo === DECISION_STEP && (
+        <DecisionModal
+          detail={detail}
+          caseData={caseData}
+          step={step}
+          loading={complete.isPending}
+          onCancel={() => setConfirming(false)}
+          onConfirm={(note) =>
+            complete.mutate({ confirm: step.warnings.length > 0, note, appointConfirm: true })
+          }
+        />
+      )}
+      {confirming && step.stepNo !== DECISION_STEP && (
         <ConfirmModal
           warnings={step.warnings}
           loading={complete.isPending}
@@ -597,6 +630,169 @@ export function StepPanel({
         </Typography.Text>
       )}
     </Flex>
+  );
+}
+
+/** Nhiệm kỳ mới: từ ngày lấy theo ngày quyết định; nhập thời hạn, ngày hết nhiệm kỳ, nhiệm kỳ. */
+function NewTermCard({
+  base,
+  caseData,
+  step,
+  editable,
+}: {
+  base: string;
+  caseData: CaseDto;
+  step: CaseStepDto;
+  editable: boolean;
+}) {
+  const [form] = Form.useForm();
+  const save = useSave((values: object) => api.put(`${base}/new-term`, values), {
+    success: 'Đã lưu nhiệm kỳ mới.',
+    invalidate: INVALIDATE,
+  });
+  const decisionDate = step.output.date;
+  const initial = caseData.newTerm ?? { termYears: 5, endDate: undefined, termLabel: undefined };
+  // Gợi ý ngày hết nhiệm kỳ và nhiệm kỳ theo ngày quyết định; vẫn sửa được.
+  const suggest = (changed: Record<string, unknown>) => {
+    const years = form.getFieldValue('termYears');
+    if (!decisionDate || !years || !('termYears' in changed)) return;
+    const end = addYearsToIsoDate(decisionDate, years);
+    form.setFieldsValue({
+      endDate: end,
+      termLabel: `${decisionDate.slice(0, 4)}-${end.slice(0, 4)}`,
+    });
+  };
+  return (
+    <Card size="small" title="Nhiệm kỳ mới (tạo lần bổ nhiệm khi hoàn thành bước)">
+      <Typography.Paragraph type="secondary">
+        Ngày bắt đầu nhiệm kỳ mới lấy theo ngày quyết định:{' '}
+        <b>
+          {decisionDate
+            ? formatVietnameseDate(decisionDate)
+            : 'chưa ghi ngày quyết định ở mục Phát hành'}
+        </b>
+        .
+      </Typography.Paragraph>
+      <Form
+        key={JSON.stringify(caseData.newTerm)}
+        name="new-term"
+        layout="inline"
+        disabled={!editable}
+        initialValues={initial}
+        onValuesChange={suggest}
+        onFinish={(values) => save.mutate(values)}
+        style={{ rowGap: 8 }}
+      >
+        <Form.Item
+          name="termYears"
+          label="Thời hạn (năm)"
+          rules={[{ required: true, message: 'Nhập số năm' }]}
+        >
+          <InputNumber min={1} max={10} precision={0} />
+        </Form.Item>
+        <Form.Item
+          name="endDate"
+          label="Hết nhiệm kỳ"
+          rules={[{ required: true, message: 'Chọn ngày' }]}
+        >
+          <DateField />
+        </Form.Item>
+        <Form.Item name="termLabel" label="Nhiệm kỳ (vd 2027-2032)">
+          <Input maxLength={32} style={{ width: 130 }} />
+        </Form.Item>
+        {editable && (
+          <Button htmlType="submit" loading={save.isPending}>
+            Lưu
+          </Button>
+        )}
+      </Form>
+    </Card>
+  );
+}
+
+/** Xác nhận trước khi hoàn thành bước 8: việc này tạo lần bổ nhiệm mới và kết thúc lần hiện tại. */
+function DecisionModal({
+  detail,
+  caseData,
+  step,
+  loading,
+  onCancel,
+  onConfirm,
+}: {
+  detail: ReappointmentDetail;
+  caseData: CaseDto;
+  step: CaseStepDto;
+  loading: boolean;
+  onCancel: () => void;
+  onConfirm: (note: string) => void;
+}) {
+  const [note, setNote] = useState('');
+  const term = caseData.newTerm;
+  const missing = !step.output.number || !step.output.date || !term;
+  const needNote = step.warnings.length > 0;
+  return (
+    <Modal
+      title="Xác nhận bổ nhiệm lại"
+      open
+      onCancel={onCancel}
+      okText="Xác nhận, tạo lần bổ nhiệm mới"
+      okButtonProps={{ disabled: missing || (needNote && !note.trim()) }}
+      confirmLoading={loading}
+      onOk={() => onConfirm(note.trim())}
+    >
+      {missing ? (
+        <Alert
+          type="error"
+          showIcon
+          title="Cần ghi số, ngày quyết định (mục Phát hành) và nhập nhiệm kỳ mới trước khi hoàn thành bước."
+        />
+      ) : (
+        <>
+          <Typography.Paragraph>
+            Hoàn thành bước này sẽ <b>kết thúc lần bổ nhiệm hiện tại</b> (đến{' '}
+            {formatVietnameseDate(detail.endDate)}) và <b>tạo lần bổ nhiệm mới</b> trong lịch sử:
+          </Typography.Paragraph>
+          <Descriptions
+            size="small"
+            column={1}
+            bordered
+            items={[
+              { key: 'p', label: 'Người', children: detail.fullName },
+              {
+                key: 'pos',
+                label: 'Chức vụ',
+                children: `${detail.positionName} – ${detail.unitName}`,
+              },
+              {
+                key: 'd',
+                label: 'Quyết định',
+                children: `${[step.output.number, step.output.symbol].filter(Boolean).join('/')} ngày ${formatVietnameseDate(step.output.date)}`,
+              },
+              { key: 's', label: 'Từ ngày', children: formatVietnameseDate(step.output.date) },
+              { key: 'e', label: 'Đến ngày', children: formatVietnameseDate(term!.endDate) },
+              { key: 'y', label: 'Thời hạn', children: `${term!.termYears} năm` },
+              { key: 'l', label: 'Nhiệm kỳ', children: term!.termLabel ?? '—' },
+            ]}
+          />
+          {needNote && (
+            <>
+              <ul>
+                {step.warnings.map((w) => (
+                  <li key={w}>{w}</li>
+                ))}
+              </ul>
+              <Input.TextArea
+                aria-label="Lý do"
+                placeholder="Ghi lý do (bắt buộc)"
+                rows={3}
+                value={note}
+                onChange={(e) => setNote(e.target.value)}
+              />
+            </>
+          )}
+        </>
+      )}
+    </Modal>
   );
 }
 

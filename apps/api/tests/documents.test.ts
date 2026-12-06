@@ -283,3 +283,20 @@ describe('mẫu giả của bước 5 trong samples/', () => {
     expect(sheet.getCell('A8').value).toBe('Tổng');
   });
 });
+
+describe('mẫu giả của bước 6–8 trong samples/', () => {
+  const sample = (name: string) =>
+    readFileSync(fileURLToPath(new URL(`../../../samples/${name}`, import.meta.url)));
+
+  it('TT06, TT07, QD08: mọi trường đều trong từ điển', () => {
+    for (const name of ['TT06.docx', 'TT07.docx', 'QD08.docx']) {
+      const scan = scanDocx(sample(name));
+      assertListsSupported(scan);
+      expect(
+        describeFields(scan).filter((f) => !f.known),
+        name,
+      ).toEqual([]);
+    }
+    expect(scanDocx(sample('TT06.docx')).lists).toHaveProperty('hoi_nghi');
+  });
+});

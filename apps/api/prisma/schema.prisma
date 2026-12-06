@@ -439,6 +439,12 @@ model Case {
   /// Lý do vẫn mở quy trình khi có cảnh báo điều kiện.
   openNote      String?    @map("open_note") @db.Text
   stoppedAt     DateTime?  @map("stopped_at")
+  /// Nhiệm kỳ mới nhập ở bước 8; ngày bắt đầu lấy theo ngày quyết định.
+  newTermYears  Int?       @map("new_term_years")
+  newEndDate    DateTime?  @map("new_end_date") @db.Date
+  newTermLabel  String?    @map("new_term_label") @db.VarChar(32)
+  /// Lần bổ nhiệm tạo ra khi hoàn thành bước 8.
+  resultAppointmentId Int? @map("result_appointment_id")
   createdAt     DateTime   @default(now()) @map("created_at")
   updatedAt     DateTime   @updatedAt @map("updated_at")
   deletedAt     DateTime?  @map("deleted_at")

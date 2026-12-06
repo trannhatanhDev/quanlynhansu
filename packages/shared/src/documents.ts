@@ -61,6 +61,46 @@ export const FIELD_DICTIONARY = {
   ngay_thang_ky: field('Ngày ký (dạng "ngày … tháng … năm …")', 'date', false),
   nguoi_ky: field('Người ký'),
   chuc_vu_nguoi_ky: field('Chức vụ người ký'),
+  so_tt_don_vi: field('Số tờ trình phản hồi của đơn vị (bước 2)', 'text', false),
+  ky_hieu_tt_don_vi: field('Ký hiệu tờ trình phản hồi của đơn vị (bước 2)', 'text', false),
+  ngay_tt_don_vi: field('Ngày tờ trình phản hồi của đơn vị (bước 2)', 'date', false),
+  so_cv_dhdn_b4: field('Số công văn phản hồi của đhđn (bước 4)', 'text', false),
+  ky_hieu_cv_dhdn_b4: field('Ký hiệu công văn phản hồi của đhđn (bước 4)', 'text', false),
+  ngay_cv_dhdn_b4: field('Ngày công văn phản hồi của đhđn (bước 4)', 'date', false),
+  so_bc_tu_danh_gia: field('Số báo cáo tự đánh giá (bước 5)', 'text', false),
+  ky_hieu_bc_tu_danh_gia: field('Ký hiệu báo cáo tự đánh giá (bước 5)', 'text', false),
+  ngay_bc_tu_danh_gia: field('Ngày báo cáo tự đánh giá (bước 5)', 'date', false),
+  so_y_kien_dang_uy: field('Số ý kiến đảng ủy (bước 7)', 'text', false),
+  ky_hieu_y_kien_dang_uy: field('Ký hiệu ý kiến đảng ủy (bước 7)', 'text', false),
+  ngay_y_kien_dang_uy: field('Ngày ý kiến đảng ủy (bước 7)', 'date', false),
+  so_cv_dhdn_b8: field('Số công văn phản hồi của đhđn (bước 8)', 'text', false),
+  ky_hieu_cv_dhdn_b8: field('Ký hiệu công văn phản hồi của đhđn (bước 8)', 'text', false),
+  ngay_cv_dhdn_b8: field('Ngày công văn phản hồi của đhđn (bước 8)', 'date', false),
+  so_vb_b1: field('Số văn bản đã phát hành ở bước 1', 'text', false),
+  ky_hieu_vb_b1: field('Ký hiệu văn bản đã phát hành ở bước 1', 'text', false),
+  ngay_vb_b1: field('Ngày văn bản đã phát hành ở bước 1', 'date', false),
+  so_vb_b2: field('Số văn bản đã phát hành ở bước 2', 'text', false),
+  ky_hieu_vb_b2: field('Ký hiệu văn bản đã phát hành ở bước 2', 'text', false),
+  ngay_vb_b2: field('Ngày văn bản đã phát hành ở bước 2', 'date', false),
+  so_vb_b3: field('Số văn bản đã phát hành ở bước 3', 'text', false),
+  ky_hieu_vb_b3: field('Ký hiệu văn bản đã phát hành ở bước 3', 'text', false),
+  ngay_vb_b3: field('Ngày văn bản đã phát hành ở bước 3', 'date', false),
+  so_vb_b4: field('Số văn bản đã phát hành ở bước 4', 'text', false),
+  ky_hieu_vb_b4: field('Ký hiệu văn bản đã phát hành ở bước 4', 'text', false),
+  ngay_vb_b4: field('Ngày văn bản đã phát hành ở bước 4', 'date', false),
+  so_vb_b5: field('Số văn bản đã phát hành ở bước 5', 'text', false),
+  ky_hieu_vb_b5: field('Ký hiệu văn bản đã phát hành ở bước 5', 'text', false),
+  ngay_vb_b5: field('Ngày văn bản đã phát hành ở bước 5', 'date', false),
+  so_vb_b6: field('Số văn bản đã phát hành ở bước 6', 'text', false),
+  ky_hieu_vb_b6: field('Ký hiệu văn bản đã phát hành ở bước 6', 'text', false),
+  ngay_vb_b6: field('Ngày văn bản đã phát hành ở bước 6', 'date', false),
+  so_vb_b7: field('Số văn bản đã phát hành ở bước 7', 'text', false),
+  ky_hieu_vb_b7: field('Ký hiệu văn bản đã phát hành ở bước 7', 'text', false),
+  ngay_vb_b7: field('Ngày văn bản đã phát hành ở bước 7', 'date', false),
+  tu_ngay_moi: field('Từ ngày (nhiệm kỳ mới)', 'date', false),
+  den_ngay_moi: field('Đến ngày (nhiệm kỳ mới)', 'date', false),
+  thoi_han_moi: field('Thời hạn bổ nhiệm mới (năm)', 'text', false),
+  nhiem_ky_moi: field('Nhiệm kỳ mới (ví dụ 2027-2032)', 'text', false),
   // Hội nghị của bước 5: tự điền từ dữ liệu hội nghị được chọn.
   loai_hoi_nghi: field('Loại hội nghị', 'text', false),
   thoi_gian_hop: field('Thời gian họp (giờ và ngày)', 'text', false),
@@ -82,6 +122,16 @@ export const FIELD_DICTIONARY = {
   ket_luan_hoi_nghi: field('Kết luận (trên, đúng, dưới 50%)', 'text', false),
   so_hoi_nghi: field('Tổng số hội nghị của hồ sơ', 'number', false),
 } as const;
+
+/** Văn bản đến của từng bước (số, ký hiệu, ngày) và hậu tố tên trường tương ứng. */
+export const INPUT_DOC_KEYS: Record<number, string> = {
+  2: 'tt_don_vi',
+  3: 'bb_dang_uy',
+  4: 'cv_dhdn_b4',
+  5: 'bc_tu_danh_gia',
+  7: 'y_kien_dang_uy',
+  8: 'cv_dhdn_b8',
+};
 
 export type KnownField = keyof typeof FIELD_DICTIONARY;
 
@@ -212,6 +262,216 @@ export const FIELD_NOTES: Record<KnownField, { group: string; source: string; ex
     group: 'Người ký',
     source: 'Quản trị → Cấu hình → Người ký',
     example: 'Nguyễn Văn B',
+  },
+  so_tt_don_vi: {
+    group: 'Văn bản đến của các bước',
+    source:
+      'Số văn bản đến ghi ở bước 2 (Tờ trình phản hồi của đơn vị); chỉ tự điền khi tạo từ quy trình',
+    example: '45',
+  },
+  ky_hieu_tt_don_vi: {
+    group: 'Văn bản đến của các bước',
+    source:
+      'Ký hiệu văn bản đến ghi ở bước 2 (Tờ trình phản hồi của đơn vị); chỉ tự điền khi tạo từ quy trình',
+    example: 'CV-ĐHĐN',
+  },
+  ngay_tt_don_vi: {
+    group: 'Văn bản đến của các bước',
+    source:
+      'Ngày văn bản đến ghi ở bước 2 (Tờ trình phản hồi của đơn vị); chỉ tự điền khi tạo từ quy trình',
+    example: '05/3/2026',
+  },
+  so_cv_dhdn_b4: {
+    group: 'Văn bản đến của các bước',
+    source:
+      'Số văn bản đến ghi ở bước 4 (Công văn phản hồi của ĐHĐN); chỉ tự điền khi tạo từ quy trình',
+    example: '45',
+  },
+  ky_hieu_cv_dhdn_b4: {
+    group: 'Văn bản đến của các bước',
+    source:
+      'Ký hiệu văn bản đến ghi ở bước 4 (Công văn phản hồi của ĐHĐN); chỉ tự điền khi tạo từ quy trình',
+    example: 'CV-ĐHĐN',
+  },
+  ngay_cv_dhdn_b4: {
+    group: 'Văn bản đến của các bước',
+    source:
+      'Ngày văn bản đến ghi ở bước 4 (Công văn phản hồi của ĐHĐN); chỉ tự điền khi tạo từ quy trình',
+    example: '05/3/2026',
+  },
+  so_bc_tu_danh_gia: {
+    group: 'Văn bản đến của các bước',
+    source: 'Số văn bản đến ghi ở bước 5 (Báo cáo tự đánh giá); chỉ tự điền khi tạo từ quy trình',
+    example: '45',
+  },
+  ky_hieu_bc_tu_danh_gia: {
+    group: 'Văn bản đến của các bước',
+    source:
+      'Ký hiệu văn bản đến ghi ở bước 5 (Báo cáo tự đánh giá); chỉ tự điền khi tạo từ quy trình',
+    example: 'CV-ĐHĐN',
+  },
+  ngay_bc_tu_danh_gia: {
+    group: 'Văn bản đến của các bước',
+    source: 'Ngày văn bản đến ghi ở bước 5 (Báo cáo tự đánh giá); chỉ tự điền khi tạo từ quy trình',
+    example: '05/3/2026',
+  },
+  so_y_kien_dang_uy: {
+    group: 'Văn bản đến của các bước',
+    source: 'Số văn bản đến ghi ở bước 7 (Ý kiến Đảng ủy); chỉ tự điền khi tạo từ quy trình',
+    example: '45',
+  },
+  ky_hieu_y_kien_dang_uy: {
+    group: 'Văn bản đến của các bước',
+    source: 'Ký hiệu văn bản đến ghi ở bước 7 (Ý kiến Đảng ủy); chỉ tự điền khi tạo từ quy trình',
+    example: 'CV-ĐHĐN',
+  },
+  ngay_y_kien_dang_uy: {
+    group: 'Văn bản đến của các bước',
+    source: 'Ngày văn bản đến ghi ở bước 7 (Ý kiến Đảng ủy); chỉ tự điền khi tạo từ quy trình',
+    example: '05/3/2026',
+  },
+  so_cv_dhdn_b8: {
+    group: 'Văn bản đến của các bước',
+    source:
+      'Số văn bản đến ghi ở bước 8 (Công văn phản hồi của ĐHĐN); chỉ tự điền khi tạo từ quy trình',
+    example: '45',
+  },
+  ky_hieu_cv_dhdn_b8: {
+    group: 'Văn bản đến của các bước',
+    source:
+      'Ký hiệu văn bản đến ghi ở bước 8 (Công văn phản hồi của ĐHĐN); chỉ tự điền khi tạo từ quy trình',
+    example: 'CV-ĐHĐN',
+  },
+  ngay_cv_dhdn_b8: {
+    group: 'Văn bản đến của các bước',
+    source:
+      'Ngày văn bản đến ghi ở bước 8 (Công văn phản hồi của ĐHĐN); chỉ tự điền khi tạo từ quy trình',
+    example: '05/3/2026',
+  },
+  so_vb_b1: {
+    group: 'Văn bản đi của các bước trước',
+    source: 'Số văn bản đã phát hành ghi ở bước 1; chỉ tự điền khi tạo từ quy trình',
+    example: '120',
+  },
+  ky_hieu_vb_b1: {
+    group: 'Văn bản đi của các bước trước',
+    source: 'Ký hiệu văn bản đã phát hành ghi ở bước 1; chỉ tự điền khi tạo từ quy trình',
+    example: 'TB-TCHC',
+  },
+  ngay_vb_b1: {
+    group: 'Văn bản đi của các bước trước',
+    source: 'Ngày văn bản đã phát hành ghi ở bước 1; chỉ tự điền khi tạo từ quy trình',
+    example: '05/3/2026',
+  },
+  so_vb_b2: {
+    group: 'Văn bản đi của các bước trước',
+    source: 'Số văn bản đã phát hành ghi ở bước 2; chỉ tự điền khi tạo từ quy trình',
+    example: '120',
+  },
+  ky_hieu_vb_b2: {
+    group: 'Văn bản đi của các bước trước',
+    source: 'Ký hiệu văn bản đã phát hành ghi ở bước 2; chỉ tự điền khi tạo từ quy trình',
+    example: 'TB-TCHC',
+  },
+  ngay_vb_b2: {
+    group: 'Văn bản đi của các bước trước',
+    source: 'Ngày văn bản đã phát hành ghi ở bước 2; chỉ tự điền khi tạo từ quy trình',
+    example: '05/3/2026',
+  },
+  so_vb_b3: {
+    group: 'Văn bản đi của các bước trước',
+    source: 'Số văn bản đã phát hành ghi ở bước 3; chỉ tự điền khi tạo từ quy trình',
+    example: '120',
+  },
+  ky_hieu_vb_b3: {
+    group: 'Văn bản đi của các bước trước',
+    source: 'Ký hiệu văn bản đã phát hành ghi ở bước 3; chỉ tự điền khi tạo từ quy trình',
+    example: 'TB-TCHC',
+  },
+  ngay_vb_b3: {
+    group: 'Văn bản đi của các bước trước',
+    source: 'Ngày văn bản đã phát hành ghi ở bước 3; chỉ tự điền khi tạo từ quy trình',
+    example: '05/3/2026',
+  },
+  so_vb_b4: {
+    group: 'Văn bản đi của các bước trước',
+    source: 'Số văn bản đã phát hành ghi ở bước 4; chỉ tự điền khi tạo từ quy trình',
+    example: '120',
+  },
+  ky_hieu_vb_b4: {
+    group: 'Văn bản đi của các bước trước',
+    source: 'Ký hiệu văn bản đã phát hành ghi ở bước 4; chỉ tự điền khi tạo từ quy trình',
+    example: 'TB-TCHC',
+  },
+  ngay_vb_b4: {
+    group: 'Văn bản đi của các bước trước',
+    source: 'Ngày văn bản đã phát hành ghi ở bước 4; chỉ tự điền khi tạo từ quy trình',
+    example: '05/3/2026',
+  },
+  so_vb_b5: {
+    group: 'Văn bản đi của các bước trước',
+    source: 'Số văn bản đã phát hành ghi ở bước 5; chỉ tự điền khi tạo từ quy trình',
+    example: '120',
+  },
+  ky_hieu_vb_b5: {
+    group: 'Văn bản đi của các bước trước',
+    source: 'Ký hiệu văn bản đã phát hành ghi ở bước 5; chỉ tự điền khi tạo từ quy trình',
+    example: 'TB-TCHC',
+  },
+  ngay_vb_b5: {
+    group: 'Văn bản đi của các bước trước',
+    source: 'Ngày văn bản đã phát hành ghi ở bước 5; chỉ tự điền khi tạo từ quy trình',
+    example: '05/3/2026',
+  },
+  so_vb_b6: {
+    group: 'Văn bản đi của các bước trước',
+    source: 'Số văn bản đã phát hành ghi ở bước 6; chỉ tự điền khi tạo từ quy trình',
+    example: '120',
+  },
+  ky_hieu_vb_b6: {
+    group: 'Văn bản đi của các bước trước',
+    source: 'Ký hiệu văn bản đã phát hành ghi ở bước 6; chỉ tự điền khi tạo từ quy trình',
+    example: 'TB-TCHC',
+  },
+  ngay_vb_b6: {
+    group: 'Văn bản đi của các bước trước',
+    source: 'Ngày văn bản đã phát hành ghi ở bước 6; chỉ tự điền khi tạo từ quy trình',
+    example: '05/3/2026',
+  },
+  so_vb_b7: {
+    group: 'Văn bản đi của các bước trước',
+    source: 'Số văn bản đã phát hành ghi ở bước 7; chỉ tự điền khi tạo từ quy trình',
+    example: '120',
+  },
+  ky_hieu_vb_b7: {
+    group: 'Văn bản đi của các bước trước',
+    source: 'Ký hiệu văn bản đã phát hành ghi ở bước 7; chỉ tự điền khi tạo từ quy trình',
+    example: 'TB-TCHC',
+  },
+  ngay_vb_b7: {
+    group: 'Văn bản đi của các bước trước',
+    source: 'Ngày văn bản đã phát hành ghi ở bước 7; chỉ tự điền khi tạo từ quy trình',
+    example: '05/3/2026',
+  },
+  tu_ngay_moi: {
+    group: 'Nhiệm kỳ mới (bước 8)',
+    source: 'Ngày quyết định (ngày ký) của bước 8',
+    example: '05/3/2027',
+  },
+  den_ngay_moi: {
+    group: 'Nhiệm kỳ mới (bước 8)',
+    source: 'Nhiệm kỳ mới nhập ở bước 8; chưa nhập thì lấy từ ngày cộng thời hạn',
+    example: '05/3/2032',
+  },
+  thoi_han_moi: {
+    group: 'Nhiệm kỳ mới (bước 8)',
+    source: 'Nhiệm kỳ mới nhập ở bước 8; chưa nhập thì lấy thời hạn hiện tại',
+    example: '05',
+  },
+  nhiem_ky_moi: {
+    group: 'Nhiệm kỳ mới (bước 8)',
+    source: 'Nhiệm kỳ mới nhập ở bước 8; chưa nhập thì lấy năm bắt đầu - năm kết thúc',
+    example: '2027-2032',
   },
   loai_hoi_nghi: {
     group: 'Hội nghị (bước 5)',
