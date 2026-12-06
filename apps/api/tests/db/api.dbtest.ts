@@ -68,7 +68,14 @@ beforeAll(async () => {
   storageDir = await mkdtemp(join(tmpdir(), 'qlns-'));
   app = createApp({
     pingDatabase: async () => {},
-    context: { prisma, storageDir, cookieSecure: false },
+    context: {
+      prisma,
+      storageDir,
+      cookieSecure: false,
+      // Không cần cài LibreOffice khi chạy test.
+      pdfConverter: async (input, format) =>
+        Buffer.from(`%PDF-1.7 pdfaid:part ${format} ${input.length}`),
+    },
   });
 
   const unit = async (shortName: string, parentId: number | null = null) =>
@@ -749,6 +756,29 @@ describe('quy trình bổ nhiệm lại', () => {
     const owner = await prisma.appointment.findUniqueOrThrow({ where: { id: appointmentId } });
     expect(owner.decisionSymbol).toBe('QĐ-ĐHSP');
     expect(saved.caseId).toBe(caseId);
+    expect(saved.stepNo).toBe(2);
+
+    // Danh sách theo bước và chuyển PDF/A.
+    const list = await specialist.get(`/api/documents?caseId=${caseId}&stepNo=2`).expect(200);
+    expect(list.body).toHaveLength(1);
+    expect(list.body[0]).toMatchObject({ id: created.body.id, stepNo: 2, hasPdf: false });
+    expect((await specialist.get(`/api/documents?caseId=${caseId}&stepNo=3`)).body).toEqual([]);
+    await outsider.get(`/api/documents?caseId=${caseId}`).expect(404);
+    const pdfUrl = `/api/documents/${created.body.id}/pdf`;
+    await specialist.get(pdfUrl).expect(404);
+    await manager.post(pdfUrl).expect(403);
+    await Promise.all([specialist.post(pdfUrl).expect(204), specialist.post(pdfUrl).expect(204)]);
+    await specialist.post(pdfUrl).expect(204);
+    expect(
+      await prisma.storedFile.count({ where: { ownerType: 'DOCUMENT', mime: 'application/pdf' } }),
+    ).toBe(1);
+    const pdf = await specialist.get(`${pdfUrl}?inline=1`).expect(200);
+    expect(pdf.headers['content-type']).toContain('application/pdf');
+    expect(pdf.headers['content-disposition']).toMatch(/^inline/);
+    await specialist.get(pdfUrl).expect(200);
+    expect((await specialist.get(`/api/documents?caseId=${caseId}&stepNo=2`)).body[0].hasPdf).toBe(
+      true,
+    );
     expect((await upload(2)).status).toBe(201);
     await issue(2).expect(204);
     await complete(2).expect(204);

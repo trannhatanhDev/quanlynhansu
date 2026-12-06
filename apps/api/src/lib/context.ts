@@ -1,12 +1,15 @@
 import type { RoleCode } from '@qlns/shared';
 import type { Request } from 'express';
 import type { PrismaClient } from '../generated/prisma/client.js';
+import type { PdfConverter } from '../documents/pdf.js';
 import { AppError } from './app-error.js';
 
 export interface AppContext {
   prisma: PrismaClient;
   storageDir: string;
   cookieSecure: boolean;
+  /** Chuyển Word, Excel sang PDF/A; thay được khi thử. */
+  pdfConverter?: PdfConverter;
 }
 
 /** Người đang đăng nhập; đọc lại từ CSDL ở mỗi request nên đổi quyền có tác dụng ngay. */

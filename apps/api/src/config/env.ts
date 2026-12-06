@@ -13,6 +13,8 @@ const envSchema = z.object({
     .min(1)
     .default('../../storage')
     .transform((dir) => (isAbsolute(dir) ? dir : resolve(API_ROOT, dir))),
+  /** Lệnh LibreOffice dùng chuyển PDF/A. */
+  SOFFICE_PATH: z.string().min(1).default('soffice'),
   /** Bật khi web chạy qua HTTPS. */
   COOKIE_SECURE: z
     .enum(['true', 'false'])

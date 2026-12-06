@@ -8,8 +8,20 @@ import {
   type TemplateField,
 } from '@qlns/shared';
 import { useQuery } from '@tanstack/react-query';
-import { Alert, Button, Descriptions, Form, Input, InputNumber, Modal, Select, Table } from 'antd';
-import { useState } from 'react';
+import {
+  Alert,
+  Button,
+  Descriptions,
+  Flex,
+  Form,
+  Input,
+  InputNumber,
+  Modal,
+  Select,
+  Spin,
+  Table,
+} from 'antd';
+import { useEffect, useState } from 'react';
 import { api } from '../../api/client';
 import { useCan, useSave } from '../../api/hooks';
 import { DateField, QualificationSelect } from '../../components/fields';
@@ -206,27 +218,79 @@ export function CreateDocumentModal({
   );
 }
 
-export function DocumentsPanel({ person, editable }: { person: PersonDetail; editable: boolean }) {
+function PdfPreview({ doc, onClose }: { doc: DocumentDto; onClose: () => void }) {
+  const [url, setUrl] = useState<string>();
+  const [error, setError] = useState<string>();
+  useEffect(() => {
+    let objectUrl: string | undefined;
+    let cancelled = false;
+    api
+      .blob(`/documents/${doc.id}/pdf?inline=1`)
+      .then((blob) => {
+        if (cancelled) return;
+        objectUrl = URL.createObjectURL(blob);
+        setUrl(objectUrl);
+      })
+      .catch((e: Error) => !cancelled && setError(e.message));
+    return () => {
+      cancelled = true;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [doc.id]);
+  return (
+    <Modal
+      title={`Xem trước PDF/A: ${doc.templateCode}`}
+      open
+      width="min(1000px, 95vw)"
+      footer={null}
+      onCancel={onClose}
+    >
+      {error && <Alert type="error" showIcon title={error} />}
+      {!url && !error && (
+        <Flex justify="center" style={{ padding: 48 }}>
+          <Spin />
+        </Flex>
+      )}
+      {url && (
+        <iframe
+          title="Xem trước PDF/A"
+          src={`${url}#view=FitH`}
+          style={{ width: '100%', height: '75vh', border: 0 }}
+        />
+      )}
+    </Modal>
+  );
+}
+
+/** Danh sách văn bản đã tạo, kèm tải bản gốc, chuyển và tải PDF/A. */
+export function DocumentTable({
+  documents,
+  loading,
+  canConvert,
+}: {
+  documents: DocumentDto[] | undefined;
+  loading: boolean;
+  /** Người dùng được chuyển PDF/A văn bản này (có quyền sửa hồ sơ). */
+  canConvert: boolean;
+}) {
   const can = useCan();
-  const [creating, setCreating] = useState(false);
-  const { data, isLoading } = useQuery({
-    queryKey: ['documents', person.id],
-    queryFn: () => api.get<DocumentDto[]>(`/documents?personId=${person.id}`),
-  });
+  const [previewing, setPreviewing] = useState<DocumentDto>();
   const download = useSave((d: DocumentDto) => api.download(`/documents/${d.id}/file`, d.fileName));
+  const downloadPdf = useSave((d: DocumentDto) =>
+    api.download(`/documents/${d.id}/pdf`, d.fileName.replace(/\.[^.]+$/, '.pdf')),
+  );
+  const convert = useSave((d: DocumentDto) => api.post(`/documents/${d.id}/pdf`), {
+    success: 'Đã chuyển sang PDF/A.',
+    invalidate: ['documents'],
+  });
 
   return (
     <>
-      {editable && (
-        <Button type="primary" onClick={() => setCreating(true)} style={{ marginBottom: 16 }}>
-          Tạo văn bản
-        </Button>
-      )}
       <Table<DocumentDto>
         size="small"
         rowKey="id"
-        loading={isLoading}
-        dataSource={data}
+        loading={loading}
+        dataSource={documents}
         scroll={{ x: true }}
         pagination={{ pageSize: 10, hideOnSinglePage: true }}
         columns={[
@@ -242,16 +306,73 @@ export function DocumentsPanel({ person, editable }: { person: PersonDetail; edi
             render: (value: string) => new Date(value).toLocaleString('vi-VN'),
           },
           {
-            title: '',
+            title: 'Bản Word, Excel',
             render: (_, d) =>
               can('file:export') && (
-                <Button type="link" size="small" onClick={() => download.mutate(d)}>
+                <Button
+                  type="link"
+                  size="small"
+                  loading={download.isPending && download.variables?.id === d.id}
+                  onClick={() => download.mutate(d)}
+                >
                   Tải về
                 </Button>
               ),
           },
+          {
+            title: 'PDF/A (trình ký số)',
+            render: (_, d) =>
+              d.hasPdf ? (
+                <Flex gap={4}>
+                  <Button type="link" size="small" onClick={() => setPreviewing(d)}>
+                    Xem trước
+                  </Button>
+                  {can('file:export') && (
+                    <Button
+                      type="link"
+                      size="small"
+                      loading={downloadPdf.isPending && downloadPdf.variables?.id === d.id}
+                      onClick={() => downloadPdf.mutate(d)}
+                    >
+                      Tải PDF/A
+                    </Button>
+                  )}
+                </Flex>
+              ) : (
+                canConvert &&
+                can('reappointment:process') && (
+                  <Button
+                    size="small"
+                    loading={convert.isPending && convert.variables?.id === d.id}
+                    onClick={() => convert.mutate(d)}
+                  >
+                    Chuyển PDF/A
+                  </Button>
+                )
+              ),
+          },
         ]}
       />
+      {previewing && <PdfPreview doc={previewing} onClose={() => setPreviewing(undefined)} />}
+    </>
+  );
+}
+
+export function DocumentsPanel({ person, editable }: { person: PersonDetail; editable: boolean }) {
+  const [creating, setCreating] = useState(false);
+  const { data, isLoading } = useQuery({
+    queryKey: ['documents', person.id],
+    queryFn: () => api.get<DocumentDto[]>(`/documents?personId=${person.id}`),
+  });
+
+  return (
+    <>
+      {editable && (
+        <Button type="primary" onClick={() => setCreating(true)} style={{ marginBottom: 16 }}>
+          Tạo văn bản
+        </Button>
+      )}
+      <DocumentTable documents={data} loading={isLoading} canConvert={editable} />
       {creating && <CreateDocumentModal person={person} onClose={() => setCreating(false)} />}
     </>
   );

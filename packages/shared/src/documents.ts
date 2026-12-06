@@ -210,9 +210,12 @@ export interface DocumentDto {
   templateCode: string;
   templateName: string;
   version: number;
+  stepNo: number | null;
   number: string | null;
   symbol: string | null;
   date: string | null;
+  /** Đã chuyển sang PDF/A. */
+  hasPdf: boolean;
   fileName: string;
   createdBy: string;
   createdAt: string;

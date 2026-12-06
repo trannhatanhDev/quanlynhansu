@@ -1,6 +1,7 @@
 # Build từ gốc monorepo (xem docker-compose.yml).
 FROM node:24-slim
-RUN apt-get update && apt-get install -y --no-install-recommends openssl && rm -rf /var/lib/apt/lists/*
+# LibreOffice (không giao diện) chuyển Word, Excel sang PDF/A; font Liberation thay Times New Roman, Arial.
+RUN apt-get update && apt-get install -y --no-install-recommends       openssl libreoffice-writer libreoffice-calc fonts-liberation fonts-dejavu-core     && rm -rf /var/lib/apt/lists/*
 ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0 COREPACK_HOME=/opt/corepack
 RUN corepack enable
 WORKDIR /app

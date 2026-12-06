@@ -9,6 +9,7 @@ import {
 import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Router } from 'express';
+import { createLibreOfficeConverter } from '../../documents/pdf.js';
 import { renderDocx } from '../../documents/docx.js';
 import { formatValues } from '../../documents/values.js';
 import { renderXlsx } from '../../documents/xlsx.js';
@@ -26,7 +27,7 @@ import { OFFICE_MIME, fieldsOf } from '../templates/templates.routes.js';
 
 export const SIGNER_KEY = 'document.signer';
 
-export function documentRoutes({ prisma, storageDir }: AppContext): Router {
+export function documentRoutes({ prisma, storageDir, pdfConverter }: AppContext): Router {
   const router = Router();
   const create = requirePermission('reappointment:process');
   const view = requirePermission('reappointment:view', 'person:view');
@@ -210,6 +211,7 @@ export function documentRoutes({ prisma, storageDir }: AppContext): Router {
         const saved = await tx.document.create({
           data: {
             caseId: target?.caseId,
+            stepNo: target?.stepNo,
             appointmentId: appointment.id,
             templateVersionId: version.id,
             number: input.values.so_van_ban?.trim() || null,
@@ -250,10 +252,28 @@ export function documentRoutes({ prisma, storageDir }: AppContext): Router {
   });
 
   router.get('/', view, async (req, res) => {
-    const personId = idParam(req.query.personId);
-    await findViewable(prisma, actorOf(req), personId);
+    const actor = actorOf(req);
+    let where: Prisma.DocumentWhereInput;
+    if (req.query.caseId) {
+      // Văn bản của một bước (hoặc cả quy trình).
+      const row = await prisma.case.findFirst({
+        where: { id: idParam(req.query.caseId), deletedAt: null },
+        include: { appointment: true },
+      });
+      if (!row) throw new AppError(404, 'NOT_FOUND', 'Không tìm thấy hồ sơ.');
+      await findViewable(prisma, actor, row.appointment.personId);
+      where = {
+        deletedAt: null,
+        caseId: row.id,
+        ...(req.query.stepNo ? { stepNo: idParam(req.query.stepNo) } : {}),
+      };
+    } else {
+      const personId = idParam(req.query.personId);
+      await findViewable(prisma, actor, personId);
+      where = { deletedAt: null, appointment: { personId } };
+    }
     const documents = await prisma.document.findMany({
-      where: { deletedAt: null, appointment: { personId } },
+      where,
       include: { templateVersion: { include: { template: true } }, file: true, createdBy: true },
       orderBy: { id: 'desc' },
     });
@@ -263,14 +283,96 @@ export function documentRoutes({ prisma, storageDir }: AppContext): Router {
         templateCode: d.templateVersion.template.code,
         templateName: d.templateVersion.template.name,
         version: d.templateVersion.version,
+        stepNo: d.stepNo,
         number: d.number,
         symbol: d.symbol,
+        hasPdf: d.pdfFileId !== null,
         date: toIsoOrNull(d.date),
         fileName: d.file.originalName,
         createdBy: d.createdBy.fullName,
         createdAt: d.createdAt.toISOString(),
       })),
     );
+  });
+
+  const pdfName = (name: string) => `${name.replace(/\.[^.]+$/, '')}.pdf`;
+
+  /** Chuyển một lần, các lần sau dùng lại bản đã chuyển. */
+  router.post('/:id/pdf', create, async (req, res) => {
+    const actor = actorOf(req);
+    const id = idParam(req.params.id);
+    const convert = pdfConverter ?? createLibreOfficeConverter();
+    const document = await prisma.document.findFirst({
+      where: { id, deletedAt: null },
+      include: { file: true, appointment: true },
+    });
+    if (!document) throw new AppError(404, 'NOT_FOUND', 'Không tìm thấy văn bản.');
+    await findEditable(prisma, actor, document.appointment.personId);
+    if (!document.pdfFileId) {
+      const format = document.file.path.endsWith('.xlsx') ? 'xlsx' : 'docx';
+      const pdf = await convert(await loadFile(storageDir, document.file.path), format);
+      const path = await saveFile(storageDir, 'generated', 'pdf', pdf);
+      let kept = false;
+      try {
+        await prisma.$transaction(async (tx) => {
+          // Hai người bấm cùng lúc: người đến sau dùng bản của người trước.
+          await tx.$queryRaw`SELECT id FROM documents WHERE id = ${id} FOR UPDATE`;
+          const fresh = await tx.document.findUniqueOrThrow({ where: { id } });
+          if (fresh.pdfFileId) return;
+          const file = await tx.storedFile.create({
+            data: {
+              ownerType: 'DOCUMENT',
+              ownerId: id,
+              originalName: pdfName(document.file.originalName),
+              path,
+              mime: 'application/pdf',
+              size: pdf.length,
+              uploadedById: actor.userId,
+            },
+          });
+          await tx.document.update({ where: { id }, data: { pdfFileId: file.id } });
+          await audit(tx, {
+            userId: actor.userId,
+            action: 'convert_pdf',
+            resource: 'document',
+            resourceId: id,
+            ip: actor.ip,
+          });
+          kept = true;
+        });
+      } finally {
+        if (!kept) await rm(join(storageDir, path), { force: true });
+      }
+    }
+    res.status(204).end();
+  });
+
+  router.get('/:id/pdf', view, requirePermission('file:export'), async (req, res) => {
+    const actor = actorOf(req);
+    const document = await prisma.document.findFirst({
+      where: { id: idParam(req.params.id), deletedAt: null },
+      include: { pdfFile: true, appointment: true },
+    });
+    if (!document) throw new AppError(404, 'NOT_FOUND', 'Không tìm thấy văn bản.');
+    await findViewable(prisma, actor, document.appointment.personId);
+    if (!document.pdfFile) {
+      throw new AppError(404, 'NO_PDF', 'Văn bản chưa được chuyển sang PDF/A.');
+    }
+    const inline = req.query.inline === '1';
+    await audit(prisma, {
+      userId: actor.userId,
+      action: inline ? 'preview_pdf' : 'download_pdf',
+      resource: 'document',
+      resourceId: document.id,
+      ip: actor.ip,
+    });
+    const name = encodeURIComponent(document.pdfFile.originalName);
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader(
+      'Content-Disposition',
+      `${inline ? 'inline' : 'attachment'}; filename*=UTF-8''${name}`,
+    );
+    res.send(await loadFile(storageDir, document.pdfFile.path));
   });
 
   router.get('/:id/file', view, requirePermission('file:export'), async (req, res, next) => {

@@ -7,6 +7,7 @@ import {
   formatVietnameseDate,
   type CaseDto,
   type CaseStepDto,
+  type DocumentDto,
   type PersonDetail,
   type ReappointmentDetail,
   type StepFileDto,
@@ -32,7 +33,7 @@ import { useState } from 'react';
 import { api } from '../../api/client';
 import { useCan, useSave } from '../../api/hooks';
 import { DateField } from '../../components/fields';
-import { CreateDocumentModal } from '../persons/DocumentsPanel';
+import { CreateDocumentModal, DocumentTable } from '../persons/DocumentsPanel';
 import { ReasonModal } from './ReasonModal';
 
 const INVALIDATE = ['reappointment', 'reappointments', 'documents'];
@@ -105,6 +106,11 @@ export function StepPanel({
     success: 'Đã mở lại bước.',
     invalidate: INVALIDATE,
     onDone: () => setReopening(false),
+  });
+
+  const documents = useQuery({
+    queryKey: ['documents', 'step', caseData.id, step.stepNo],
+    queryFn: () => api.get<DocumentDto[]>(`/documents?caseId=${caseData.id}&stepNo=${step.stepNo}`),
   });
 
   const person = useQuery({
@@ -194,6 +200,16 @@ export function StepPanel({
         <div>
           <Button onClick={() => setCreating(true)}>Tạo văn bản của bước</Button>
         </div>
+      )}
+
+      {(documents.data?.length ?? 0) > 0 && (
+        <Card size="small" title="Văn bản đã tạo (tải về, chuyển PDF/A để trình ký số)">
+          <DocumentTable
+            documents={documents.data}
+            loading={documents.isLoading}
+            canConvert={open && detail.inEditScope}
+          />
+        </Card>
       )}
 
       <Card size="small" title="Phát hành">

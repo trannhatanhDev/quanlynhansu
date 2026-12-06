@@ -1,13 +1,19 @@
 import './config/load-env.js';
 import { createApp } from './app.js';
 import { parseEnv } from './config/env.js';
+import { createLibreOfficeConverter } from './documents/pdf.js';
 import { createPrismaClient } from './lib/prisma.js';
 
 const env = parseEnv(process.env);
 const prisma = createPrismaClient(env.DATABASE_URL);
 
 const app = createApp({
-  context: { prisma, storageDir: env.STORAGE_DIR, cookieSecure: env.COOKIE_SECURE },
+  context: {
+    prisma,
+    storageDir: env.STORAGE_DIR,
+    cookieSecure: env.COOKIE_SECURE,
+    pdfConverter: createLibreOfficeConverter(env.SOFFICE_PATH),
+  },
   pingDatabase: async () => {
     await prisma.$queryRaw`SELECT 1`;
   },

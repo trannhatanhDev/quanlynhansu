@@ -67,3 +67,13 @@ Tạo văn bản tại trang chi tiết hồ sơ, mục **Văn bản đã tạo*
 pnpm typecheck && pnpm lint && pnpm test && pnpm build
 pnpm test:db    # test tích hợp, cần MySQL đang chạy; tạo lại CSDL qlns_test mỗi lần
 ```
+
+## PDF/A để trình ký số
+
+Mỗi văn bản đã tạo có nút **Chuyển PDF/A**, sau đó **Xem trước** và **Tải PDF/A** để trình ký số ở hệ thống khác.
+
+- Chuyển bằng LibreOffice (không giao diện), ra PDF/A-2b; mỗi văn bản chuyển một lần, lần sau dùng lại bản đã chuyển.
+- Docker đã cài sẵn LibreOffice, font Liberation thay Times New Roman, Arial (cùng kích thước chữ nên bố cục
+  giữ nguyên). Muốn đúng font gốc, chép font vào image API.
+- Chạy API trên máy (không Docker): cài LibreOffice và đặt `SOFFICE_PATH` nếu `soffice` không có trong PATH.
+  Thiếu LibreOffice thì chỉ nút chuyển báo lỗi, các chức năng khác vẫn chạy.

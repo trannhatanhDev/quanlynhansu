@@ -609,7 +609,8 @@ model StoredFile {
   externalDocs     ExternalDoc[]
   checklistItems   CaseChecklistItem[]
   templateVersions TemplateVersion[]
-  documents        Document[]
+  documents        Document[]          @relation("DocumentFile")
+  pdfDocuments     Document[]          @relation("DocumentPdf")
   emailLogs        EmailLog[]
 
   @@index([ownerType, ownerId])
@@ -657,6 +658,8 @@ model Document {
   id                Int       @id @default(autoincrement())
   /// Trống khi văn bản được tạo ngoài quy trình (quy trình có từ P3).
   caseId            Int?      @map("case_id")
+  /// Bước của quy trình mà văn bản được tạo cho.
+  stepNo            Int?      @map("step_no")
   appointmentId     Int       @map("appointment_id")
   templateVersionId Int       @map("template_version_id")
   number            String?   @db.VarChar(64)
@@ -664,6 +667,8 @@ model Document {
   date              DateTime? @db.Date
   dataSnapshot      Json      @map("data_snapshot")
   fileId            Int       @map("file_id")
+  /// Bản PDF/A chuyển từ file Word, Excel; trống đến khi người dùng chuyển.
+  pdfFileId         Int?      @map("pdf_file_id")
   createdById       Int       @map("created_by")
   createdAt         DateTime  @default(now()) @map("created_at")
   updatedAt         DateTime  @updatedAt @map("updated_at")
@@ -672,7 +677,8 @@ model Document {
   case            Case?           @relation(fields: [caseId], references: [id])
   appointment     Appointment     @relation(fields: [appointmentId], references: [id])
   templateVersion TemplateVersion @relation(fields: [templateVersionId], references: [id])
-  file            StoredFile      @relation(fields: [fileId], references: [id])
+  file            StoredFile      @relation("DocumentFile", fields: [fileId], references: [id])
+  pdfFile         StoredFile?     @relation("DocumentPdf", fields: [pdfFileId], references: [id])
   createdBy       User            @relation(fields: [createdById], references: [id])
 
   @@index([caseId])

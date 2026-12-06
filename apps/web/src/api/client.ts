@@ -48,6 +48,10 @@ export const api = {
   post: <T = void>(url: string, body?: unknown) => json<T>('POST', url, body),
   put: <T = void>(url: string, body?: unknown) => json<T>('PUT', url, body),
   delete: (url: string) => json<void>('DELETE', url),
+  /** Lấy file qua API (có kiểm tra quyền) để xem trước. */
+  async blob(url: string) {
+    return (await send('GET', url)).blob();
+  },
   /** Tải file qua API (có kiểm tra quyền) rồi lưu xuống máy. */
   async download(url: string, filename: string) {
     const blob = await (await send('GET', url)).blob();
