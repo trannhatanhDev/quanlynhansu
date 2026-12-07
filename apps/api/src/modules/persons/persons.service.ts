@@ -3,6 +3,7 @@ import type {
   AppointmentInput,
   PersonDetail,
   PersonInput,
+  PersonList,
   PersonListItem,
   PersonQuery,
   PlanningInput,
@@ -101,11 +102,26 @@ export const toDetail = (actor: Actor, p: PersonRow): PersonDetail => ({
   retirementDate: toIsoOrNull(p.retirementDate),
   jobCode: p.jobCode,
   jobTitle: p.jobTitle,
+  partyMember: p.partyMember,
+  partyJoinDate: toIsoOrNull(p.partyJoinDate),
+  partyOfficialDate: toIsoOrNull(p.partyOfficialDate),
+  politicalTheory: p.politicalTheory,
+  foreignLanguage: p.foreignLanguage,
+  informatics: p.informatics,
+  stateManagement: p.stateManagement,
   ratings: p.ratings.map((r) => ({ year: r.year, rating: r.rating })),
   deactivated: !!p.deactivatedAt,
   inEditScope: inScope(actor, p.unitId),
   appointments: p.appointments.map(toAppointmentDto),
 });
+
+/** Đang giữ chức vụ. */
+const HOLDING = { status: 'ACTIVE', deletedAt: null } satisfies Prisma.AppointmentWhereInput;
+/** Đang trong quy hoạch (không tính người đã đưa ra khỏi quy hoạch). */
+const IN_PLANNING = {
+  deletedAt: null,
+  status: { not: 'REMOVED' },
+} satisfies Prisma.PlanningWhereInput;
 
 export async function buildWhere(
   prisma: PrismaClient,
@@ -139,13 +155,28 @@ export async function buildWhere(
       },
     });
   }
+  if (query.group === 'leaders') filters.push({ appointments: { some: HOLDING } });
+  if (query.group === 'staff') filters.push({ appointments: { none: HOLDING } });
+  if (query.planned === 'true') {
+    if (!actor.permissions.has('planning:view')) {
+      throw new AppError(403, 'FORBIDDEN', 'Bạn không có quyền xem quy hoạch.');
+    }
+    filters.push({ plannings: { some: IN_PLANNING } });
+  }
   return { AND: filters };
 }
 
-export async function listPersons(prisma: PrismaClient, actor: Actor, query: PersonQuery) {
+export async function listPersons(
+  prisma: PrismaClient,
+  actor: Actor,
+  query: PersonQuery,
+): Promise<PersonList> {
   const where = await buildWhere(prisma, actor, query);
-  const [total, rows] = await Promise.all([
+  const base = await buildWhere(prisma, actor, { ...query, group: 'all', positionId: undefined });
+  const [total, leaders, staff, rows] = await Promise.all([
     prisma.person.count({ where }),
+    prisma.person.count({ where: { AND: [base, { appointments: { some: HOLDING } }] } }),
+    prisma.person.count({ where: { AND: [base, { appointments: { none: HOLDING } }] } }),
     prisma.person.findMany({
       where,
       include,
@@ -154,7 +185,32 @@ export async function listPersons(prisma: PrismaClient, actor: Actor, query: Per
       take: query.pageSize,
     }),
   ]);
+  // Quy hoạch là dữ liệu nhạy cảm: chỉ trả khi có quyền, và ghi nhật ký việc xem.
+  const canSeePlanning = actor.permissions.has('planning:view');
+  const plannings = canSeePlanning
+    ? await prisma.planning.findMany({
+        where: { ...IN_PLANNING, personId: { in: rows.map((p) => p.id) } },
+        include: { position: true, term: true },
+      })
+    : [];
+  if (plannings.length > 0) {
+    await audit(prisma, {
+      userId: actor.userId,
+      action: 'view_list',
+      resource: 'planning',
+      detail: { view: 'staff_list', rows: plannings.length },
+      ip: actor.ip,
+    });
+  }
   const items: PersonListItem[] = rows.map((p) => ({
+    qualifications: p.qualifications,
+    partyMember: p.partyMember,
+    politicalTheory: p.politicalTheory,
+    plannings: canSeePlanning
+      ? plannings
+          .filter((x) => x.personId === p.id)
+          .map((x) => `${x.position.name} (${x.term.name})`)
+      : null,
     id: p.id,
     nationalId: p.nationalId,
     fullName: p.fullName,
@@ -168,7 +224,7 @@ export async function listPersons(prisma: PrismaClient, actor: Actor, query: Per
       })),
     deactivated: !!p.deactivatedAt,
   }));
-  return { total, items };
+  return { total, items, counts: { leaders, staff } };
 }
 
 const personData = (input: PersonInput) => ({
@@ -181,6 +237,14 @@ const personData = (input: PersonInput) => ({
   retirementDate: toDateOrNull(input.retirementDate),
   jobCode: input.jobCode,
   jobTitle: input.jobTitle,
+  partyMember: input.partyMember,
+  // Bỏ đánh dấu đảng viên thì xoá luôn hai ngày.
+  partyJoinDate: input.partyMember ? toDateOrNull(input.partyJoinDate) : null,
+  partyOfficialDate: input.partyMember ? toDateOrNull(input.partyOfficialDate) : null,
+  politicalTheory: input.politicalTheory,
+  foreignLanguage: input.foreignLanguage,
+  informatics: input.informatics,
+  stateManagement: input.stateManagement,
 });
 
 /** Ghi xếp loại của các năm được gửi lên; rating null thì xoá xếp loại năm đó. */
@@ -305,7 +369,7 @@ export async function createPersonRecord(
   db: Db,
   actor: Actor,
   person: PersonInput,
-  appointment: AppointmentInput,
+  appointment: AppointmentInput | null,
 ): Promise<number> {
   if (!inScope(actor, person.unitId)) throw outOfScope();
   await assertUnit(db, person.unitId);
@@ -313,7 +377,7 @@ export async function createPersonRecord(
   await assertQualification(db, person.qualifications);
   const { id } = await db.person.create({ data: personData(person) });
   await saveRatings(db, id, person.ratings);
-  await addAppointment(db, id, appointment);
+  if (appointment) await addAppointment(db, id, appointment);
   return id;
 }
 
@@ -324,7 +388,7 @@ export async function createPerson(
   prisma: PrismaClient,
   actor: Actor,
   person: PersonInput,
-  appointment: AppointmentInput,
+  appointment: AppointmentInput | null,
   planning: PlanningInput | null = null,
 ): Promise<PersonDetail> {
   return prisma.$transaction(async (tx) => {

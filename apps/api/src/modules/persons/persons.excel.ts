@@ -1,5 +1,7 @@
 import {
   GENDER_LABELS,
+  POLITICAL_THEORIES,
+  POLITICAL_THEORY_LABELS,
   RATINGS,
   RATING_LABELS,
   addYearsToIsoDate,
@@ -56,6 +58,13 @@ const COLUMNS = [
   { key: 'rating2', header: '', width: 20 },
   { key: 'rating3', header: '', width: 20 },
   { key: 'termLabel', header: 'Nhiệm kỳ', width: 14 },
+  { key: 'partyMember', header: 'Đảng viên', width: 11 },
+  { key: 'partyJoinDate', header: 'Ngày vào Đảng', width: 16 },
+  { key: 'partyOfficialDate', header: 'Ngày chính thức', width: 17 },
+  { key: 'politicalTheory', header: 'Lý luận chính trị', width: 18 },
+  { key: 'foreignLanguage', header: 'Ngoại ngữ', width: 22 },
+  { key: 'informatics', header: 'Tin học', width: 22 },
+  { key: 'stateManagement', header: 'Quản lý nhà nước', width: 26 },
 ] as const;
 type ColumnKey = (typeof COLUMNS)[number]['key'];
 
@@ -68,6 +77,24 @@ const OPTIONAL_KEYS: ColumnKey[] = [
   'rating2',
   'rating3',
   'termLabel',
+  'partyMember',
+  'partyJoinDate',
+  'partyOfficialDate',
+  'politicalTheory',
+  'foreignLanguage',
+  'informatics',
+  'stateManagement',
+];
+/** Để trống hết các cột này: chỉ tạo hồ sơ viên chức, không có lần bổ nhiệm. */
+const APPOINTMENT_KEYS: ColumnKey[] = [
+  'position',
+  'appointmentUnit',
+  'startDate',
+  'endDate',
+  'decisionNo',
+  'decisionSymbol',
+  'decisionDate',
+  'termLabel',
 ];
 /** Theo thứ tự cột, năm cũ nhất trước. */
 const RATING_KEYS = ['rating1', 'rating2', 'rating3'] as const;
@@ -79,7 +106,15 @@ function headerFor(column: (typeof COLUMNS)[number]): string {
   return i < 0 ? column.header : ratingColumnHeader(ratingYears(currentYear())[i]!);
 }
 
-const DATE_KEYS: ColumnKey[] = ['dob', 'retirementDate', 'startDate', 'endDate', 'decisionDate'];
+const DATE_KEYS: ColumnKey[] = [
+  'dob',
+  'retirementDate',
+  'startDate',
+  'endDate',
+  'decisionDate',
+  'partyJoinDate',
+  'partyOfficialDate',
+];
 
 function addDataSheet(workbook: ExcelJS.Workbook) {
   const sheet = workbook.addWorksheet(SHEET, { views: [{ state: 'frozen', ySplit: 1 }] });
@@ -115,6 +150,8 @@ export async function buildTemplate(prisma: PrismaClient): Promise<Buffer> {
     [
       'Mỗi dòng là một lần bổ nhiệm. Một người có nhiều lần bổ nhiệm thì lặp lại số CCCD ở nhiều dòng.',
       'Cột có dấu (*) là bắt buộc. Số CCCD gồm đúng 12 chữ số.',
+      'Viên chức chưa giữ chức vụ: để trống toàn bộ cột bổ nhiệm (mã chức vụ, ngày, quyết định, nhiệm kỳ).',
+      'Đảng viên: Có hoặc Không. Lý luận chính trị: Sơ cấp, Trung cấp, Cao cấp, Cử nhân.',
       'Ngày nhập dạng ngày/tháng/năm, ví dụ 05/12/2026.',
       'Đơn vị ghi tên viết tắt hoặc tên đầy đủ, chức vụ ghi mã hoặc tên (xem sheet "Danh mục").',
       'Bỏ trống "Đơn vị bổ nhiệm": lấy đơn vị công tác. Bỏ trống "Số năm nhiệm kỳ": 5 năm.',
@@ -234,7 +271,8 @@ const GENDER_BY_LABEL = new Map(
 const headerOf = (name: string) =>
   COLUMNS.find((c) => c.key === name)?.header.replace(' (*)', '') ?? name;
 
-type ParsedRow = { person: PersonInput; appointment: AppointmentInput } | { errors: string[] };
+type ParsedRow =
+  { person: PersonInput; appointment: AppointmentInput | null } | { errors: string[] };
 
 function parseRow(raw: RawRow, catalog: Catalog): ParsedRow {
   const errors: string[] = [];
@@ -245,7 +283,8 @@ function parseRow(raw: RawRow, catalog: Catalog): ParsedRow {
     return id ?? 1;
   };
   const unitId = lookup(catalog.units, raw.unit, 'Đơn vị công tác');
-  const positionId = lookup(catalog.positions, raw.position, 'Chức vụ');
+  const holds = APPOINTMENT_KEYS.some((column) => raw[column]);
+  const positionId = holds ? lookup(catalog.positions, raw.position, 'Chức vụ') : 1;
   const appointmentUnitId = raw.appointmentUnit
     ? lookup(catalog.units, raw.appointmentUnit, 'Đơn vị bổ nhiệm')
     : unitId;
@@ -285,7 +324,25 @@ function parseRow(raw: RawRow, catalog: Catalog): ParsedRow {
     return [{ year, rating: code }];
   });
 
+  const partyText = key(raw.partyMember);
+  if (!['', 'có', 'không'].includes(partyText)) errors.push('Đảng viên phải là Có hoặc Không');
+  const politicalTheory = POLITICAL_THEORIES.find(
+    (code) => key(POLITICAL_THEORY_LABELS[code]) === key(raw.politicalTheory),
+  );
+  if (raw.politicalTheory && !politicalTheory) {
+    errors.push('Lý luận chính trị phải là Sơ cấp, Trung cấp, Cao cấp hoặc Cử nhân');
+  }
+
   const person = personSchema.safeParse({
+    // Có ngày vào Đảng mà bỏ trống cột Đảng viên thì hiểu là đảng viên.
+    partyMember:
+      partyText === 'có' || (partyText === '' && !!(raw.partyJoinDate || raw.partyOfficialDate)),
+    partyJoinDate: raw.partyJoinDate || null,
+    partyOfficialDate: raw.partyOfficialDate || null,
+    politicalTheory: politicalTheory ?? null,
+    foreignLanguage: raw.foreignLanguage || null,
+    informatics: raw.informatics || null,
+    stateManagement: raw.stateManagement || null,
     jobCode: raw.jobCode || null,
     jobTitle: raw.jobTitle || null,
     ratings,
@@ -297,25 +354,27 @@ function parseRow(raw: RawRow, catalog: Catalog): ParsedRow {
     qualifications: qualification ?? null,
     retirementDate: raw.retirementDate || null,
   });
-  const appointment = appointmentSchema.safeParse({
-    positionId,
-    unitId: appointmentUnitId,
-    startDate: raw.startDate,
-    endDate,
-    termYears,
-    decisionNo: raw.decisionNo,
-    decisionSymbol: raw.decisionSymbol,
-    termLabel: raw.termLabel || null,
-    decisionDate: raw.decisionDate,
-    concurrent: concurrentText === 'có',
-  });
+  const appointment = holds
+    ? appointmentSchema.safeParse({
+        positionId,
+        unitId: appointmentUnitId,
+        startDate: raw.startDate,
+        endDate,
+        termYears,
+        decisionNo: raw.decisionNo,
+        decisionSymbol: raw.decisionSymbol,
+        termLabel: raw.termLabel || null,
+        decisionDate: raw.decisionDate,
+        concurrent: concurrentText === 'có',
+      })
+    : null;
   for (const result of [person, appointment]) {
-    for (const issue of result.error?.issues ?? []) {
+    for (const issue of result?.error?.issues ?? []) {
       errors.push(`${headerOf(String(issue.path[0]))}: ${issue.message}`);
     }
   }
-  return errors.length === 0 && person.success && appointment.success
-    ? { person: person.data, appointment: appointment.data }
+  return errors.length === 0 && person.success && (appointment === null || appointment.success)
+    ? { person: person.data, appointment: appointment?.data ?? null }
     : { errors };
 }
 
@@ -347,6 +406,13 @@ async function importRow(
   // Tên khác nhau thường là gõ nhầm CCCD, không được gắn nhầm người.
   if (key(existing.fullName) !== key(person.fullName)) {
     throw new AppError(409, 'NAME_MISMATCH', 'Họ tên không khớp hồ sơ đang có số CCCD này.');
+  }
+  if (!appointment) {
+    throw new AppError(
+      409,
+      'DUPLICATE',
+      'Hồ sơ đã có trong hệ thống, dòng này không có lần bổ nhiệm để thêm.',
+    );
   }
   await addAppointment(tx, existing.id, appointment);
   return { action: 'ADD_APPOINTMENT', messages: ['Thông tin cá nhân giữ nguyên, không ghi đè.'] };
@@ -462,6 +528,13 @@ export async function exportPersons(
       retirementDate: date(p.retirementDate),
       jobCode: p.jobCode ?? '',
       jobTitle: p.jobTitle ?? '',
+      partyMember: p.partyMember ? 'Có' : 'Không',
+      partyJoinDate: date(p.partyJoinDate),
+      partyOfficialDate: date(p.partyOfficialDate),
+      politicalTheory: p.politicalTheory ? POLITICAL_THEORY_LABELS[p.politicalTheory] : '',
+      foreignLanguage: p.foreignLanguage ?? '',
+      informatics: p.informatics ?? '',
+      stateManagement: p.stateManagement ?? '',
       ...Object.fromEntries(
         RATING_KEYS.map((column, i) => [
           column,

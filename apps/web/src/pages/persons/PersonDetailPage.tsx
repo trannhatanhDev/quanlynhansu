@@ -11,6 +11,7 @@ import {
   type RatingCode,
   cleanYearInput,
   yearInputError,
+  POLITICAL_THEORY_LABELS,
 } from '@qlns/shared';
 import { useQuery } from '@tanstack/react-query';
 import {
@@ -313,7 +314,7 @@ export function PersonDetailPage() {
   const back = `/ho-so${(location.state as { from?: string } | null)?.from ?? ''}`;
   return (
     <Flex vertical gap={16}>
-      <Link to={back}>← Danh sách hồ sơ</Link>
+      <Link to={back}>← Danh sách CBVC</Link>
       <PersonProfile id={id} />
     </Flex>
   );
@@ -383,6 +384,33 @@ export function PersonProfile({ id }: { id: string }) {
             { key: 'ret', label: 'Ngày nghỉ hưu', children: date(person.retirementDate) || '—' },
             { key: 'jobCode', label: 'Mã số chức danh', children: person.jobCode ?? '—' },
             { key: 'jobTitle', label: 'Chức danh nghề nghiệp', children: person.jobTitle ?? '—' },
+            {
+              key: 'party',
+              label: 'Đảng viên',
+              children: person.partyMember
+                ? [
+                    'Có',
+                    person.partyJoinDate && `vào Đảng ${date(person.partyJoinDate)}`,
+                    person.partyOfficialDate && `chính thức ${date(person.partyOfficialDate)}`,
+                  ]
+                    .filter(Boolean)
+                    .join(', ')
+                : 'Không',
+            },
+            {
+              key: 'theory',
+              label: 'Lý luận chính trị',
+              children: person.politicalTheory
+                ? POLITICAL_THEORY_LABELS[person.politicalTheory]
+                : '—',
+            },
+            { key: 'language', label: 'Ngoại ngữ', children: person.foreignLanguage ?? '—' },
+            { key: 'it', label: 'Tin học', children: person.informatics ?? '—' },
+            {
+              key: 'state',
+              label: 'Bồi dưỡng quản lý nhà nước',
+              children: person.stateManagement ?? '—',
+            },
           ]}
         />
       </Card>

@@ -47,7 +47,8 @@ Mỗi module: `routes → service → repository`. Quy tắc nghiệp vụ khôn
 | File hồ sơ minh chứng | nhiều file | PDF, DOCX, JPG, PNG |
 
 Bổ sung phục vụ trộn văn bản và cảnh báo: đơn vị công tác, ngày sinh, giới tính, trình độ, ngày nghỉ hưu, số năm nhiệm kỳ (mặc định 5).
-Bổ sung (P3): mã số chức danh nghề nghiệp (vd V.07.01.02), chức danh nghề nghiệp (vd Giảng viên cao cấp (hạng I)), đánh giá xếp loại theo năm (HTXSNV, HTTNV, HTNV, KHTNV) lưu theo từng năm; form và trang chi tiết hiện 3 năm: năm -2, năm -1, năm hiện tại. Văn bản in tên đầy đủ của xếp loại.
+Bổ sung (P3): mã số chức danh nghề nghiệp (vd V.07.01.02), chức danh nghề nghiệp (vd Giảng viên cao cấp (hạng I)), đánh giá xếp loại theo năm (HTXSNV, HTTNV, HTNV, KHTNV) lưu theo từng năm; trang chi tiết giữ lịch sử mọi năm, không nhập năm chưa tới; văn bản và Excel dùng 3 năm liền trước năm ký (năm hiện tại). Văn bản in tên đầy đủ của xếp loại.
+Danh sách CBVC (menu thay cho Hồ sơ cá nhân) quản lý toàn bộ viên chức của trường, hai tab: Lãnh đạo (đang giữ chức vụ) và Viên chức chưa giữ chức vụ. Hồ sơ không bắt buộc có lần bổ nhiệm. Thông tin phục vụ quy hoạch: đảng viên (ngày vào Đảng, ngày chính thức), lý luận chính trị (Sơ cấp, Trung cấp, Cao cấp, Cử nhân), ngoại ngữ, tin học, bồi dưỡng quản lý nhà nước.
 Một người có nhiều lần bổ nhiệm (lưu lịch sử). Danh sách có tìm kiếm, lọc, nhập/xuất Excel.
 Người kiêm nhiệm: phụ trách đơn vị của bất kỳ chức vụ đang giữ thì xem được toàn bộ hồ sơ; chỉ sửa được khi phụ trách đơn vị công tác chính. Phạm vi đơn vị gồm cả đơn vị con.
 Nhập Excel: người đã có (theo CCCD) không bị ghi đè, chỉ thêm lần bổ nhiệm mới.

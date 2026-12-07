@@ -5,9 +5,21 @@ import {
   GENDER_LABELS,
   addYearsToIsoDate,
   type PlanningTermDto,
+  POLITICAL_THEORIES,
+  POLITICAL_THEORY_LABELS,
 } from '@qlns/shared';
 import { useQuery } from '@tanstack/react-query';
-import { Checkbox, Col, Form, Input, InputNumber, Row, Select, type FormInstance } from 'antd';
+import {
+  Checkbox,
+  Col,
+  Form,
+  Input,
+  InputNumber,
+  Row,
+  Select,
+  Typography,
+  type FormInstance,
+} from 'antd';
 import { api } from '../api/client';
 import { usePositions } from '../api/hooks';
 import { DateField, QualificationSelect, UnitSelect } from './fields';
@@ -79,6 +91,70 @@ export function PersonFields({ prefix = [] }: { prefix?: string[] }) {
           name={path(prefix, 'jobTitle')}
           label="Chức danh nghề nghiệp"
           extra="Ví dụ: Giảng viên cao cấp (hạng I)"
+        >
+          <Input maxLength={191} autoComplete="off" />
+        </Form.Item>
+      </Col>
+      <Col xs={24}>
+        <Typography.Title level={5}>Đảng, lý luận chính trị, bồi dưỡng</Typography.Title>
+      </Col>
+      <Col xs={24} md={8}>
+        <Form.Item name={path(prefix, 'partyMember')} valuePropName="checked" label="Đảng viên">
+          <Checkbox>Là đảng viên</Checkbox>
+        </Form.Item>
+      </Col>
+      <Form.Item noStyle dependencies={[path(prefix, 'partyMember')]}>
+        {({ getFieldValue }) =>
+          getFieldValue(path(prefix, 'partyMember')) && (
+            <>
+              <Col xs={24} md={8}>
+                <Form.Item name={path(prefix, 'partyJoinDate')} label="Ngày vào Đảng">
+                  <DateField />
+                </Form.Item>
+              </Col>
+              <Col xs={24} md={8}>
+                <Form.Item name={path(prefix, 'partyOfficialDate')} label="Ngày chính thức">
+                  <DateField />
+                </Form.Item>
+              </Col>
+            </>
+          )
+        }
+      </Form.Item>
+      <Col xs={24} md={8}>
+        <Form.Item name={path(prefix, 'politicalTheory')} label="Lý luận chính trị">
+          <Select
+            allowClear
+            options={POLITICAL_THEORIES.map((value) => ({
+              value,
+              label: POLITICAL_THEORY_LABELS[value],
+            }))}
+          />
+        </Form.Item>
+      </Col>
+      <Col xs={24} md={8}>
+        <Form.Item
+          name={path(prefix, 'foreignLanguage')}
+          label="Ngoại ngữ"
+          extra="Ví dụ: Tiếng Anh B2"
+        >
+          <Input maxLength={191} autoComplete="off" />
+        </Form.Item>
+      </Col>
+      <Col xs={24} md={8}>
+        <Form.Item
+          name={path(prefix, 'informatics')}
+          label="Tin học"
+          extra="Ví dụ: Ứng dụng CNTT cơ bản"
+        >
+          <Input maxLength={191} autoComplete="off" />
+        </Form.Item>
+      </Col>
+      <Col xs={24}>
+        <Form.Item
+          name={path(prefix, 'stateManagement')}
+          label="Bồi dưỡng quản lý nhà nước"
+          extra="Ví dụ: Chuyên viên chính; Quản lý giáo dục đại học"
         >
           <Input maxLength={191} autoComplete="off" />
         </Form.Item>

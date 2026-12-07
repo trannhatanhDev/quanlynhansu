@@ -136,41 +136,69 @@ const ratingYear = z
   .min(MIN_RATING_YEAR, 'Năm không hợp lệ')
   .refine((year) => year <= new Date().getFullYear(), 'Không nhập xếp loại cho năm chưa tới');
 
-export const personSchema = z.object({
-  nationalId,
-  fullName: text(191),
-  gender: z
-    .enum(GENDERS)
-    .nullish()
-    .transform((v) => v ?? null),
-  dob: optionalDate,
-  unitId: id,
-  /** Phải có trong danh mục trình độ (máy chủ kiểm tra). */
-  qualifications: z
-    .string()
-    .trim()
-    .max(64, 'Tối đa 64 ký tự')
-    .nullish()
-    .transform((v) => v || null),
-  retirementDate: optionalDate,
-  /** Mã số chức danh nghề nghiệp, ví dụ V.07.01.02. */
-  jobCode: optionalText(32),
-  /** Chức danh nghề nghiệp, ví dụ Giảng viên cao cấp (hạng I). */
-  jobTitle: optionalText(191),
-  /** Xếp loại theo năm; rating null = xoá xếp loại của năm đó. */
-  ratings: z
-    .array(
-      z.object({
-        year: ratingYear,
-        rating: z
-          .enum(RATINGS)
-          .nullish()
-          .transform((v) => v ?? null),
-      }),
-    )
-    .max(10)
-    .default([]),
-});
+export const POLITICAL_THEORIES = ['SO_CAP', 'TRUNG_CAP', 'CAO_CAP', 'CU_NHAN'] as const;
+export type PoliticalTheoryCode = (typeof POLITICAL_THEORIES)[number];
+export const POLITICAL_THEORY_LABELS: Record<PoliticalTheoryCode, string> = {
+  SO_CAP: 'Sơ cấp',
+  TRUNG_CAP: 'Trung cấp',
+  CAO_CAP: 'Cao cấp',
+  CU_NHAN: 'Cử nhân',
+};
+
+export const personSchema = z
+  .object({
+    nationalId,
+    fullName: text(191),
+    gender: z
+      .enum(GENDERS)
+      .nullish()
+      .transform((v) => v ?? null),
+    dob: optionalDate,
+    unitId: id,
+    /** Phải có trong danh mục trình độ (máy chủ kiểm tra). */
+    qualifications: z
+      .string()
+      .trim()
+      .max(64, 'Tối đa 64 ký tự')
+      .nullish()
+      .transform((v) => v || null),
+    retirementDate: optionalDate,
+    /** Mã số chức danh nghề nghiệp, ví dụ V.07.01.02. */
+    jobCode: optionalText(32),
+    /** Chức danh nghề nghiệp, ví dụ Giảng viên cao cấp (hạng I). */
+    jobTitle: optionalText(191),
+    partyMember: z
+      .boolean()
+      .nullish()
+      .transform((v) => v ?? false),
+    /** Ngày vào Đảng (dự bị) và ngày chính thức. */
+    partyJoinDate: optionalDate,
+    partyOfficialDate: optionalDate,
+    politicalTheory: z
+      .enum(POLITICAL_THEORIES)
+      .nullish()
+      .transform((v) => v ?? null),
+    foreignLanguage: optionalText(191),
+    informatics: optionalText(191),
+    stateManagement: optionalText(191),
+    /** Xếp loại theo năm; rating null = xoá xếp loại của năm đó. */
+    ratings: z
+      .array(
+        z.object({
+          year: ratingYear,
+          rating: z
+            .enum(RATINGS)
+            .nullish()
+            .transform((v) => v ?? null),
+        }),
+      )
+      .max(10)
+      .default([]),
+  })
+  .refine(
+    (p) => !p.partyJoinDate || !p.partyOfficialDate || p.partyOfficialDate >= p.partyJoinDate,
+    { path: ['partyOfficialDate'], message: 'Ngày chính thức không được trước ngày vào Đảng' },
+  );
 
 /** Một xếp loại của một năm; nhập lại cùng năm thì thay xếp loại cũ. */
 export const ratingEntrySchema = z.object({
@@ -205,7 +233,8 @@ export const appointmentSchema = z
 
 export const createPersonSchema = z.object({
   person: personSchema,
-  appointment: appointmentSchema,
+  /** Bỏ trống với viên chức chưa giữ chức vụ. */
+  appointment: appointmentSchema.nullish().transform((v) => v ?? null),
   /** Quy hoạch nhập kèm (cần quyền thêm, sửa quy hoạch). */
   planning: planningSchema.nullish().transform((v) => v ?? null),
 });
@@ -215,6 +244,10 @@ export const personQuerySchema = z.object({
   unitId: z.coerce.number().int().positive().optional(),
   positionId: z.coerce.number().int().positive().optional(),
   state: z.enum(['active', 'deactivated']).default('active'),
+  /** leaders: đang giữ chức vụ; staff: viên chức chưa giữ chức vụ. */
+  group: z.enum(['all', 'leaders', 'staff']).default('all'),
+  /** Chỉ người đang trong quy hoạch (cần quyền xem quy hoạch). */
+  planned: z.enum(['true', 'false']).optional(),
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(20),
 });

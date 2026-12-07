@@ -444,6 +444,56 @@ describe('Excel', () => {
       .expect(400);
   });
 
+  it('viên chức chưa giữ chức vụ: tạo không cần bổ nhiệm, lọc theo nhóm, nhập Excel', async () => {
+    const person = {
+      nationalId: '001080000050',
+      fullName: 'Viên Chức Thử',
+      unitId: ids.faculty,
+      partyMember: true,
+      partyJoinDate: '2015-02-03',
+      politicalTheory: 'TRUNG_CAP',
+      foreignLanguage: 'Tiếng Anh B2',
+    };
+    await specialist
+      .post('/api/persons')
+      .send({ person: { ...person, partyOfficialDate: '2014-01-01' }, appointment: null })
+      .expect(400);
+    const created = await specialist
+      .post('/api/persons')
+      .send({ person, appointment: null })
+      .expect(201);
+    expect(created.body).toMatchObject({
+      appointments: [],
+      partyMember: true,
+      politicalTheory: 'TRUNG_CAP',
+    });
+    const list = async (group: string) =>
+      (await specialist.get(`/api/persons?q=001080000050&group=${group}`).expect(200)).body;
+    expect(await list('staff')).toMatchObject({ total: 1, counts: { leaders: 0, staff: 1 } });
+    expect((await list('leaders')).total).toBe(0);
+
+    // Dòng để trống toàn bộ cột bổ nhiệm; thêm đủ cột Đảng viên ở cuối.
+    const staffRow = ['001080000051', 'Nhập Viên Chức', 'Nữ', '', 'KHOA', '', ''];
+    while (staffRow.length < 22) staffRow.push('');
+    staffRow.push('', '05/06/2018', '', 'sơ cấp', 'Anh B1');
+    const sheet = await fill([staffRow]);
+    const res = await specialist
+      .post('/api/persons/import?commit=true')
+      .attach('files', sheet, 'vc.xlsx')
+      .expect(200);
+    expect(res.body).toMatchObject({ created: 1, failed: 0 });
+    const saved = await prisma.person.findUniqueOrThrow({
+      where: { nationalId: '001080000051' },
+      include: { appointments: true },
+    });
+    expect(saved).toMatchObject({
+      partyMember: true,
+      politicalTheory: 'SO_CAP',
+      foreignLanguage: 'Anh B1',
+      appointments: [],
+    });
+  });
+
   it('xuất danh sách giữ số 0 đầu CCCD và đúng phạm vi', async () => {
     const res = await binary(specialist, '/api/persons/export?q=001080000001').expect(200);
     const workbook = new ExcelJS.Workbook();

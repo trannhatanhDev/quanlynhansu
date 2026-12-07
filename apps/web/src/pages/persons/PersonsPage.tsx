@@ -1,4 +1,10 @@
-import { formatVietnameseDate, type PersonDetail, type PersonListItem } from '@qlns/shared';
+import {
+  POLITICAL_THEORY_LABELS,
+  formatVietnameseDate,
+  type PersonDetail,
+  type PersonList,
+  type PersonListItem,
+} from '@qlns/shared';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import {
   Alert,
@@ -10,10 +16,11 @@ import {
   Modal,
   Select,
   Table,
+  Tabs,
   Tag,
   Typography,
 } from 'antd';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { api } from '../../api/client';
 import { useCan, usePositions, useSave } from '../../api/hooks';
@@ -27,8 +34,19 @@ import {
 } from '../../components/person-forms';
 import { ImportModal } from './ImportModal';
 
-function CreateModal({ open, onClose }: { open: boolean; onClose: () => void }) {
+function CreateModal({
+  open,
+  onClose,
+  leader,
+}: {
+  open: boolean;
+  onClose: () => void;
+  /** Mở từ tab Lãnh đạo: mặc định nhập kèm bổ nhiệm. */
+  leader: boolean;
+}) {
   const [form] = Form.useForm();
+  const [choice, setChoice] = useState<boolean>();
+  const holds = choice ?? leader;
   const navigate = useNavigate();
   const can = useCan();
   const [hasPlanning, setHasPlanning] = useState(false);
@@ -48,7 +66,10 @@ function CreateModal({ open, onClose }: { open: boolean; onClose: () => void }) 
       confirmLoading={create.isPending}
       width={800}
       destroyOnHidden
-      afterClose={() => setHasPlanning(false)}
+      afterClose={() => {
+        setHasPlanning(false);
+        setChoice(undefined);
+      }}
     >
       <Form
         form={form}
@@ -64,12 +85,23 @@ function CreateModal({ open, onClose }: { open: boolean; onClose: () => void }) 
           }
         }}
         onFinish={(values) =>
-          create.mutate({ ...values, planning: hasPlanning ? values.planning : null })
+          create.mutate({
+            ...values,
+            appointment: holds ? values.appointment : null,
+            planning: hasPlanning ? values.planning : null,
+          })
         }
       >
         <PersonFields prefix={['person']} />
         <Typography.Title level={5}>Bổ nhiệm hiện tại</Typography.Title>
-        <AppointmentFields prefix={['appointment']} />
+        <Checkbox
+          checked={holds}
+          onChange={(e) => setChoice(e.target.checked)}
+          style={{ marginBottom: 12 }}
+        >
+          Đang giữ chức vụ
+        </Checkbox>
+        {holds && <AppointmentFields prefix={['appointment']} />}
         {can('planning:write') && (
           <>
             <Typography.Title level={5}>Quy hoạch</Typography.Title>
@@ -81,7 +113,8 @@ function CreateModal({ open, onClose }: { open: boolean; onClose: () => void }) 
                 if (e.target.checked) {
                   form.setFieldValue(
                     ['planning', 'unitId'],
-                    form.getFieldValue(['appointment', 'unitId']),
+                    form.getFieldValue(['appointment', 'unitId']) ??
+                      form.getFieldValue(['person', 'unitId']),
                   );
                 }
               }}
@@ -106,12 +139,27 @@ export function PersonsPage() {
   const { data: positions = [] } = usePositions();
 
   // Bộ lọc nằm trên URL để quay lại từ trang chi tiết vẫn giữ nguyên.
-  const query = params.toString();
+  const group = params.get('group') === 'staff' ? 'staff' : 'leaders';
+  const apiParams = new URLSearchParams(params);
+  apiParams.set('group', group);
+  const query = apiParams.toString();
   const { data, isFetching, error } = useQuery({
     queryKey: ['persons', query],
-    queryFn: () => api.get<{ total: number; items: PersonListItem[] }>(`/persons?${query}`),
+    queryFn: () => api.get<PersonList>(`/persons?${query}`),
     placeholderData: keepPreviousData,
   });
+  // Tìm từ thanh trên mà chỉ có kết quả ở nhóm viên chức thì chuyển sang tab đó.
+  const onlyStaff =
+    !params.get('group') &&
+    !!params.get('q') &&
+    data?.counts.leaders === 0 &&
+    data.counts.staff > 0;
+  useEffect(() => {
+    if (!onlyStaff) return;
+    const next = new URLSearchParams(params);
+    next.set('group', 'staff');
+    setParams(next, { replace: true });
+  }, [onlyStaff, params, setParams]);
 
   const setFilter = (changes: Record<string, string | number | undefined>) => {
     const next = new URLSearchParams(params);
@@ -123,12 +171,14 @@ export function PersonsPage() {
   };
   const numberParam = (key: string) => Number(params.get(key)) || undefined;
 
-  const exportExcel = useSave(() => api.download(`/persons/export?${query}`, 'ho-so-ca-nhan.xlsx'));
+  const exportExcel = useSave(() =>
+    api.download(`/persons/export?${query}`, 'danh-sach-cbvc.xlsx'),
+  );
 
   return (
     <>
       <Flex justify="space-between" align="center" wrap gap={8}>
-        <Typography.Title level={3}>Hồ sơ cá nhân</Typography.Title>
+        <Typography.Title level={3}>Danh sách CBVC</Typography.Title>
         <Flex gap={8} wrap>
           {can('person:write') && (
             <>
@@ -146,7 +196,17 @@ export function PersonsPage() {
         </Flex>
       </Flex>
 
-      <Flex gap={8} wrap style={{ marginBottom: 16 }}>
+      <Tabs
+        activeKey={group}
+        // Lọc theo chức vụ chỉ có nghĩa với người đang giữ chức vụ.
+        onChange={(key) => setFilter({ group: key, positionId: undefined })}
+        items={[
+          { key: 'leaders', label: `Lãnh đạo (${data?.counts.leaders ?? 0})` },
+          { key: 'staff', label: `Viên chức chưa giữ chức vụ (${data?.counts.staff ?? 0})` },
+        ]}
+      />
+
+      <Flex gap={8} wrap align="center" style={{ marginBottom: 16 }}>
         <Input.Search
           allowClear
           placeholder="Họ tên hoặc đủ 12 số CCCD"
@@ -162,15 +222,17 @@ export function PersonsPage() {
             placeholder="Lọc theo đơn vị"
           />
         </div>
-        <Select
-          allowClear
-          showSearch={{ optionFilterProp: 'label' }}
-          placeholder="Lọc theo chức vụ"
-          style={{ width: 220 }}
-          value={numberParam('positionId')}
-          onChange={(positionId) => setFilter({ positionId })}
-          options={positions.map((p) => ({ value: p.id, label: p.name }))}
-        />
+        {group === 'leaders' && (
+          <Select
+            allowClear
+            showSearch={{ optionFilterProp: 'label' }}
+            placeholder="Lọc theo chức vụ"
+            style={{ width: 220 }}
+            value={numberParam('positionId')}
+            onChange={(positionId) => setFilter({ positionId })}
+            options={positions.map((p) => ({ value: p.id, label: p.name }))}
+          />
+        )}
         <Select
           style={{ width: 170 }}
           value={params.get('state') ?? 'active'}
@@ -180,6 +242,14 @@ export function PersonsPage() {
             { value: 'deactivated', label: 'Ngừng sử dụng' },
           ]}
         />
+        {can('planning:view') && (
+          <Checkbox
+            checked={params.get('planned') === 'true'}
+            onChange={(e) => setFilter({ planned: e.target.checked ? 'true' : undefined })}
+          >
+            Chỉ người trong quy hoạch
+          </Checkbox>
+        )}
       </Flex>
 
       {error && <Alert type="error" showIcon title={error.message} style={{ marginBottom: 12 }} />}
@@ -211,20 +281,58 @@ export function PersonsPage() {
           },
           { title: 'Số CCCD', dataIndex: 'nationalId' },
           { title: 'Đơn vị công tác', dataIndex: 'unitName' },
-          {
-            title: 'Chức vụ đang giữ',
-            dataIndex: 'positions',
-            render: (list: PersonListItem['positions']) =>
-              list.map((p, i) => (
-                <div key={i}>
-                  {p.positionName} – {p.unitName} (đến {formatVietnameseDate(p.endDate)})
-                </div>
-              )),
-          },
+          ...(group === 'leaders'
+            ? [
+                {
+                  title: 'Chức vụ đang giữ',
+                  dataIndex: 'positions',
+                  render: (list: PersonListItem['positions']) =>
+                    list.map((p, i) => (
+                      <div key={i}>
+                        {p.positionName} – {p.unitName} (đến {formatVietnameseDate(p.endDate)})
+                      </div>
+                    )),
+                },
+              ]
+            : [
+                {
+                  title: 'Trình độ',
+                  dataIndex: 'qualifications',
+                },
+                {
+                  title: 'Đảng viên',
+                  dataIndex: 'partyMember',
+                  render: (member: boolean) => (member ? 'Có' : ''),
+                },
+                {
+                  title: 'Lý luận chính trị',
+                  dataIndex: 'politicalTheory',
+                  render: (code: PersonListItem['politicalTheory']) =>
+                    code ? POLITICAL_THEORY_LABELS[code] : '',
+                },
+              ]),
+          ...(can('planning:view')
+            ? [
+                {
+                  title: 'Quy hoạch',
+                  dataIndex: 'plannings',
+                  render: (list: PersonListItem['plannings']) =>
+                    list?.map((text, i) => (
+                      <div key={i}>
+                        <Tag color="purple">{text}</Tag>
+                      </div>
+                    )),
+                },
+              ]
+            : []),
         ]}
       />
 
-      <CreateModal open={creating} onClose={() => setCreating(false)} />
+      <CreateModal
+        open={creating}
+        leader={group === 'leaders'}
+        onClose={() => setCreating(false)}
+      />
       <ImportModal open={importing} onClose={() => setImporting(false)} />
     </>
   );

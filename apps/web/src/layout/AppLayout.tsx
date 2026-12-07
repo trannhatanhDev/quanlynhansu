@@ -10,7 +10,7 @@ import { Icon, initials, type IconName } from './icons';
 /** Menu chỉ hiện mục người dùng có quyền; API vẫn kiểm tra lại ở mọi request. */
 const MENU: { key: string; label: string; icon: IconName; any: string[] }[] = [
   { key: '/', label: 'Dashboard', icon: 'dashboard', any: ['dashboard:view'] },
-  { key: '/ho-so', label: 'Hồ sơ cá nhân', icon: 'persons', any: ['person:view'] },
+  { key: '/ho-so', label: 'Danh sách CBVC', icon: 'persons', any: ['person:view'] },
   {
     key: '/bo-nhiem-moi',
     label: 'Bổ nhiệm mới',

@@ -1,6 +1,6 @@
 /** Kiểu dữ liệu API trả về cho web. */
 import type { RoleCode } from './roles.js';
-import type { APPOINTMENT_STATUSES, GENDERS, RatingCode } from './schemas.js';
+import type { APPOINTMENT_STATUSES, GENDERS, RatingCode, PoliticalTheoryCode } from './schemas.js';
 
 export interface CurrentUser {
   id: number;
@@ -76,7 +76,19 @@ export interface PersonListItem {
   fullName: string;
   unitName: string;
   positions: { positionName: string; unitName: string; endDate: string }[];
+  qualifications: string | null;
+  partyMember: boolean;
+  politicalTheory: PoliticalTheoryCode | null;
+  /** Chức vụ được quy hoạch; null khi người xem không có quyền xem quy hoạch. */
+  plannings: string[] | null;
   deactivated: boolean;
+}
+
+export interface PersonList {
+  total: number;
+  items: PersonListItem[];
+  /** Số người mỗi nhóm theo bộ lọc hiện tại. */
+  counts: { leaders: number; staff: number };
 }
 
 export interface PersonDetail {
@@ -91,6 +103,13 @@ export interface PersonDetail {
   retirementDate: string | null;
   jobCode: string | null;
   jobTitle: string | null;
+  partyMember: boolean;
+  partyJoinDate: string | null;
+  partyOfficialDate: string | null;
+  politicalTheory: PoliticalTheoryCode | null;
+  foreignLanguage: string | null;
+  informatics: string | null;
+  stateManagement: string | null;
   ratings: { year: number; rating: RatingCode }[];
   deactivated: boolean;
   /** Người đang đăng nhập có phụ trách đơn vị công tác chính hay không. */

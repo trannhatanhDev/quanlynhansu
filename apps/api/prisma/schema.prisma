@@ -275,6 +275,14 @@ model Person {
   /// Mã số chức danh nghề nghiệp, ví dụ V.07.01.02.
   jobCode        String?   @map("job_code") @db.VarChar(32)
   jobTitle       String?   @map("job_title") @db.VarChar(191)
+  partyMember       Boolean          @default(false) @map("party_member")
+  partyJoinDate     DateTime?        @map("party_join_date") @db.Date
+  partyOfficialDate DateTime?        @map("party_official_date") @db.Date
+  politicalTheory   PoliticalTheory? @map("political_theory")
+  foreignLanguage   String?          @map("foreign_language") @db.VarChar(191)
+  informatics       String?          @db.VarChar(191)
+  /// Bồi dưỡng quản lý nhà nước, quản lý giáo dục.
+  stateManagement   String?          @map("state_management") @db.VarChar(191)
   createdAt      DateTime  @default(now()) @map("created_at")
   updatedAt      DateTime  @updatedAt @map("updated_at")
   deletedAt      DateTime? @map("deleted_at")
@@ -287,6 +295,13 @@ model Person {
 
   @@index([fullName])
   @@map("persons")
+}
+
+enum PoliticalTheory {
+  SO_CAP
+  TRUNG_CAP
+  CAO_CAP
+  CU_NHAN
 }
 
 enum Rating {
