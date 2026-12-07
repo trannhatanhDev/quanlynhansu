@@ -3,9 +3,16 @@ export function cleanYearInput(value: string | undefined): string {
   return (value ?? '').replace(/\D/g, '').slice(0, 4);
 }
 
-/** Thông báo lỗi của năm đã nhập; null nếu hợp lệ. */
-export function yearInputError(value: string): string | null {
+export const MIN_RATING_YEAR = 2000;
+
+/** Thông báo lỗi của năm xếp loại đã nhập; null nếu hợp lệ. Không nhận năm chưa tới. */
+export function yearInputError(
+  value: string,
+  currentYear = new Date().getFullYear(),
+): string | null {
   if (!/^\d{4}$/.test(value)) return 'Năm gồm đúng 4 chữ số (xxxx)';
   const year = Number(value);
-  return year >= 2000 && year <= 2100 ? null : 'Năm từ 2000 đến 2100';
+  return year >= MIN_RATING_YEAR && year <= currentYear
+    ? null
+    : `Năm từ ${MIN_RATING_YEAR} đến ${currentYear}`;
 }

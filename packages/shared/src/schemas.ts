@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { MIN_RATING_YEAR } from './years.js';
 import { isValidIsoDate } from './dates.js';
 import { planningSchema } from './planning.js';
 import { ROLE_CODES } from './roles.js';
@@ -111,6 +112,13 @@ const optionalText = (max: number) =>
     .nullish()
     .transform((v) => v || null);
 
+/** Năm xếp loại: không nhận năm chưa tới (so với thời điểm kiểm tra). */
+const ratingYear = z
+  .number({ error: 'Bắt buộc nhập' })
+  .int()
+  .min(MIN_RATING_YEAR, 'Năm không hợp lệ')
+  .refine((year) => year <= new Date().getFullYear(), 'Không nhập xếp loại cho năm chưa tới');
+
 export const personSchema = z.object({
   nationalId,
   fullName: text(191),
@@ -136,7 +144,7 @@ export const personSchema = z.object({
   ratings: z
     .array(
       z.object({
-        year: z.number().int().min(2000).max(2100),
+        year: ratingYear,
         rating: z
           .enum(RATINGS)
           .nullish()
@@ -149,11 +157,7 @@ export const personSchema = z.object({
 
 /** Một xếp loại của một năm; nhập lại cùng năm thì thay xếp loại cũ. */
 export const ratingEntrySchema = z.object({
-  year: z
-    .number({ error: 'Bắt buộc nhập' })
-    .int()
-    .min(2000, 'Năm không hợp lệ')
-    .max(2100, 'Năm không hợp lệ'),
+  year: ratingYear,
   rating: z.enum(RATINGS, { error: 'Bắt buộc chọn' }),
 });
 
