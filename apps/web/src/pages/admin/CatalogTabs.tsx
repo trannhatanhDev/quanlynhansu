@@ -17,7 +17,6 @@ import {
   Popconfirm,
   Select,
   Switch,
-  Table,
   Tag,
 } from 'antd';
 import { useState } from 'react';
@@ -26,6 +25,7 @@ import { usePositions, useQualifications, useSave, useUnits } from '../../api/ho
 import { UnitSelect } from '../../components/fields';
 import { usePlanningTerms } from '../../components/person-forms';
 import { useMeetingTypes } from '../reappointment/MeetingsCard';
+import { DataTable } from '../../components/DataTable';
 
 const required = [{ required: true, message: 'Bắt buộc nhập' }];
 
@@ -85,7 +85,7 @@ export function UnitsTab() {
       <Button type="primary" onClick={() => setEditing(null)}>
         Thêm đơn vị
       </Button>
-      <Table<UnitDto>
+      <DataTable<UnitDto>
         style={{ width: '100%' }}
         rowKey="id"
         loading={isLoading}
@@ -153,7 +153,7 @@ export function PositionsTab() {
       <Button type="primary" onClick={() => setEditing(null)}>
         Thêm chức vụ
       </Button>
-      <Table<PositionDto>
+      <DataTable<PositionDto>
         style={{ width: '100%' }}
         rowKey="id"
         loading={isLoading}
@@ -213,7 +213,7 @@ export function QualificationsTab() {
       <Button type="primary" onClick={() => setEditing(null)}>
         Thêm trình độ
       </Button>
-      <Table<QualificationDto>
+      <DataTable<QualificationDto>
         style={{ width: '100%' }}
         rowKey="id"
         loading={isLoading}
@@ -279,7 +279,7 @@ export function MeetingTypesTab() {
       <Button type="primary" onClick={() => setEditing(null)}>
         Thêm loại hội nghị
       </Button>
-      <Table<MeetingTypeDto>
+      <DataTable<MeetingTypeDto>
         style={{ width: '100%' }}
         rowKey="id"
         loading={isLoading}
@@ -360,7 +360,7 @@ export function PlanningTermsTab() {
       <Button type="primary" onClick={() => setEditing(null)}>
         Thêm nhiệm kỳ quy hoạch
       </Button>
-      <Table<PlanningTermDto>
+      <DataTable<PlanningTermDto>
         style={{ width: '100%' }}
         rowKey="id"
         loading={isLoading}

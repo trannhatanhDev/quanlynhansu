@@ -5,11 +5,12 @@ import {
   type ReappointmentRow,
 } from '@qlns/shared';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { Alert, Flex, Input, Select, Table, Tag, Typography } from 'antd';
+import { Alert, Flex, Input, Select, Tag, Typography } from 'antd';
 import { Link, useLocation, useSearchParams } from 'react-router';
 import { api } from '../../api/client';
 import { usePositions } from '../../api/hooks';
 import { UnitSelect } from '../../components/fields';
+import { DataTable } from '../../components/DataTable';
 
 function progress(row: ReappointmentRow) {
   if (!row.caseStatus || !row.currentStep) return <Tag>Chưa mở quy trình</Tag>;
@@ -77,7 +78,7 @@ export function ReappointmentListPage() {
       </Flex>
 
       {error && <Alert type="error" showIcon title={error.message} style={{ marginBottom: 12 }} />}
-      <Table<ReappointmentRow>
+      <DataTable<ReappointmentRow>
         rowKey="appointmentId"
         loading={isFetching}
         dataSource={data?.items}

@@ -15,7 +15,6 @@ import {
   Input,
   Modal,
   Select,
-  Table,
   Tabs,
   Tag,
   Typography,
@@ -33,6 +32,7 @@ import {
   suggestRetirement,
 } from '../../components/person-forms';
 import { ImportModal } from './ImportModal';
+import { DataTable } from '../../components/DataTable';
 
 function CreateModal({
   open,
@@ -253,7 +253,7 @@ export function PersonsPage() {
       </Flex>
 
       {error && <Alert type="error" showIcon title={error.message} style={{ marginBottom: 12 }} />}
-      <Table<PersonListItem>
+      <DataTable<PersonListItem>
         rowKey="id"
         loading={isFetching}
         dataSource={data?.items}

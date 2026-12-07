@@ -16,7 +16,6 @@ import {
   Modal,
   Select,
   Switch,
-  Table,
   Tag,
   Typography,
   Upload,
@@ -24,6 +23,7 @@ import {
 import { useState } from 'react';
 import { api } from '../../api/client';
 import { useSave } from '../../api/hooks';
+import { DataTable } from '../../components/DataTable';
 
 const required = [{ required: true, message: 'Bắt buộc nhập' }];
 const STEPS = [
@@ -163,7 +163,7 @@ function FieldsModal({ template, onClose }: { template: TemplateDto; onClose: ()
           title={`Có ${unknown.length} trường ngoài từ điển. Kiểm tra xem có gõ sai tên không; nếu đúng, đặt nhãn và kiểu để nhập tay khi tạo văn bản.`}
         />
       )}
-      <Table<TemplateField>
+      <DataTable<TemplateField>
         size="small"
         rowKey={(f) => `${f.list ?? ''}.${f.name}`}
         dataSource={fields}
@@ -235,7 +235,7 @@ function HistoryModal({ template, onClose }: { template: TemplateDto; onClose: (
   );
   return (
     <Modal title={`Lịch sử phiên bản ${template.code}`} open onCancel={onClose} footer={null}>
-      <Table<TemplateVersionDto>
+      <DataTable<TemplateVersionDto>
         size="small"
         rowKey="id"
         loading={isLoading}
@@ -288,7 +288,7 @@ export function TemplatesTab() {
         Thêm mẫu
       </Button>
       {error && <Alert type="error" showIcon title={error.message} />}
-      <Table<TemplateDto>
+      <DataTable<TemplateDto>
         style={{ width: '100%' }}
         rowKey="id"
         loading={isLoading || importFile.isPending}

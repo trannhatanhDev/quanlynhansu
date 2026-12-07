@@ -1,9 +1,10 @@
 import { MAX_UPLOAD_BYTES, MAX_UPLOAD_FILES, UPLOAD_EXTENSIONS, type FileDto } from '@qlns/shared';
 import { useQuery } from '@tanstack/react-query';
-import { Button, Flex, Popconfirm, Table, Typography, Upload } from 'antd';
+import { Button, Flex, Popconfirm, Typography, Upload } from 'antd';
 import { useState } from 'react';
 import { api } from '../../api/client';
 import { useCan, useSave } from '../../api/hooks';
+import { DataTable } from '../../components/DataTable';
 
 export function FilesPanel({ personId, editable }: { personId: number; editable: boolean }) {
   const can = useCan();
@@ -60,7 +61,7 @@ export function FilesPanel({ personId, editable }: { personId: number; editable:
           )}
         </Flex>
       )}
-      <Table<FileDto>
+      <DataTable<FileDto>
         rowKey="id"
         size="small"
         loading={isLoading}

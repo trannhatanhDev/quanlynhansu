@@ -19,7 +19,6 @@ import {
   Row,
   Select,
   Statistic,
-  Table,
   Tabs,
   Tag,
   Typography,
@@ -31,6 +30,7 @@ import { useCan, usePositions, useSave } from '../api/hooks';
 import { UnitSelect } from '../components/fields';
 import { usePlanningTerms } from '../components/person-forms';
 import { PlanningFilesModal, PlanningImportModal, PlanningModal } from '../components/planning';
+import { DataTable } from '../components/DataTable';
 
 const STATUS_COLORS: Record<PlanningStatusCode, string | undefined> = {
   PLANNED: 'blue',
@@ -237,7 +237,7 @@ export function PlanningPage() {
                 >
                   Chỉ hiện chức vụ chưa có người kế cận
                 </Checkbox>
-                <Table<PlanningPositionRow>
+                <DataTable<PlanningPositionRow>
                   size="small"
                   rowKey={(r) => `${r.positionId}:${r.unitId}`}
                   loading={byPosition.isLoading}
@@ -247,7 +247,7 @@ export function PlanningPage() {
                   expandable={{
                     rowExpandable: (r) => r.successors.length > 0,
                     expandedRowRender: (r) => (
-                      <Table
+                      <DataTable
                         size="small"
                         rowKey="planningId"
                         pagination={false}
@@ -311,7 +311,7 @@ export function PlanningPage() {
             key: 'person',
             label: 'Theo người (quy hoạch chức vụ nào)',
             children: (
-              <Table<PlanningRowDto>
+              <DataTable<PlanningRowDto>
                 size="small"
                 rowKey="id"
                 loading={byPerson.isLoading}

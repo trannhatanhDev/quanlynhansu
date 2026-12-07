@@ -30,7 +30,6 @@ import {
   Radio,
   Select,
   Space,
-  Table,
   Tag,
   Typography,
 } from 'antd';
@@ -38,6 +37,7 @@ import dayjs from 'dayjs';
 import { useEffect, useMemo, useState } from 'react';
 import { api } from '../../api/client';
 import { useSave } from '../../api/hooks';
+import { DataTable } from '../../components/DataTable';
 
 const INVALIDATE = ['meetings', 'reappointment', 'reappointments'];
 const TIME_FORMAT = 'YYYY-MM-DDTHH:mm';
@@ -449,7 +449,7 @@ export function MeetingsCard({
           title={`${concerns.length} hội nghị có tỷ lệ đồng ý không vượt quá 50%, cần xem xét theo quy định.`}
         />
       )}
-      <Table<MeetingDto>
+      <DataTable<MeetingDto>
         size="small"
         rowKey="id"
         loading={meetings.isLoading}

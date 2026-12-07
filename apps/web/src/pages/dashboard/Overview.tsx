@@ -6,11 +6,12 @@ import {
   type CountItem,
   type DashboardOverview,
 } from '@qlns/shared';
-import { Avatar, Button, Card, Col, Empty, Row, Select, Table } from 'antd';
+import { Avatar, Button, Card, Col, Empty, Row, Select } from 'antd';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { initials } from '../../layout/icons';
 import { PALETTE } from './Charts';
+import { DataTable } from '../../components/DataTable';
 
 export type KpiFilter = 'all' | 'expiring' | 'overdue' | 'inProgress' | 'retirement';
 
@@ -194,7 +195,7 @@ export function TermStatusTable({
       style={{ height: '100%' }}
       extra={<Button onClick={onShowAll}>Xem tất cả ({rows.length})</Button>}
     >
-      <Table<AlertRow>
+      <DataTable<AlertRow>
         rowKey="appointmentId"
         loading={loading}
         dataSource={rows.slice(0, 5)}

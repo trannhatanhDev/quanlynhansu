@@ -20,7 +20,6 @@ import {
   Radio,
   Select,
   Steps,
-  Table,
 } from 'antd';
 import { useState } from 'react';
 import { api } from '../../api/client';
@@ -28,6 +27,7 @@ import { useCan, useSave } from '../../api/hooks';
 import { DateField } from '../../components/fields';
 import { ReasonModal } from './ReasonModal';
 import { StepPanel } from './StepPanel';
+import { DataTable } from '../../components/DataTable';
 
 const INVALIDATE = ['reappointment', 'reappointments'];
 const required = [{ required: true, message: 'Bắt buộc nhập' }];
@@ -239,7 +239,7 @@ export function ProcessTab({ detail }: { detail: ReappointmentDetail }) {
         title="Tạm hoãn"
         extra={processor && <Button onClick={() => setSuspension(null)}>Ghi tạm hoãn</Button>}
       >
-        <Table<SuspensionDto>
+        <DataTable<SuspensionDto>
           size="small"
           rowKey="id"
           dataSource={detail.suspensions}

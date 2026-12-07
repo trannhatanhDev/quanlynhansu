@@ -22,7 +22,6 @@ import {
   Select,
   Spin,
   Statistic,
-  Table,
   Tabs,
   Tag,
   Typography,
@@ -41,6 +40,7 @@ import {
   type KpiFilter,
 } from './dashboard/Overview';
 import { TimelineView } from './dashboard/TimelineView';
+import { DataTable } from '../components/DataTable';
 
 const LEVEL_COLORS: Record<AlertLevel, string> = {
   PREPARE: 'blue',
@@ -132,7 +132,7 @@ function AlertsTable({
           Xuất Excel
         </Button>
       </Flex>
-      <Table<AlertRow>
+      <DataTable<AlertRow>
         size="small"
         rowKey="appointmentId"
         loading={alerts.isLoading}

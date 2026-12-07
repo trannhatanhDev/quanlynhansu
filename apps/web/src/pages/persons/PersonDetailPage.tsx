@@ -26,7 +26,6 @@ import {
   Popconfirm,
   Select,
   Spin,
-  Table,
   Tag,
   Typography,
 } from 'antd';
@@ -44,6 +43,7 @@ import { TimelineView } from '../dashboard/TimelineView';
 import { PlanningModal } from '../../components/planning';
 import { DocumentsPanel } from './DocumentsPanel';
 import { FilesPanel } from './FilesPanel';
+import { DataTable } from '../../components/DataTable';
 
 function EditPersonModal({ person, onClose }: { person: PersonDetail; onClose: () => void }) {
   const [form] = Form.useForm();
@@ -131,7 +131,7 @@ function PlanningCard({ personId, editable }: { personId: number; editable: bool
       title="Quy hoạch chức vụ"
       extra={editable && <Button onClick={() => setEditing(null)}>Thêm quy hoạch</Button>}
     >
-      <Table<PlanningDto>
+      <DataTable<PlanningDto>
         size="small"
         rowKey="id"
         loading={isLoading}
@@ -263,7 +263,7 @@ function RatingsCard({ person, editable }: { person: PersonDetail; editable: boo
           </Form.Item>
         </Form>
       )}
-      <Table<PersonDetail['ratings'][number]>
+      <DataTable<PersonDetail['ratings'][number]>
         size="small"
         rowKey="year"
         dataSource={rows}
@@ -431,7 +431,7 @@ export function PersonProfile({ id }: { id: string }) {
         title="Lịch sử bổ nhiệm"
         extra={editable && <Button onClick={() => setAppointment(null)}>Thêm lần bổ nhiệm</Button>}
       >
-        <Table<AppointmentDto>
+        <DataTable<AppointmentDto>
           rowKey="id"
           size="small"
           dataSource={person.appointments}

@@ -42,6 +42,7 @@ import { DateField } from '../../components/fields';
 import { CreateDocumentModal, DocumentTable } from '../persons/DocumentsPanel';
 import { MeetingsCard } from './MeetingsCard';
 import { ReasonModal } from './ReasonModal';
+import { DataTable } from '../../components/DataTable';
 
 const INVALIDATE = ['reappointment', 'reappointments', 'documents'];
 
@@ -469,7 +470,7 @@ export function StepPanel({
             </Typography.Text>
           </Flex>
         )}
-        <Table<StepFileDto>
+        <DataTable<StepFileDto>
           size="small"
           rowKey="id"
           dataSource={step.files}

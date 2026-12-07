@@ -7,11 +7,12 @@ import {
   type UserPermissionDto,
 } from '@qlns/shared';
 import { useQuery } from '@tanstack/react-query';
-import { Alert, Button, Drawer, Flex, Form, Input, Modal, Select, Switch, Table, Tag } from 'antd';
+import { Alert, Button, Drawer, Flex, Form, Input, Modal, Select, Switch, Tag } from 'antd';
 import { useState } from 'react';
 import { api } from '../../api/client';
 import { useSave } from '../../api/hooks';
 import { UnitSelect } from '../../components/fields';
+import { DataTable } from '../../components/DataTable';
 
 const required = { required: true, message: 'Bắt buộc nhập' };
 const passwordRules = [
@@ -133,7 +134,7 @@ function PermissionDrawer({ user, onClose }: { user: UserDto; onClose: () => voi
   return (
     <Drawer title={`Quyền của ${user.fullName}`} open onClose={onClose} size={640}>
       {isAdmin && <Alert type="info" showIcon title="Quản trị viên luôn có toàn bộ quyền." />}
-      <Table<UserPermissionDto>
+      <DataTable<UserPermissionDto>
         rowKey="code"
         size="small"
         loading={isLoading || save.isPending}
@@ -184,7 +185,7 @@ export function UsersTab() {
         Thêm tài khoản
       </Button>
       {error && <Alert type="error" showIcon title={error.message} />}
-      <Table<UserDto>
+      <DataTable<UserDto>
         style={{ width: '100%' }}
         rowKey="id"
         loading={isLoading}

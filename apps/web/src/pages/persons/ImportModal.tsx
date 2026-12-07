@@ -1,8 +1,9 @@
 import type { ImportResult, ImportRowResult } from '@qlns/shared';
-import { Alert, Button, Flex, Modal, Table, Tag, Upload } from 'antd';
+import { Alert, Button, Flex, Modal, Tag, Upload } from 'antd';
 import { useState } from 'react';
 import { api } from '../../api/client';
 import { useSave } from '../../api/hooks';
+import { DataTable } from '../../components/DataTable';
 
 const ACTIONS = {
   CREATE_PERSON: <Tag color="green">Thêm hồ sơ</Tag>,
@@ -79,7 +80,7 @@ export function ImportModal({ open, onClose }: { open: boolean; onClose: () => v
             title={`${result.committed ? 'Đã nhập' : 'Xem trước, chưa ghi dữ liệu'}: ${result.created} hồ sơ mới, ${result.appointmentsAdded} lần bổ nhiệm thêm, ${result.failed} dòng lỗi.`}
             style={{ marginBottom: 12 }}
           />
-          <Table<ImportRowResult>
+          <DataTable<ImportRowResult>
             size="small"
             rowKey="row"
             dataSource={result.rows}

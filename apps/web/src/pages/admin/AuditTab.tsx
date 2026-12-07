@@ -1,8 +1,9 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { Button, DatePicker, Flex, Input, Select, Table, Typography } from 'antd';
+import { Button, DatePicker, Flex, Input, Select, Typography } from 'antd';
 import { useState } from 'react';
 import { api } from '../../api/client';
 import { useCan, useSave } from '../../api/hooks';
+import { DataTable } from '../../components/DataTable';
 
 interface AuditItem {
   id: number;
@@ -99,7 +100,7 @@ export function AuditTab() {
           </Button>
         )}
       </Flex>
-      <Table<AuditItem>
+      <DataTable<AuditItem>
         size="small"
         rowKey="id"
         loading={logs.isFetching}

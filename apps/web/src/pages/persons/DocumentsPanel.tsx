@@ -23,7 +23,6 @@ import {
   Modal,
   Select,
   Spin,
-  Table,
   type FormInstance,
 } from 'antd';
 import { useEffect, useState } from 'react';
@@ -31,6 +30,7 @@ import { api } from '../../api/client';
 import { useCan, useSave } from '../../api/hooks';
 import { DateField, QualificationSelect } from '../../components/fields';
 import { useMeetings } from '../reappointment/MeetingsCard';
+import { DataTable } from '../../components/DataTable';
 
 type Values = Record<string, string | number | null | undefined>;
 
@@ -373,7 +373,7 @@ export function DocumentTable({
 
   return (
     <>
-      <Table<DocumentDto>
+      <DataTable<DocumentDto>
         size="small"
         rowKey="id"
         loading={loading}

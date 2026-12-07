@@ -6,7 +6,8 @@ import {
   type KnownField,
   type KnownList,
 } from '@qlns/shared';
-import { Alert, Flex, Table, Tag, Typography } from 'antd';
+import { Alert, Flex, Tag, Typography } from 'antd';
+import { DataTable } from '../../components/DataTable';
 
 const rows = (Object.keys(FIELD_DICTIONARY) as KnownField[]).map((name) => ({
   name,
@@ -70,7 +71,7 @@ export function DictionaryTab() {
           </ul>
         }
       />
-      <Table
+      <DataTable
         size="small"
         rowKey="name"
         dataSource={rows}
@@ -109,7 +110,7 @@ export function DictionaryTab() {
       <Typography.Title level={5} style={{ margin: 0 }}>
         Bảng lặp (hệ thống điền, người dùng không nhập)
       </Typography.Title>
-      <Table
+      <DataTable
         size="small"
         rowKey="key"
         dataSource={lists}

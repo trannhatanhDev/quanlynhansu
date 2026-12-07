@@ -15,7 +15,6 @@ import {
   Modal,
   Popconfirm,
   Select,
-  Table,
   Tag,
   Typography,
   Upload,
@@ -25,6 +24,7 @@ import { api } from '../api/client';
 import { useCan, useSave } from '../api/hooks';
 import { PersonSelect } from '../pages/reappointment/MeetingsCard';
 import { PlanningFields } from './person-forms';
+import { DataTable } from './DataTable';
 
 const INVALIDATE = ['plannings'];
 
@@ -148,7 +148,7 @@ export function PlanningFilesModal({
           </Typography.Text>
         </Flex>
       )}
-      <Table<FileDto>
+      <DataTable<FileDto>
         size="small"
         rowKey="id"
         loading={files.isLoading}
@@ -259,7 +259,7 @@ export function PlanningImportModal({ onClose }: { onClose: () => void }) {
                 : `Xem trước: ${result.created} dòng hợp lệ, ${result.failed} dòng lỗi (bị bỏ qua khi nhập).`
             }
           />
-          <Table
+          <DataTable
             size="small"
             rowKey="row"
             dataSource={result.rows}
