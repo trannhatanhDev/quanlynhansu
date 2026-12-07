@@ -9,6 +9,8 @@ import {
   type PersonDetail,
   type PlanningDto,
   type RatingCode,
+  cleanYearInput,
+  yearInputError,
 } from '@qlns/shared';
 import { useQuery } from '@tanstack/react-query';
 import {
@@ -218,17 +220,14 @@ function RatingsCard({ person, editable }: { person: PersonDetail; editable: boo
             name="year"
             label="Năm"
             // Chỉ nhận chữ số: ký tự khác bị bỏ ngay khi gõ hoặc dán.
-            normalize={(value: string) => (value ?? '').replace(/D/g, '').slice(0, 4)}
+            normalize={(value: string) => cleanYearInput(value)}
             rules={[
               { required: true, message: 'Nhập năm' },
-              { pattern: /^d{4}$/, message: 'Năm gồm đúng 4 chữ số (xxxx)' },
               {
-                validator: (_, value?: string) =>
-                  !value ||
-                  /^d{4}$/.test(value) === false ||
-                  (Number(value) >= 2000 && Number(value) <= 2100)
-                    ? Promise.resolve()
-                    : Promise.reject(new Error('Năm từ 2000 đến 2100')),
+                validator: (_, value?: string) => {
+                  const error = value ? yearInputError(value) : null;
+                  return error ? Promise.reject(new Error(error)) : Promise.resolve();
+                },
               },
             ]}
           >
