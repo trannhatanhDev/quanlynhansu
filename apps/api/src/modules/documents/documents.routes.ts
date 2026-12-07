@@ -12,6 +12,8 @@ import {
   type DocumentFormDto,
   type SignerSetting,
   type TemplateField,
+  RATING_SLOTS,
+  isKnownField,
 } from '@qlns/shared';
 import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -88,8 +90,11 @@ export function documentRoutes({ prisma, storageDir, pdfConverter }: AppContext)
     if (!template || !version) {
       throw new AppError(409, 'NO_TEMPLATE', 'Mẫu chưa có file hoặc đã ngừng sử dụng.');
     }
+    // Nhãn của trường đã biết lấy theo từ điển hiện tại, không theo lúc tải mẫu lên.
+    const fields = fieldsOf(version.placeholders).map((f) =>
+      f.known && isKnownField(f.name) ? { ...f, label: FIELD_DICTIONARY[f.name].label } : f,
+    );
     // Ô ký hiệu luôn có trên form, kể cả khi mẫu không dùng {ky_hieu_van_ban}.
-    const fields = fieldsOf(version.placeholders);
     if (!fields.some((f) => f.name === 'ky_hieu_van_ban' && f.list === null)) {
       const after = fields.findIndex((f) => f.name === 'so_van_ban' && f.list === null);
       fields.splice(after < 0 ? fields.length : after + 1, 0, {
@@ -221,7 +226,6 @@ export function documentRoutes({ prisma, storageDir, pdfConverter }: AppContext)
         termLabel: caseRow?.newTermLabel ?? null,
       };
     }
-    const year = Number(todayIso().slice(0, 4));
     const ratingText = (ratings: { year: number; rating: RatingCode }[], y: number) => {
       const found = ratings.find((x) => x.year === y);
       return found ? RATING_LABELS[found.rating] : '';
@@ -233,9 +237,9 @@ export function documentRoutes({ prisma, storageDir, pdfConverter }: AppContext)
       // Nam là Ông, Nữ là Bà; giới tính khác hoặc chưa ghi thì để trống cho người tạo chọn.
       ma_so_chuc_danh: person.jobCode ?? '',
       chuc_danh_nghe_nghiep: person.jobTitle ?? '',
-      xep_loai_nam_2: ratingText(person.ratings, year - 2),
-      xep_loai_nam_1: ratingText(person.ratings, year - 1),
-      xep_loai_nam_hien_tai: ratingText(person.ratings, year),
+      ...Object.fromEntries(
+        RATING_SLOTS.map((s) => [s.rating, ratingText(person.ratings, documentYear - s.offset)]),
+      ),
       ong_ba: person.gender === 'MALE' ? 'Ông' : person.gender === 'FEMALE' ? 'Bà' : '',
       ngay_sinh: toIsoOrNull(person.dob) ?? '',
       trinh_do: person.qualifications ?? '',

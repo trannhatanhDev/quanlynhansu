@@ -788,9 +788,10 @@ describe('mẫu và văn bản', () => {
     expect(form.body.values).toMatchObject({
       ma_so_chuc_danh: 'V.07.01.02',
       chuc_danh_nghe_nghiep: 'Giảng viên cao cấp (hạng I)',
-      xep_loai_nam_2: 'Hoàn thành nhiệm vụ',
-      xep_loai_nam_1: 'Hoàn thành tốt nhiệm vụ',
-      xep_loai_nam_hien_tai: 'Hoàn thành xuất sắc nhiệm vụ',
+      // Ba năm liền trước năm ký: năm -3 chưa có xếp loại, xếp loại năm nay không in.
+      xep_loai_nam_2: '',
+      xep_loai_nam_1: 'Hoàn thành nhiệm vụ',
+      xep_loai_nam_hien_tai: 'Hoàn thành tốt nhiệm vụ',
       // Chưa nhập nhiệm kỳ thì lấy năm bắt đầu - năm hết nhiệm kỳ.
       nhiem_ky: '2022-2027',
     });

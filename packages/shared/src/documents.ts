@@ -33,9 +33,9 @@ export const FIELD_DICTIONARY = {
   trinh_do: field('Trình độ (học hàm, học vị)'),
   ma_so_chuc_danh: field('Mã số chức danh nghề nghiệp', 'text', false),
   chuc_danh_nghe_nghiep: field('Chức danh nghề nghiệp', 'text', false),
-  xep_loai_nam_2: field('Xếp loại năm -2', 'text', false),
-  xep_loai_nam_1: field('Xếp loại năm -1', 'text', false),
-  xep_loai_nam_hien_tai: field('Xếp loại năm hiện tại', 'text', false),
+  xep_loai_nam_2: field('Xếp loại của năm {nam_3}', 'text', false),
+  xep_loai_nam_1: field('Xếp loại của năm {nam_2}', 'text', false),
+  xep_loai_nam_hien_tai: field('Xếp loại của năm {nam_1}', 'text', false),
   chuc_vu: field('Chức vụ'),
   don_vi: field('Đơn vị'),
   so_qd_cu: field('Số quyết định bổ nhiệm hiện tại'),
@@ -54,9 +54,9 @@ export const FIELD_DICTIONARY = {
   so_van_ban: field('Số văn bản', 'text', false),
   ky_hieu_van_ban: field('Ký hiệu văn bản', 'text', false),
   nam: field('Năm (dòng "Đà Nẵng, ngày … tháng … năm …")'),
-  nam_1: field('Năm -1 (năm liền trước)', 'text', false),
-  nam_2: field('Năm -2', 'text', false),
-  nam_3: field('Năm -3', 'text', false),
+  nam_1: field('Năm liền trước năm ký', 'text', false),
+  nam_2: field('Năm ký trừ 2', 'text', false),
+  nam_3: field('Năm ký trừ 3', 'text', false),
   ngay_ky: field('Ngày ký', 'date', false),
   ngay_thang_ky: field('Ngày ký (dạng "ngày … tháng … năm …")', 'date', false),
   nguoi_ky: field('Người ký'),
@@ -133,6 +133,16 @@ export const INPUT_DOC_KEYS: Record<number, string> = {
   8: 'cv_dhdn_b8',
 };
 
+/**
+ * Ba năm đánh giá in trong văn bản: ba năm liền trước năm ký. Mỗi cặp là ô năm và ô xếp loại
+ * của đúng năm đó. Tên trường xếp loại giữ như cũ để các mẫu đã tải lên vẫn dùng được.
+ */
+export const RATING_SLOTS = [
+  { year: 'nam_3', rating: 'xep_loai_nam_2', offset: 3 },
+  { year: 'nam_2', rating: 'xep_loai_nam_1', offset: 2 },
+  { year: 'nam_1', rating: 'xep_loai_nam_hien_tai', offset: 1 },
+] as const;
+
 export type KnownField = keyof typeof FIELD_DICTIONARY;
 
 /** Nguồn dữ liệu và ví dụ của từng trường, để hiện ở trang từ điển trong Quản trị. */
@@ -153,17 +163,17 @@ export const FIELD_NOTES: Record<KnownField, { group: string; source: string; ex
   },
   xep_loai_nam_2: {
     group: 'Hồ sơ cá nhân',
-    source: 'Xếp loại của năm hiện tại trừ 2 (in tên đầy đủ); chưa có thì để trống',
+    source: 'Xếp loại của năm {nam_3} (in tên đầy đủ); chưa có thì để trống',
     example: 'Hoàn thành tốt nhiệm vụ',
   },
   xep_loai_nam_1: {
     group: 'Hồ sơ cá nhân',
-    source: 'Xếp loại của năm hiện tại trừ 1 (in tên đầy đủ); chưa có thì để trống',
+    source: 'Xếp loại của năm {nam_2} (in tên đầy đủ); chưa có thì để trống',
     example: 'Hoàn thành xuất sắc nhiệm vụ',
   },
   xep_loai_nam_hien_tai: {
     group: 'Hồ sơ cá nhân',
-    source: 'Xếp loại của năm hiện tại (in tên đầy đủ); chưa có thì để trống',
+    source: 'Xếp loại của năm {nam_1} (in tên đầy đủ); chưa có thì để trống',
     example: 'Hoàn thành nhiệm vụ',
   },
   chuc_vu: { group: 'Lần bổ nhiệm', source: 'Lần bổ nhiệm được chọn', example: 'Trưởng khoa' },

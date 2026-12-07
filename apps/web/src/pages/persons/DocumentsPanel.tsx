@@ -7,6 +7,9 @@ import {
   type PersonDetail,
   type TemplateDto,
   type TemplateField,
+  RATINGS,
+  RATING_LABELS,
+  RATING_SLOTS,
 } from '@qlns/shared';
 import { useQuery } from '@tanstack/react-query';
 import {
@@ -21,6 +24,7 @@ import {
   Select,
   Spin,
   Table,
+  type FormInstance,
 } from 'antd';
 import { useEffect, useState } from 'react';
 import { api } from '../../api/client';
@@ -45,6 +49,55 @@ function FieldInput({ field, ...props }: { field: TemplateField; id?: string }) 
   if (field.type === 'date') return <DateField {...props} />;
   if (field.type === 'number') return <InputNumber {...props} style={{ width: '100%' }} />;
   return <Input {...props} />;
+}
+
+/** Thay "{nam_3}" trong nhãn bằng năm đang chọn. */
+const labelOf = (field: TemplateField, values: Record<string, string>) =>
+  field.label.replace(/\{(nam_\d)\}/g, (_, name: string) => values[name] || '…');
+
+/** Ba năm đánh giá: đổi năm thì xếp loại lấy lại theo hồ sơ của năm đó. */
+function RatingRows({
+  slots,
+  form,
+  ratings,
+}: {
+  slots: readonly (typeof RATING_SLOTS)[number][];
+  form: FormInstance<Values>;
+  ratings: PersonDetail['ratings'];
+}) {
+  return (
+    <Form.Item label="Kết quả đánh giá, xếp loại 3 năm">
+      {slots.map((slot) => (
+        <Flex key={slot.year} gap={8} style={{ marginBottom: 8 }}>
+          <Form.Item name={slot.year} noStyle>
+            <Input
+              aria-label={`Năm đánh giá ${4 - slot.offset}`}
+              addonBefore="Năm"
+              maxLength={4}
+              inputMode="numeric"
+              style={{ width: 160, flex: 'none' }}
+              onChange={(e) => {
+                const found = ratings.find((r) => String(r.year) === e.target.value);
+                form.setFieldValue(slot.rating, found ? RATING_LABELS[found.rating] : undefined);
+              }}
+            />
+          </Form.Item>
+          <Form.Item name={slot.rating} noStyle>
+            <Select
+              aria-label={`Xếp loại ${4 - slot.offset}`}
+              allowClear
+              placeholder="Chưa có xếp loại"
+              style={{ flex: 1 }}
+              options={RATINGS.map((code) => ({
+                value: RATING_LABELS[code],
+                label: RATING_LABELS[code],
+              }))}
+            />
+          </Form.Item>
+        </Flex>
+      ))}
+    </Form.Item>
+  );
 }
 
 export function CreateDocumentModal({
@@ -102,6 +155,11 @@ export function CreateDocumentModal({
 
   const fields = draft.data?.fields.filter((f) => f.list === null) ?? [];
   const needsMeeting = !!draft.data?.needsMeeting;
+  // Cặp (năm, xếp loại) mà mẫu dùng đủ cả hai.
+  const names = new Set(fields.map((f) => f.name));
+  const slots = RATING_SLOTS.filter((s) => names.has(s.year) && names.has(s.rating));
+  const inSlots = new Set<string>(slots.flatMap((s) => [s.year, s.rating]));
+  const firstRatingField = fields.find((f) => inSlots.has(f.name))?.name;
   const missingMeeting = needsMeeting && !meetingId;
 
   return (
@@ -147,7 +205,7 @@ export function CreateDocumentModal({
           bordered
           items={fields.map((f) => ({
             key: f.name,
-            label: f.label,
+            label: labelOf(f, review),
             children:
               f.type === 'date'
                 ? formatVietnameseDate(review[f.name]) || '(để trống)'
@@ -221,16 +279,25 @@ export function CreateDocumentModal({
             )}
             onFinish={(values) => setReview(toStrings(values))}
           >
-            {fields.map((f) => (
-              <Form.Item
-                key={f.name}
-                name={f.name}
-                label={f.label}
-                rules={f.required ? [{ required: true, message: 'Bắt buộc nhập' }] : []}
-              >
-                <FieldInput field={f} />
-              </Form.Item>
-            ))}
+            {fields.map((f) => {
+              // Ô năm và ô xếp loại của năm đó nằm chung một dòng.
+              if (f.name === firstRatingField) {
+                return (
+                  <RatingRows key="ratings" slots={slots} form={form} ratings={person.ratings} />
+                );
+              }
+              if (inSlots.has(f.name)) return null;
+              return (
+                <Form.Item
+                  key={f.name}
+                  name={f.name}
+                  label={labelOf(f, draft.data.values)}
+                  rules={f.required ? [{ required: true, message: 'Bắt buộc nhập' }] : []}
+                >
+                  <FieldInput field={f} />
+                </Form.Item>
+              );
+            })}
           </Form>
         )}
       </div>
