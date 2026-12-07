@@ -97,12 +97,29 @@ export const RATING_LABELS = {
 } as const;
 export type RatingCode = (typeof RATINGS)[number];
 
-/** Ba năm đánh giá hiển thị: năm -2, năm -1, năm hiện tại. */
+/** Ba năm đánh giá dùng trong văn bản và file Excel: ba năm liền trước năm đang xét. */
 export const ratingYears = (currentYear: number): [number, number, number] => [
+  currentYear - 3,
   currentYear - 2,
   currentYear - 1,
-  currentYear,
 ];
+
+export const ratingColumnHeader = (year: number) => `Xếp loại năm ${year}`;
+
+/**
+ * Năm của một cột xếp loại theo tiêu đề trong file Excel; null nếu không phải cột xếp loại.
+ * Nhận cả tiêu đề của mẫu cũ ("năm -2", "năm -1", "năm hiện tại") với đúng nghĩa cũ.
+ */
+export function ratingColumnYear(header: string, currentYear: number): number | null {
+  const found = /^Xếp loại năm (\d{4})$/.exec(header);
+  if (found) return Number(found[1]);
+  const legacy: Record<string, number> = {
+    'Xếp loại năm -2': currentYear - 2,
+    'Xếp loại năm -1': currentYear - 1,
+    'Xếp loại năm hiện tại': currentYear,
+  };
+  return legacy[header] ?? null;
+}
 
 const optionalText = (max: number) =>
   z

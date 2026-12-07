@@ -474,15 +474,15 @@ describe('Excel', () => {
       .attach('files', sheet, 'xl.xlsx')
       .expect(200);
     expect(res.body).toMatchObject({ created: 1, failed: 1 });
-    expect(res.body.rows[1].messages[0]).toContain('Xếp loại năm hiện tại');
+    expect(res.body.rows[1].messages[0]).toContain(`Xếp loại năm ${year - 1}`);
     const saved = await prisma.person.findUniqueOrThrow({
       where: { nationalId: '001080000003' },
       include: { ratings: { orderBy: { year: 'asc' } } },
     });
     expect(saved).toMatchObject({ jobCode: 'V.07.01.02', jobTitle: 'Giảng viên cao cấp (hạng I)' });
     expect(saved.ratings.map((r) => [r.year, r.rating])).toEqual([
-      [year - 2, 'HTXSNV'],
-      [year - 1, 'HTTNV'],
+      [year - 3, 'HTXSNV'],
+      [year - 2, 'HTTNV'],
     ]);
     const out = await binary(specialist, '/api/persons/export?q=001080000003').expect(200);
     const workbook = new ExcelJS.Workbook();

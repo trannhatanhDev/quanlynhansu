@@ -8,6 +8,8 @@ import {
   isValidIsoDate,
   personSchema,
   ratingYears,
+  ratingColumnHeader,
+  ratingColumnYear,
   type AppointmentInput,
   type ImportResult,
   type PersonInput,
@@ -49,9 +51,10 @@ const COLUMNS = [
   { key: 'decisionSymbol', header: 'Ký hiệu quyết định', width: 20 },
   { key: 'jobCode', header: 'Mã số chức danh', width: 18 },
   { key: 'jobTitle', header: 'Chức danh nghề nghiệp', width: 32 },
-  { key: 'rating2', header: 'Xếp loại năm -2', width: 16 },
-  { key: 'rating1', header: 'Xếp loại năm -1', width: 16 },
-  { key: 'rating0', header: 'Xếp loại năm hiện tại', width: 20 },
+  // Tiêu đề của ba cột xếp loại ghi rõ năm, xem headerFor().
+  { key: 'rating1', header: '', width: 20 },
+  { key: 'rating2', header: '', width: 20 },
+  { key: 'rating3', header: '', width: 20 },
   { key: 'termLabel', header: 'Nhiệm kỳ', width: 14 },
 ] as const;
 type ColumnKey = (typeof COLUMNS)[number]['key'];
@@ -61,18 +64,26 @@ const OPTIONAL_KEYS: ColumnKey[] = [
   'decisionSymbol',
   'jobCode',
   'jobTitle',
-  'rating2',
   'rating1',
-  'rating0',
+  'rating2',
+  'rating3',
   'termLabel',
 ];
-const RATING_KEYS = ['rating2', 'rating1', 'rating0'] as const;
+/** Theo thứ tự cột, năm cũ nhất trước. */
+const RATING_KEYS = ['rating1', 'rating2', 'rating3'] as const;
+
+const currentYear = () => Number(todayIso().slice(0, 4));
+
+function headerFor(column: (typeof COLUMNS)[number]): string {
+  const i = (RATING_KEYS as readonly string[]).indexOf(column.key);
+  return i < 0 ? column.header : ratingColumnHeader(ratingYears(currentYear())[i]!);
+}
 
 const DATE_KEYS: ColumnKey[] = ['dob', 'retirementDate', 'startDate', 'endDate', 'decisionDate'];
 
 function addDataSheet(workbook: ExcelJS.Workbook) {
   const sheet = workbook.addWorksheet(SHEET, { views: [{ state: 'frozen', ySplit: 1 }] });
-  sheet.columns = COLUMNS.map((c) => ({ key: c.key, header: c.header, width: c.width }));
+  sheet.columns = COLUMNS.map((c) => ({ key: c.key, header: headerFor(c), width: c.width }));
   sheet.getRow(1).font = { bold: true };
   // Định dạng chữ để không mất số 0 ở đầu CCCD và không bị đổi kiểu ngày.
   for (const key of ['nationalId', 'decisionNo', 'decisionSymbol', 'termLabel', ...DATE_KEYS])
@@ -110,7 +121,7 @@ export async function buildTemplate(prisma: PrismaClient): Promise<Buffer> {
       'Bỏ trống "Ngày hết nhiệm kỳ": ngày bổ nhiệm cộng số năm nhiệm kỳ.',
       'Trình độ: chọn trong sheet "Danh mục" hoặc để trống.',
       'Giới tính: Nam, Nữ hoặc Khác. Kiêm nhiệm: Có hoặc Không.',
-      'Xếp loại năm -2, năm -1, năm hiện tại: HTXSNV, HTTNV, HTNV, KHTNV (hoặc ghi đủ tên) hoặc để trống.',
+      'Ba cột xếp loại (năm ghi trên tiêu đề): HTXSNV, HTTNV, HTNV, KHTNV (hoặc ghi đủ tên) hoặc để trống.',
       'Người đã có trong hệ thống: thông tin cá nhân không bị ghi đè, chỉ thêm lần bổ nhiệm mới.',
     ].map((line) => [line]),
   );
@@ -154,7 +165,9 @@ function parseDate(raw: string): string {
   return `${year}-${month.padStart(2, '0')}-${day.padStart(2, '0')}`;
 }
 
-type RawRow = Record<ColumnKey, string> & { row: number };
+/** Năm và tiêu đề của từng cột xếp loại trong file đang đọc. */
+type RatingColumns = { year: number | null; header: string }[];
+type RawRow = Record<ColumnKey, string> & { row: number; ratingColumns: RatingColumns };
 
 async function readRows(buffer: Buffer): Promise<RawRow[]> {
   const workbook = new ExcelJS.Workbook();
@@ -170,18 +183,23 @@ async function readRows(buffer: Buffer): Promise<RawRow[]> {
       .getCell(i + 1)
       .text.trim(),
   );
-  if (
-    !sheet ||
-    COLUMNS.some(
-      (c, i) => headers[i] !== c.header && !(OPTIONAL_KEYS.includes(c.key) && !headers[i]),
-    )
-  ) {
+  const isRating = (key: ColumnKey) => (RATING_KEYS as readonly string[]).includes(key);
+  const headerOk = (c: (typeof COLUMNS)[number], text = '') => {
+    if (!text) return OPTIONAL_KEYS.includes(c.key);
+    return isRating(c.key) ? ratingColumnYear(text, currentYear()) !== null : text === c.header;
+  };
+  if (!sheet || COLUMNS.some((c, i) => !headerOk(c, headers[i]))) {
     throw new AppError(
       400,
       'INVALID_TEMPLATE',
       'Dòng tiêu đề không đúng file mẫu. Hãy tải lại mẫu.',
     );
   }
+  // Năm lấy theo tiêu đề trong file, không theo ngày nhập.
+  const ratingColumns: RatingColumns = RATING_KEYS.map((key) => {
+    const header = headers[COLUMNS.findIndex((c) => c.key === key)] ?? '';
+    return { header, year: ratingColumnYear(header, currentYear()) };
+  });
   const rows: RawRow[] = [];
   sheet.eachRow((excelRow, row) => {
     if (row === 1) return;
@@ -191,7 +209,7 @@ async function readRows(buffer: Buffer): Promise<RawRow[]> {
         return [c.key, DATE_KEYS.includes(c.key) ? parseDate(text) : text];
       }),
     ) as Record<ColumnKey, string>;
-    if (Object.values(values).some(Boolean)) rows.push({ ...values, row });
+    if (Object.values(values).some(Boolean)) rows.push({ ...values, row, ratingColumns });
   });
   if (rows.length === 0) throw new AppError(400, 'EMPTY_FILE', 'File không có dòng dữ liệu.');
   if (rows.length > MAX_IMPORT_ROWS) {
@@ -255,16 +273,16 @@ function parseRow(raw: RawRow, catalog: Catalog): ParsedRow {
     errors.push(`Trình độ "${raw.qualifications}" không có trong danh mục`);
   }
 
-  const years = ratingYears(Number(todayIso().slice(0, 4)));
   const ratings = RATING_KEYS.flatMap((column, i) => {
     const text = raw[column].trim();
-    if (!text) return [];
+    const { year, header } = raw.ratingColumns[i]!;
+    if (!text || year === null) return [];
     const code = RATINGS.find((c) => key(c) === key(text) || key(RATING_LABELS[c]) === key(text));
     if (!code) {
-      errors.push(`${headerOf(column)}: phải là HTXSNV, HTTNV, HTNV hoặc KHTNV`);
+      errors.push(`${header}: phải là HTXSNV, HTTNV, HTNV hoặc KHTNV`);
       return [];
     }
-    return [{ year: years[i]!, rating: code }];
+    return [{ year, rating: code }];
   });
 
   const person = personSchema.safeParse({
@@ -429,7 +447,7 @@ export async function exportPersons(
     orderBy: [{ fullName: 'asc' }, { id: 'asc' }],
   });
 
-  const exportYears = ratingYears(Number(todayIso().slice(0, 4)));
+  const exportYears = ratingYears(currentYear());
   const workbook = new ExcelJS.Workbook();
   const sheet = addDataSheet(workbook);
   const date = (value: Date | null) => formatVietnameseDate(toIsoOrNull(value));
