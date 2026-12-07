@@ -13,6 +13,9 @@ import {
   type PersonInput,
   type ImportRowResult,
   type PersonQuery,
+  buildLookup,
+  looseLabel,
+  normalizeLabel,
 } from '@qlns/shared';
 import ExcelJS from 'exceljs';
 import type { Prisma, PrismaClient } from '../../generated/prisma/client.js';
@@ -102,7 +105,7 @@ export async function buildTemplate(prisma: PrismaClient): Promise<Buffer> {
       'Mỗi dòng là một lần bổ nhiệm. Một người có nhiều lần bổ nhiệm thì lặp lại số CCCD ở nhiều dòng.',
       'Cột có dấu (*) là bắt buộc. Số CCCD gồm đúng 12 chữ số.',
       'Ngày nhập dạng ngày/tháng/năm, ví dụ 05/12/2026.',
-      'Đơn vị ghi theo tên viết tắt, chức vụ ghi theo mã (xem sheet "Danh mục").',
+      'Đơn vị ghi tên viết tắt hoặc tên đầy đủ, chức vụ ghi mã hoặc tên (xem sheet "Danh mục").',
       'Bỏ trống "Đơn vị bổ nhiệm": lấy đơn vị công tác. Bỏ trống "Số năm nhiệm kỳ": 5 năm.',
       'Bỏ trống "Ngày hết nhiệm kỳ": ngày bổ nhiệm cộng số năm nhiệm kỳ.',
       'Trình độ: chọn trong sheet "Danh mục" hoặc để trống.',
@@ -215,13 +218,10 @@ const headerOf = (name: string) =>
 
 type ParsedRow = { person: PersonInput; appointment: AppointmentInput } | { errors: string[] };
 
-/** Bỏ qua khác biệt hoa thường, dấu chấm, khoảng trắng: "ths." là "ThS". */
-const loose = (value: string) => key(value).replace(/[s.]/g, '');
-
 function parseRow(raw: RawRow, catalog: Catalog): ParsedRow {
   const errors: string[] = [];
   const lookup = (map: Map<string, number>, value: string, label: string) => {
-    const id = map.get(key(value));
+    const id = map.get(normalizeLabel(value));
     if (!value) errors.push(`${label}: Bắt buộc nhập`);
     else if (id === undefined) errors.push(`${label} "${value}" không có trong danh mục`);
     return id ?? 1;
@@ -249,7 +249,7 @@ function parseRow(raw: RawRow, catalog: Catalog): ParsedRow {
       : '');
 
   const qualification = raw.qualifications
-    ? catalog.qualifications.get(loose(raw.qualifications))
+    ? catalog.qualifications.get(looseLabel(raw.qualifications))
     : undefined;
   if (raw.qualifications && !qualification) {
     errors.push(`Trình độ "${raw.qualifications}" không có trong danh mục`);
@@ -353,9 +353,17 @@ export async function importPersons(
     prisma.qualification.findMany({ where: { deletedAt: null, active: true } }),
   ]);
   const catalog: Catalog = {
-    units: new Map(units.map((u) => [key(u.shortName), u.id])),
-    positions: new Map(positions.map((p) => [key(p.code), p.id])),
-    qualifications: new Map(qualifications.map((q) => [loose(q.name), q.name])),
+    units: buildLookup(
+      units,
+      (u) => u.shortName,
+      (u) => u.name,
+    ),
+    positions: buildLookup(
+      positions,
+      (p) => p.code,
+      (p) => p.name,
+    ),
+    qualifications: new Map(qualifications.map((q) => [looseLabel(q.name), q.name])),
   };
 
   const rows: ImportRowResult[] = [];

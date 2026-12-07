@@ -6,6 +6,8 @@ import {
   type PlanningPositionRow,
   type PlanningRowDto,
   type PlanningStatusCode,
+  buildLookup,
+  normalizeLabel,
 } from '@qlns/shared';
 import ExcelJS from 'exceljs';
 import type { PrismaClient } from '../../generated/prisma/client.js';
@@ -123,14 +125,21 @@ export async function importPlannings(
     prisma.unit.findMany({ where: { deletedAt: null } }),
     prisma.planningTerm.findMany({ where: { deletedAt: null, active: true } }),
   ]);
-  const byLabel = <T extends { id: number }>(items: T[], names: (item: T) => string[]) => {
-    const map = new Map<string, number>();
-    for (const item of items) for (const n of names(item)) map.set(lower(n), item.id);
-    return map;
-  };
-  const positionMap = byLabel(positions, (p) => [p.code, p.name]);
-  const unitMap = byLabel(units, (u) => [u.shortName, u.name]);
-  const termMap = byLabel(terms, (t) => [t.name]);
+  const positionMap = buildLookup(
+    positions,
+    (p) => p.code,
+    (p) => p.name,
+  );
+  const unitMap = buildLookup(
+    units,
+    (u) => u.shortName,
+    (u) => u.name,
+  );
+  const termMap = buildLookup(
+    terms,
+    (t) => t.name,
+    (t) => t.name,
+  );
   const statusMap = new Map(
     (Object.entries(PLANNING_STATUS_LABELS) as [PlanningStatusCode, string][]).map(
       ([code, label]) => [lower(label), code],
@@ -143,9 +152,9 @@ export async function importPlannings(
       for (const r of raw) {
         const base = { row: r.row, nationalId: r.nationalId };
         const errors: string[] = [];
-        const positionId = positionMap.get(lower(r.position));
-        const unitId = unitMap.get(lower(r.unit));
-        const termId = termMap.get(lower(r.term));
+        const positionId = positionMap.get(normalizeLabel(r.position));
+        const unitId = unitMap.get(normalizeLabel(r.unit));
+        const termId = termMap.get(normalizeLabel(r.term));
         const date = parseDate(r.decisionDate);
         const status = r.status ? statusMap.get(lower(r.status)) : 'PLANNED';
         if (!/^\d{12}$/.test(r.nationalId)) errors.push('Số CCCD gồm đúng 12 chữ số');
