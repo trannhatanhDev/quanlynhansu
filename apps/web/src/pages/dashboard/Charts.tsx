@@ -2,24 +2,27 @@ import type { CountItem, TrendPoint } from '@qlns/shared';
 import { Empty, Flex, Typography } from 'antd';
 import { useState } from 'react';
 
-/** Bảng màu dùng chung cho biểu đồ (đủ phân biệt, hợp giao diện Ant Design). */
-export const PALETTE = [
-  '#1677ff',
-  '#52c41a',
-  '#fa8c16',
-  '#722ed1',
-  '#13c2c2',
-  '#eb2f96',
-  '#faad14',
-  '#2f54eb',
-  '#a0d911',
-  '#f5222d',
-];
+/** Bảng màu dùng chung cho biểu đồ (đã kiểm tra phân biệt được với người mù màu). */
+export const PALETTE = ['#5b32e6', '#17b890', '#e8710a', '#2a78d6', '#d6409f', '#b58900'];
+const OTHER_COLOR = '#9aa1ad';
+
+/** Giữ 5 nhóm lớn nhất, gộp phần còn lại để không phải lặp màu. */
+function foldItems(items: CountItem[]): CountItem[] {
+  if (items.length <= PALETTE.length) return items;
+  const sorted = [...items].sort((a, b) => b.count - a.count);
+  return [
+    ...sorted.slice(0, 5),
+    { label: 'Khác', count: sorted.slice(5).reduce((sum, i) => sum + i.count, 0) },
+  ];
+}
+const colorOf = (label: string, index: number) =>
+  label === 'Khác' ? OTHER_COLOR : PALETTE[index % PALETTE.length]!;
 
 const total = (items: CountItem[]) => items.reduce((sum, i) => sum + i.count, 0);
 
 /** Biểu đồ tròn (donut) kèm chú giải; rê chuột vào lát hoặc dòng chú giải để xem chi tiết. */
-export function DonutChart({ items, empty }: { items: CountItem[]; empty?: string }) {
+export function DonutChart({ items: all, empty }: { items: CountItem[]; empty?: string }) {
+  const items = foldItems(all);
   const [active, setActive] = useState<number>();
   const sum = total(items);
   if (sum === 0) return <Empty description={empty ?? 'Chưa có dữ liệu'} />;
@@ -52,7 +55,7 @@ export function DonutChart({ items, empty }: { items: CountItem[]; empty?: strin
                 cy={size / 2}
                 r={radius}
                 fill="none"
-                stroke={PALETTE[index % PALETTE.length]}
+                stroke={colorOf(item.label, index)}
                 strokeWidth={active === index ? stroke + 6 : stroke}
                 strokeDasharray={`${Math.max(length - (visible.length > 1 ? 2 : 0), 0)} ${circumference}`}
                 strokeDashoffset={-offset}
@@ -92,7 +95,7 @@ export function DonutChart({ items, empty }: { items: CountItem[]; empty?: strin
                 width: 10,
                 height: 10,
                 borderRadius: 2,
-                background: PALETTE[index % PALETTE.length],
+                background: colorOf(item.label, index),
                 flex: 'none',
               }}
             />
@@ -108,7 +111,7 @@ export function DonutChart({ items, empty }: { items: CountItem[]; empty?: strin
 /** Biểu đồ cột đứng; mỗi cột ghi số ở trên đầu, rê chuột để xem chi tiết. */
 export function ColumnChart({
   items,
-  color = '#1677ff',
+  color = '#5b32e6',
   empty,
 }: {
   items: CountItem[];
@@ -194,7 +197,7 @@ export function BarList({ items, empty }: { items: CountItem[]; empty?: string }
   if (items.every((i) => i.count === 0)) return <Empty description={empty ?? 'Chưa có dữ liệu'} />;
   return (
     <Flex vertical gap={8}>
-      {items.map((item, index) => (
+      {items.map((item) => (
         <div key={item.label}>
           <Flex justify="space-between">
             <Typography.Text>{item.label}</Typography.Text>
@@ -204,7 +207,7 @@ export function BarList({ items, empty }: { items: CountItem[]; empty?: string }
             <div
               style={{
                 width: `${(item.count / max) * 100}%`,
-                background: PALETTE[index % PALETTE.length],
+                background: PALETTE[0],
                 borderRadius: 6,
                 height: 10,
                 minWidth: item.count ? 6 : 0,
@@ -262,18 +265,18 @@ export function TrendChart({ points }: { points: TrendPoint[] }) {
             </text>
           </g>
         )}
-        <path d={area} fill="#1677ff" opacity="0.08" />
+        <path d={area} fill="#5b32e6" opacity="0.08" />
         <path
           d={line((p) => p.total)}
           fill="none"
-          stroke="#1677ff"
+          stroke="#5b32e6"
           strokeWidth="2.5"
           strokeLinejoin="round"
         />
         <path
           d={line((p) => p.ended)}
           fill="none"
-          stroke="#52c41a"
+          stroke="#17b890"
           strokeWidth="2"
           strokeDasharray="5 3"
         />
@@ -283,7 +286,7 @@ export function TrendChart({ points }: { points: TrendPoint[] }) {
               cx={x(i)}
               cy={y(p.total)}
               r={p.current ? 4.5 : 3.2}
-              fill="#1677ff"
+              fill="#5b32e6"
               stroke="#fff"
               strokeWidth="1.5"
             >
@@ -299,7 +302,7 @@ export function TrendChart({ points }: { points: TrendPoint[] }) {
       </svg>
       <Flex gap={16} justify="center">
         <Flex align="center" gap={6}>
-          <span style={{ width: 18, height: 3, background: '#1677ff', display: 'inline-block' }} />
+          <span style={{ width: 18, height: 3, background: '#5b32e6', display: 'inline-block' }} />
           <Typography.Text>Hết nhiệm kỳ</Typography.Text>
         </Flex>
         <Flex align="center" gap={6}>
@@ -307,7 +310,7 @@ export function TrendChart({ points }: { points: TrendPoint[] }) {
             style={{
               width: 18,
               height: 0,
-              borderTop: '2px dashed #52c41a',
+              borderTop: '2px dashed #17b890',
               display: 'inline-block',
             }}
           />

@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { api } from '../../api/client';
 import { useSave } from '../../api/hooks';
+import { Icon } from '../../layout/icons';
 
 interface NotificationData {
   unread: number;
@@ -76,7 +77,7 @@ export function NotificationBell() {
       onOpenChange={setOpen}
     >
       <Badge count={data?.unread ?? 0} size="small">
-        <Button>Thông báo</Button>
+        <Button size="large" aria-label="Thông báo" icon={<Icon name="bell" />} />
       </Badge>
     </Popover>
   );

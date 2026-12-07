@@ -150,6 +150,7 @@ export function PersonsPage() {
         <Input.Search
           allowClear
           placeholder="Họ tên hoặc đủ 12 số CCCD"
+          key={params.get('q') ?? ''}
           defaultValue={params.get('q') ?? ''}
           onSearch={(q) => setFilter({ q: q.trim() })}
           style={{ width: 280 }}

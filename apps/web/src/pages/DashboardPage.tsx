@@ -33,6 +33,13 @@ import { api } from '../api/client';
 import { useCan, useSave, usePositions } from '../api/hooks';
 import { UnitSelect } from '../components/fields';
 import { BarList, ColumnChart, DonutChart, TrendChart } from './dashboard/Charts';
+import {
+  GenderComposition,
+  KpiRow,
+  MonthlyStatistics,
+  TermStatusTable,
+  type KpiFilter,
+} from './dashboard/Overview';
 import { TimelineView } from './dashboard/TimelineView';
 
 const LEVEL_COLORS: Record<AlertLevel, string> = {
@@ -42,7 +49,7 @@ const LEVEL_COLORS: Record<AlertLevel, string> = {
   OVERDUE: 'red',
 };
 
-type CardFilter = 'all' | 'expiring' | 'overdue' | 'inProgress' | 'retirement';
+type CardFilter = KpiFilter;
 
 function Filters({
   value,
@@ -279,19 +286,10 @@ export function DashboardPage() {
     setCardFilter(card);
     setTab('alerts');
   };
-  const cards = overview.data?.cards;
-  const tile = (title: string, value: number | undefined, onClick?: () => void, color?: string) => (
-    <Col xs={12} md={8} xl={4}>
-      <Card
-        size="small"
-        hoverable={!!onClick}
-        onClick={onClick}
-        style={{ cursor: onClick ? 'pointer' : undefined }}
-      >
-        <Statistic title={title} value={value ?? 0} styles={{ content: { color } }} />
-      </Card>
-    </Col>
-  );
+  const alerts = useQuery({
+    queryKey: ['dashboard', 'alerts', filters],
+    queryFn: () => api.get<AlertRow[]>(`/dashboard/alerts?${query(filters)}`),
+  });
 
   return (
     <>
@@ -313,67 +311,60 @@ export function DashboardPage() {
                 {overview.isLoading && <Spin />}
                 {overview.data && (
                   <Flex vertical gap={16}>
-                    <Row gutter={[12, 12]}>
-                      {tile('Người giữ chức vụ', cards?.total)}
-                      {tile('Sắp hết nhiệm kỳ', cards?.expiring, () => open('expiring'), '#d46b08')}
-                      {tile('Quá hạn', cards?.overdue, () => open('overdue'), '#cf1322')}
-                      {tile('Đang bổ nhiệm lại', cards?.inProgress, () => open('inProgress'))}
-                      {tile('Đã bổ nhiệm lại trong năm', cards?.reappointedThisYear)}
-                      {tile(
-                        'Thuộc diện kéo dài',
-                        cards?.retirementClose,
-                        () => open('retirement'),
-                        '#531dab',
-                      )}
+                    <KpiRow cards={overview.data.cards} onOpen={open} />
+                    <MonthlyStatistics trend={overview.data.trend} />
+                    <Row gutter={[16, 16]}>
+                      <Col xs={24} xl={16}>
+                        <TermStatusTable
+                          rows={alerts.data ?? []}
+                          loading={alerts.isLoading}
+                          onShowAll={() => open('all')}
+                        />
+                      </Col>
+                      <Col xs={24} xl={8}>
+                        <GenderComposition items={overview.data.byGender} />
+                      </Col>
                     </Row>
-                    <Card
-                      size="small"
-                      title="Xu hướng số lần hết nhiệm kỳ (12 tháng trước đến 24 tháng sau)"
-                    >
+                    <Card title="Xu hướng số lần hết nhiệm kỳ (12 tháng trước đến 24 tháng sau)">
                       <TrendChart points={overview.data.trend} />
                     </Card>
                     <Row gutter={[16, 16]}>
                       <Col xs={24} xl={12}>
-                        <Card size="small" title="Hồ sơ đang xử lý theo bước">
+                        <Card title="Hồ sơ đang xử lý theo bước">
                           <ColumnChart
                             items={overview.data.bySteps}
-                            color="#722ed1"
+
                             empty="Chưa có hồ sơ đang xử lý"
                           />
                         </Card>
                       </Col>
                       <Col xs={24} xl={12}>
-                        <Card size="small" title="Hết nhiệm kỳ theo tháng (12 tháng tới)">
-                          <ColumnChart items={overview.data.byMonth} />
+                        <Card title="Hết nhiệm kỳ theo quý (năm nay)">
+                          <ColumnChart
+                            items={overview.data.byQuarter.map((q) => ({
+                              ...q,
+                              label: q.label.split('/')[0]!,
+                            }))}
+                          />
                         </Card>
                       </Col>
                       <Col xs={24} xl={12}>
-                        <Card size="small" title="Hết nhiệm kỳ theo quý (năm nay)">
-                          <ColumnChart items={overview.data.byQuarter} color="#fa8c16" />
-                        </Card>
-                      </Col>
-                      <Col xs={24} xl={12}>
-                        <Card size="small" title="Theo đơn vị">
+                        <Card title="Theo đơn vị">
                           <DonutChart items={overview.data.byUnit} />
                         </Card>
                       </Col>
                       <Col xs={24} xl={12}>
-                        <Card size="small" title="Theo chức vụ">
+                        <Card title="Theo chức vụ">
                           <BarList items={overview.data.byPosition} />
                         </Card>
                       </Col>
                       <Col xs={24} xl={12}>
-                        <Card size="small" title="Theo giới tính">
-                          <DonutChart items={overview.data.byGender} />
+                        <Card title="Theo độ tuổi">
+                          <ColumnChart items={overview.data.byAge} />
                         </Card>
                       </Col>
                       <Col xs={24} xl={12}>
-                        <Card size="small" title="Theo độ tuổi">
-                          <ColumnChart items={overview.data.byAge} color="#13c2c2" />
-                        </Card>
-                      </Col>
-                      <Col xs={24} xl={12}>
-                        <Card size="small" title="Theo trình độ">
+                        <Card title="Theo trình độ">
                           <DonutChart items={overview.data.byQualification} />
                         </Card>
                       </Col>
