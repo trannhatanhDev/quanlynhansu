@@ -15,3 +15,4 @@ apps/api/src/generated/
 docker/fonts/*
 !docker/fonts/README.md
 backups/
+scripts/deploy.config

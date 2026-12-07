@@ -40,7 +40,7 @@ fi
 cd "$ROOT"
 if [ "$SAFETY" -eq 1 ]; then
   echo "Sao lưu trạng thái hiện tại trước khi khôi phục..."
-  PREFIX=truoc-khoi-phuc "$ROOT/scripts/backup.sh" "$(dirname "$FOLDER")" 0 >/dev/null
+  PREFIX=truoc-khoi-phuc bash "$ROOT/scripts/backup.sh" "$(dirname "$FOLDER")" 0 >/dev/null
 fi
 
 echo "Tạm dừng API và web..."

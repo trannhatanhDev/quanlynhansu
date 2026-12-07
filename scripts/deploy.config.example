@@ -1,0 +1,10 @@
+# Cấu hình cho deploy.sh và pull-backup.sh. Chép thành scripts/deploy.config rồi sửa.
+# scripts/deploy.config không được commit. Không ghi mật khẩu vào đây: chỉ dùng khóa SSH.
+DEPLOY_HOST="qlns@<IP máy chủ>"
+DEPLOY_KEY="$HOME/.ssh/id_qlns_deploy"
+# Thư mục mã nguồn trên máy chủ, tính từ thư mục nhà của tài khoản SSH.
+DEPLOY_DIR="quanlynhansu"
+# Địa chỉ người dùng truy cập, để kiểm tra sau khi cập nhật.
+DEPLOY_URL="https://<tên miền>"
+# Nơi cất bản sao lưu tải từ máy chủ về (nên là ổ khác hoặc NAS, hạn chế người truy cập).
+BACKUP_PULL_DIR="/d/qlns-sao-luu-may-chu"

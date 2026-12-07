@@ -6,7 +6,7 @@ Dành cho người quản trị hệ thống. Ứng dụng chạy bằng Docker 
 
 - Windows hoặc Linux có Docker (Docker Desktop hoặc Docker Engine) và Docker Compose v2.
 - RAM từ 4 GB (LibreOffice chuyển PDF/A khá tốn bộ nhớ), ổ đĩa trống từ 20 GB và đủ chỗ cho bản sao lưu.
-- Chỉ đặt trong **mạng nội bộ hoặc VPN**; không mở ra internet.
+- Nên đặt trong **mạng nội bộ hoặc VPN**. Nếu bắt buộc mở ra internet (có tên miền) thì phải dùng HTTPS (mục 3) và làm đủ mục 7.
 - Font Times New Roman (văn bản hành chính) có bản quyền nên không nằm trong mã nguồn: chép các file `.ttf` vào `docker/fonts/` trước khi build (xem `docker/fonts/README.md`). Thiếu font, PDF/A dùng font thay thế.
 
 ## 2. Cài đặt lần đầu
@@ -45,28 +45,50 @@ Dành cho người quản trị hệ thống. Ứng dụng chạy bằng Docker 
 
 ## 3. HTTPS
 
-Container `web` chỉ phục vụ HTTP. Để dùng HTTPS, đặt một reverse proxy (nginx, Caddy, IIS…) phía trước, chuyển tiếp mọi đường dẫn tới `http://127.0.0.1:<WEB_PORT>` và giữ nguyên các header `Host`, `X-Forwarded-For`, `X-Forwarded-Proto`. Sau đó:
+Container `web` chỉ phục vụ HTTP. Máy chủ Linux có tên miền công khai dùng sẵn cấu hình Caddy (`docker-compose.prod.yml`, `deploy/Caddyfile`): Caddy tự xin và gia hạn chứng chỉ Let's Encrypt, chuyển HTTP sang HTTPS.
 
-- đặt `WEB_BIND=127.0.0.1`, `COOKIE_SECURE=true` trong `.env`;
-- áp dụng: `docker compose up -d api web`.
+1. Trỏ bản ghi A của tên miền về IP máy chủ; mở cổng 80 và 443 (ngoài ra chỉ mở cổng SSH).
+2. Thêm vào `.env`:
+   ```
+   APP_DOMAIN=<tên miền, không có https://>
+   COOKIE_SECURE=true
+   WEB_BIND=127.0.0.1
+   COMPOSE_FILE=docker-compose.yml:docker-compose.prod.yml
+   ```
+   `COMPOSE_FILE` làm cho mọi lệnh `docker compose` trong thư mục này (kể cả `restore.sh`) đều gồm cấu hình máy chủ thật.
+3. Dựng: `docker compose up -d --build mysql api web caddy`.
+4. Kiểm tra: `https://<tên miền>/api/health`. Nếu chưa có chứng chỉ, xem `docker compose logs caddy`.
 
-Cho phép tải lên tới 205 MB mỗi yêu cầu (tối đa 10 file, mỗi file 20 MB) trên reverse proxy.
+Chứng chỉ nằm ở volume `caddy_data`. Mạng nội bộ không có tên miền công khai thì dùng reverse proxy khác (nginx, IIS…) chuyển tiếp tới `http://127.0.0.1:<WEB_PORT>`, giữ các header `Host`, `X-Forwarded-For`, `X-Forwarded-Proto`, cho phép tải lên tới 205 MB, và đặt `COOKIE_SECURE=true`.
 
 ## 4. Cập nhật phiên bản
 
+### 4.1. Từ máy phát triển (khuyến nghị)
+
+Chuẩn bị một lần: chép `scripts/deploy.config.example` thành `scripts/deploy.config` và điền địa chỉ máy chủ, khóa SSH, tên miền. Khóa công khai tương ứng phải có trong `~/.ssh/authorized_keys` của tài khoản triển khai trên máy chủ (tài khoản thuộc nhóm `docker`).
+
+Mỗi lần cập nhật: commit mã, rồi mở **Git Bash** tại thư mục dự án và chạy:
+
 ```bash
-# 1. Sao lưu trước (mục 5)
-./scripts/backup.sh          # hoặc .\scripts\backup.ps1 trên Windows
-# 2. Lấy mã mới và dựng lại
-git pull
-docker compose up -d --build mysql api web
-# 3. Kiểm tra
-docker compose ps
-curl http://localhost:8080/api/health
-docker compose logs --tail 50 api      # thấy "Applying migration ..." nếu có migration mới
+bash scripts/deploy.sh
 ```
 
-- Migration chạy tự động và **không quay lui được**. Nếu bản mới lỗi, khôi phục bản sao lưu vừa tạo (mục 5) rồi `git checkout` về bản cũ và dựng lại.
+Script lần lượt: sao lưu máy chủ (`~/qlns-backups/truoc-cap-nhat-*`, giữ 10 bản), chép đúng các file đã commit, dựng lại, kiểm tra `/api/health`. Lỗi ở bước nào thì dừng ở đó. File `.env`, font trong `docker/fonts/` và dữ liệu trên máy chủ giữ nguyên; **file mã bị sửa tay trên máy chủ sẽ bị ghi đè**. Phiên bản đang chạy ghi trong file `DEPLOYED`.
+
+### 4.2. Cập nhật tay trên máy chủ
+
+```bash
+bash scripts/backup.sh                       # sao lưu trước
+# chép mã mới (git pull nếu máy chủ có kho git), rồi:
+docker compose up -d --build mysql api web   # thêm "caddy" nếu dùng HTTPS bằng Caddy
+curl http://localhost:8080/api/health
+docker compose logs --tail 50 api            # thấy "Applying migration ..." nếu có migration mới
+```
+
+### 4.3. Quay lại bản cũ
+
+- Migration chạy tự động và **không quay lui được**. Bản mới không thêm migration thì chỉ cần đưa lại mã cũ: `bash scripts/deploy.sh --ref <commit cũ>`.
+- Bản mới có migration thì đưa mã cũ lên **rồi** khôi phục bản `truoc-cap-nhat-*` vừa tạo (mục 5). Dữ liệu nhập sau thời điểm sao lưu sẽ mất.
 - Người đang dùng bị gián đoạn vài chục giây khi API khởi động lại: nên cập nhật ngoài giờ.
 
 ## 5. Sao lưu và khôi phục
@@ -75,8 +97,33 @@ Chi tiết ở [README.md](../README.md#sao-lưu-và-khôi-phục). Tóm tắt:
 
 - `scripts/backup.ps1` (Windows) hoặc `scripts/backup.sh` (Linux): sao lưu CSDL và file đính kèm cùng thời điểm, kèm mã SHA-256.
 - `scripts/restore.ps1` / `restore.sh`: khôi phục sau khi kiểm tra SHA-256, tự sao lưu trạng thái hiện tại trước.
-- Đặt lịch hằng ngày (Windows `schtasks`, Linux `cron`) và ghi ra **ổ khác hoặc NAS**, không để cùng ổ với dữ liệu.
-- **Thử khôi phục định kỳ** (mỗi quý) trên một máy thử.
+
+**Lịch hằng ngày trên máy chủ Linux** (chạy một lần, không cần sudo):
+
+```bash
+bash scripts/install-backup-cron.sh          # 02:00 mỗi ngày, giữ 30 bản trong ~/qlns-backups
+tail ~/qlns-backups/backup.log               # kiểm tra kết quả
+```
+
+**Chép sang nơi khác.** Bản sao lưu nằm cùng máy chủ sẽ mất theo nếu hỏng ổ hoặc bị xâm nhập. Trên máy phát triển hoặc máy lưu trữ (Git Bash), đặt `BACKUP_PULL_DIR` trong `scripts/deploy.config` rồi chạy:
+
+```bash
+bash scripts/pull-backup.sh                  # tải bản chưa có, kiểm tra SHA-256
+```
+
+Script báo cảnh báo nếu 2 ngày gần đây không có bản sao lưu mới, và không xóa bản đã tải (tự dọn khi cần). Muốn Windows tự chạy hằng ngày (máy phải đang bật, khóa SSH không đặt passphrase), sửa đường dẫn cho đúng rồi chạy:
+
+```powershell
+schtasks /Create /SC DAILY /ST 08:30 /TN "QLNS tai sao luu" /TR "'C:\Program Files\Git\bin\bash.exe' D:/quanlynhansu/scripts/pull-backup.sh"
+```
+
+**Khôi phục trên máy chủ** (thay toàn bộ dữ liệu hiện tại):
+
+```bash
+cd ~/quanlynhansu && bash scripts/restore.sh ~/qlns-backups/qlns-YYYYMMDD-HHMMSS
+```
+
+- **Thử khôi phục định kỳ** (mỗi quý) trên một máy thử, không thử trên máy chủ thật.
 - Cất riêng: file `.env`, font Times New Roman.
 
 ## 6. Giám sát và nhật ký
@@ -92,7 +139,8 @@ Chi tiết ở [README.md](../README.md#sao-lưu-và-khôi-phục). Tóm tắt:
 - [ ] `.env` có mật khẩu mạnh, không nằm trong git, quyền đọc hạn chế.
 - [ ] `SEED_DEMO_DATA=false`; không còn tài khoản mẫu (`truongphong`, `chuyenvien` mật khẩu mặc định).
 - [ ] Mọi tài khoản đã đổi mật khẩu lần đầu; có ít nhất hai tài khoản quản trị.
-- [ ] Chỉ truy cập trong mạng nội bộ/VPN; cổng MySQL không mở ra ngoài (mặc định chỉ lắng nghe `127.0.0.1`).
+- [ ] Ưu tiên chỉ truy cập trong mạng nội bộ/VPN. Nếu mở ra internet: tường lửa chỉ mở cổng SSH, 80, 443; SSH đăng nhập bằng khóa; cân nhắc giới hạn dải IP được truy cập.
+- [ ] Cổng MySQL không mở ra ngoài (mặc định chỉ lắng nghe `127.0.0.1`).
 - [ ] Dùng HTTPS nếu truy cập qua mạng; `COOKIE_SECURE=true`.
 - [ ] Phân quyền đúng: Chuyên viên chỉ thấy hồ sơ thuộc đơn vị phụ trách; quyền xem, sửa quy hoạch chỉ cấp cho người cần.
 - [ ] Đã đặt lịch sao lưu, bản sao lưu nằm ở nơi khác và được bảo vệ; đã thử khôi phục thành công.
@@ -112,6 +160,6 @@ Chi tiết ở [README.md](../README.md#sao-lưu-và-khôi-phục). Tóm tắt:
 
 ## 9. Giới hạn hiện tại
 
-- Chưa có email báo cáo cho Lãnh đạo (P6c) và quản lý quy hoạch đầy đủ theo nhiệm kỳ (P6b).
+- Chưa có email báo cáo cho Lãnh đạo (P6c).
 - Mục "Bổ nhiệm mới" mới là chỗ giữ chỗ.
 - Mẫu văn bản `samples/` là mẫu giả; nội dung và thể thức do đơn vị cung cấp.

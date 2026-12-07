@@ -8,3 +8,5 @@ apps/api/src/generated
 storage
 samples
 *.log
+backups
+scripts/deploy.config
