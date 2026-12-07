@@ -16,3 +16,5 @@ docker/fonts/*
 !docker/fonts/README.md
 backups/
 scripts/deploy.config
+# Cấu hình riêng của từng máy
+docker-compose.override.yml
