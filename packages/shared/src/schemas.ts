@@ -60,10 +60,22 @@ export const userPermissionsSchema = z.object({
   overrides: z.array(z.object({ code: z.string(), allow: z.boolean().nullable() })),
 });
 
+/** Đơn vị thuộc (khoa, phòng…) hoặc trực thuộc (trung tâm, trường có con dấu riêng…). */
+export const UNIT_TYPES = ['MEMBER', 'AFFILIATED'] as const;
+export type UnitType = (typeof UNIT_TYPES)[number];
+export const UNIT_TYPE_LABELS: Record<UnitType, string> = {
+  MEMBER: 'Đơn vị thuộc',
+  AFFILIATED: 'Đơn vị trực thuộc',
+};
+
 export const unitSchema = z.object({
   name: text(191),
   shortName: text(64),
   parentId: id.nullish().transform((v) => v ?? null),
+  type: z
+    .enum(UNIT_TYPES)
+    .nullish()
+    .transform((v) => v ?? null),
 });
 export const positionSchema = z.object({
   code: text(32),

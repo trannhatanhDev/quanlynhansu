@@ -1,4 +1,6 @@
 import {
+  UNIT_TYPES,
+  UNIT_TYPE_LABELS,
   VOTE_BASES,
   VOTE_BASE_LABELS,
   type MeetingTypeDto,
@@ -6,6 +8,7 @@ import {
   type PositionDto,
   type QualificationDto,
   type UnitDto,
+  type UnitType,
 } from '@qlns/shared';
 import {
   Button,
@@ -15,6 +18,7 @@ import {
   InputNumber,
   Modal,
   Popconfirm,
+  Radio,
   Select,
   Switch,
   Tag,
@@ -95,6 +99,11 @@ export function UnitsTab() {
         columns={[
           { title: 'Tên đơn vị', dataIndex: 'name' },
           { title: 'Tên viết tắt', dataIndex: 'shortName' },
+          {
+            title: 'Loại đơn vị',
+            dataIndex: 'type',
+            render: (type: UnitType | null) => (type ? UNIT_TYPE_LABELS[type] : '—'),
+          },
           { title: 'Đơn vị cấp trên', dataIndex: 'parentId', render: nameOf },
           {
             title: '',
@@ -125,6 +134,11 @@ export function UnitsTab() {
           initialValues={editing ?? {}}
           onClose={() => setEditing(undefined)}
         >
+          <Form.Item name="type" label="Loại đơn vị" rules={required}>
+            <Radio.Group
+              options={UNIT_TYPES.map((value) => ({ value, label: UNIT_TYPE_LABELS[value] }))}
+            />
+          </Form.Item>
           <Form.Item name="name" label="Tên đơn vị" rules={required}>
             <Input />
           </Form.Item>

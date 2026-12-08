@@ -230,11 +230,17 @@ model UserUnit {
 // Danh mục, hồ sơ nhân sự
 // ---------------------------------------------------------------------------
 
+enum UnitType {
+  MEMBER
+  AFFILIATED
+}
+
 model Unit {
   id        Int       @id @default(autoincrement())
   name      String    @db.VarChar(191)
   shortName String    @map("short_name") @db.VarChar(64)
   parentId  Int?      @map("parent_id")
+  type      UnitType?
   createdAt DateTime  @default(now()) @map("created_at")
   updatedAt DateTime  @updatedAt @map("updated_at")
   deletedAt DateTime? @map("deleted_at")

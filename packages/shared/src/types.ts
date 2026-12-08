@@ -6,6 +6,7 @@ import type {
   GENDERS,
   RatingCode,
   PoliticalTheoryCode,
+  UnitType,
 } from './schemas.js';
 
 export interface CurrentUser {
@@ -22,6 +23,7 @@ export interface UnitDto {
   name: string;
   shortName: string;
   parentId: number | null;
+  type: UnitType | null;
 }
 
 export interface PositionDto {

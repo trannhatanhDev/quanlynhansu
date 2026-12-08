@@ -7,7 +7,7 @@ import { actorOf, idParam, type AppContext } from '../../lib/context.js';
 import { requirePermission } from '../../middleware/auth.js';
 import { expandUnits } from '../auth/access.js';
 
-const unitSelect = { id: true, name: true, shortName: true, parentId: true } as const;
+const unitSelect = { id: true, name: true, shortName: true, parentId: true, type: true } as const;
 const positionSelect = { id: true, code: true, name: true, active: true } as const;
 const notFound = () => new AppError(404, 'NOT_FOUND', 'Không tìm thấy dữ liệu.');
 

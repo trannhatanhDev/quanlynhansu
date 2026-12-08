@@ -1668,6 +1668,28 @@ describe('bước 6–8: quyết định tạo lần bổ nhiệm mới', () => 
   });
 });
 
+describe('phân loại đơn vị', () => {
+  it('lưu đơn vị thuộc hoặc trực thuộc, từ chối giá trị lạ', async () => {
+    const body = { name: 'Trung tâm Phân Loại', shortName: 'TTPL' };
+    await admin
+      .post('/api/units')
+      .send({ ...body, type: 'KHAC' })
+      .expect(400);
+    const created = await admin
+      .post('/api/units')
+      .send({ ...body, type: 'AFFILIATED' })
+      .expect(201);
+    expect(created.body.type).toBe('AFFILIATED');
+    await admin
+      .put(`/api/units/${created.body.id}`)
+      .send({ ...body, type: 'MEMBER' })
+      .expect(200);
+    const list = (await admin.get('/api/units').expect(200)).body;
+    expect(list.find((u: { id: number }) => u.id === created.body.id).type).toBe('MEMBER');
+    await admin.delete(`/api/units/${created.body.id}`).expect(204);
+  });
+});
+
 describe('lọc danh sách bổ nhiệm lại theo năm hết nhiệm kỳ', () => {
   it('chỉ trả lần bổ nhiệm hết hạn trong năm đã chọn', async () => {
     const body = personBody('000000009890', ids.faculty, 'Người Lọc Theo Năm');
