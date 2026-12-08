@@ -7,10 +7,10 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter } from 'react-router';
 import { App } from './App';
-import '@fontsource/be-vietnam-pro/400.css';
-import '@fontsource/be-vietnam-pro/500.css';
-import '@fontsource/be-vietnam-pro/600.css';
-import '@fontsource/be-vietnam-pro/700.css';
+import '@fontsource/roboto/400.css';
+import '@fontsource/roboto/500.css';
+import '@fontsource/roboto/600.css';
+import '@fontsource/roboto/700.css';
 import './styles.css';
 
 dayjs.locale('vi');
@@ -32,7 +32,7 @@ createRoot(document.getElementById('root')!).render(
           colorBorderSecondary: '#eef0f6',
           borderRadius: 8,
           borderRadiusLG: 10,
-          fontFamily: "'Be Vietnam Pro', system-ui, sans-serif",
+          fontFamily: "'Roboto', system-ui, sans-serif",
         },
         components: {
           Table: { headerBg: '#ecf2fd', headerSplitColor: 'transparent' },

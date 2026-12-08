@@ -9,7 +9,7 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
-    "@fontsource/be-vietnam-pro": "^5.3.1",
+    "@fontsource/roboto": "^5.3.1",
     "@qlns/shared": "workspace:*",
     "@tanstack/react-query": "^5.108.5",
     "antd": "^6.7.2",
