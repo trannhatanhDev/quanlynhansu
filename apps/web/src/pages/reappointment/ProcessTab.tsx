@@ -99,7 +99,7 @@ function StopModal({ caseData, onClose }: { caseData: CaseDto; onClose: () => vo
   );
   return (
     <ReasonModal
-      title="Dừng hồ sơ"
+      title="Tạm dừng / Hoàn thành"
       loading={stop.isPending}
       onCancel={onClose}
       onSubmit={(reason) => stop.mutate(reason)}
@@ -215,8 +215,8 @@ export function ProcessTab({ detail }: { detail: ReappointmentDetail }) {
                 {current.status === 'SUSPENDED' && (
                   <Button onClick={() => setResuming(true)}>Mở tiếp</Button>
                 )}
-                <Button danger onClick={() => setStopping(true)}>
-                  Dừng hồ sơ
+                <Button color="green" variant="solid" onClick={() => setStopping(true)}>
+                  Tạm dừng / Hoàn thành
                 </Button>
               </Flex>
             )}
