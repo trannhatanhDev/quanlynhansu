@@ -2,6 +2,7 @@
 import {
   DECISION_STEP,
   LAST_AVAILABLE_STEP,
+  OUTPUT_MISSING_WARNING,
   REAPPOINT_STEPS,
   type CaseStatusCode,
   type StepResult,
@@ -109,7 +110,7 @@ export function completionWarnings(step: StepState, steps: StepState[] = []): st
     warnings.push('Chưa ghi kết quả đồng ý hay không đồng ý.');
   }
   if (!step.output.number || !step.output.date) {
-    warnings.push('Chưa ghi số và ngày văn bản đã phát hành.');
+    warnings.push(OUTPUT_MISSING_WARNING);
   }
   const meetings = step.meetings;
   if (step.stepNo === 5 && meetings) {

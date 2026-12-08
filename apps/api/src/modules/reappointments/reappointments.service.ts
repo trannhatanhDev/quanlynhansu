@@ -2,6 +2,7 @@ import {
   DECISION_STEP,
   REAPPOINT_STEPS,
   type CaseDto,
+  type CompleteCaseInput,
   type NewTermInput,
   type ReappointmentDetail,
   type ReappointmentQuery,
@@ -596,44 +597,86 @@ export async function completeStep(
   stepNo: number,
   confirmation: { confirm: boolean; note: string; appointConfirm?: boolean },
 ) {
+  await prisma.$transaction((tx) => finishStep(tx, actor, caseId, stepNo, confirmation));
+}
+
+async function finishStep(
+  tx: Db,
+  actor: Actor,
+  caseId: number,
+  stepNo: number,
+  confirmation: { confirm: boolean; note: string; appointConfirm?: boolean },
+) {
+  const { row, states, stepId } = await loadCase(tx, actor, caseId);
+  assertCanComplete(row.status, states, stepNo, confirmation);
+  let createdAppointmentId: number | null = null;
+  if (stepNo === DECISION_STEP) {
+    createdAppointmentId = await appointFromDecision(
+      tx,
+      row,
+      states.find((s) => s.stepNo === stepNo)!,
+      confirmation.appointConfirm === true,
+    );
+  }
+  const warnings = completionWarnings(
+    states.find((s) => s.stepNo === stepNo)!,
+    states,
+  );
+  await tx.caseStep.update({
+    where: { id: stepId(stepNo) },
+    data: {
+      status: 'COMPLETED',
+      doneById: actor.userId,
+      doneAt: new Date(),
+      needsReview: false,
+      note: warnings.length ? confirmation.note : null,
+    },
+  });
+  await refreshCurrentStep(tx, caseId);
+  if (createdAppointmentId !== null) {
+    await tx.case.update({
+      where: { id: caseId },
+      data: { status: 'COMPLETED', resultAppointmentId: createdAppointmentId },
+    });
+  }
+  await log(tx, actor, 'step_complete', caseId, {
+    stepNo,
+    warnings,
+    note: confirmation.note,
+    ...(createdAppointmentId !== null && { appointmentId: createdAppointmentId }),
+  });
+}
+
+/** "Hoàn thành hồ sơ": ghi quyết định, nhiệm kỳ mới rồi hoàn thành bước 8 trong cùng giao dịch. */
+export async function completeCase(
+  prisma: PrismaClient,
+  actor: Actor,
+  caseId: number,
+  input: CompleteCaseInput,
+) {
   await prisma.$transaction(async (tx) => {
     const { row, states, stepId } = await loadCase(tx, actor, caseId);
-    assertCanComplete(row.status, states, stepNo, confirmation);
-    let createdAppointmentId: number | null = null;
-    if (stepNo === DECISION_STEP) {
-      createdAppointmentId = await appointFromDecision(
-        tx,
-        row,
-        states.find((s) => s.stepNo === stepNo)!,
-        confirmation.appointConfirm === true,
-      );
-    }
-    const warnings = completionWarnings(
-      states.find((s) => s.stepNo === stepNo)!,
-      states,
-    );
+    assertEditable(row.status, states, DECISION_STEP);
     await tx.caseStep.update({
-      where: { id: stepId(stepNo) },
+      where: { id: stepId(DECISION_STEP) },
       data: {
-        status: 'COMPLETED',
-        doneById: actor.userId,
-        doneAt: new Date(),
-        needsReview: false,
-        note: warnings.length ? confirmation.note : null,
+        outputNumber: input.number,
+        outputSymbol: input.symbol,
+        outputDate: toDate(input.date),
       },
     });
-    await refreshCurrentStep(tx, caseId);
-    if (createdAppointmentId !== null) {
-      await tx.case.update({
-        where: { id: caseId },
-        data: { status: 'COMPLETED', resultAppointmentId: createdAppointmentId },
-      });
-    }
-    await log(tx, actor, 'step_complete', caseId, {
-      stepNo,
-      warnings,
-      note: confirmation.note,
-      ...(createdAppointmentId !== null && { appointmentId: createdAppointmentId }),
+    await tx.case.update({
+      where: { id: caseId },
+      data: {
+        newTermYears: input.termYears,
+        newEndDate: toDate(input.endDate),
+        newTermLabel: input.termLabel,
+      },
+    });
+    await finishStep(tx, actor, caseId, DECISION_STEP, {
+      confirm: input.note !== '',
+      note: input.note,
+      appointConfirm: input.appointConfirm,
     });
   });
 }

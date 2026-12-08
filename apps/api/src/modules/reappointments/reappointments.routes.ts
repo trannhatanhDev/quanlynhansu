@@ -1,4 +1,5 @@
 import {
+  completeCaseSchema,
   completeStepSchema,
   openCaseSchema,
   reappointmentQuerySchema,
@@ -105,6 +106,12 @@ export function reappointmentRoutes({ prisma, storageDir }: AppContext): Router 
     const { caseId, stepNo } = ids(req);
     const { reason } = reasonSchema.parse(req.body);
     await service.reopenStep(prisma, actorOf(req), caseId, stepNo, reason);
+    res.status(204).end();
+  });
+
+  router.post('/cases/:caseId/complete', process, async (req, res) => {
+    const input = completeCaseSchema.parse(req.body);
+    await service.completeCase(prisma, actorOf(req), idParam(req.params.caseId), input);
     res.status(204).end();
   });
 

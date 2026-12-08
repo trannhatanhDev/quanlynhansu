@@ -78,6 +78,7 @@ Quy tắc chung:
 - Tick Hoàn thành bước 8 (bắt buộc đã nhập số, ngày quyết định) → tự tạo bản ghi bổ nhiệm mới trong lịch sử, cập nhật ngày hết nhiệm kỳ. Còn bước 1–7 chưa hoàn thành thì cảnh báo, ghi lý do; có bước ghi "không đồng ý" thì chặn. Sau khi đóng quy trình vẫn bổ sung được các bước còn thiếu và minh chứng.
   - Ngày bắt đầu nhiệm kỳ mới lấy theo **ngày quyết định**; ở bước 8 nhập thời hạn (mặc định 5 năm), ngày hết nhiệm kỳ (gợi ý = ngày quyết định + thời hạn), nhiệm kỳ (ví dụ 2027-2032). Giữ cờ kiêm nhiệm của lần cũ.
   - Trước khi hoàn thành có **hộp thoại xác nhận** nêu rõ lần bổ nhiệm sẽ kết thúc và lần mới sẽ tạo. Lần cũ chuyển "đã kết thúc", quy trình đóng ("hoàn thành").
+  - Nút **"Tạm dừng / Hoàn thành"** có lựa chọn "Hoàn thành hồ sơ" (quyền xử lý): bắt buộc nhập số, ngày quyết định, thời hạn, ngày hết nhiệm kỳ rồi hoàn thành bước 8 theo đúng các quy tắc trên. Hồ sơ đang tạm dừng phải mở tiếp trước.
   - Chỉ **ADMIN** mở lại bước 8 đã hoàn thành; việc này hoàn tác lần bổ nhiệm vừa tạo (xoá mềm), khôi phục lần cũ và mở lại quy trình.
   - Bước 7 và 8 có kết quả đồng ý / không đồng ý của cấp trên như bước 3, 4. Bước 6 không có văn bản đầu vào: ý kiến Đảng ủy được upload làm minh chứng, số và ngày ghi ở đầu vào bước 7.
 

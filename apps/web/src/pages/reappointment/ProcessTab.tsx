@@ -17,7 +17,6 @@ import {
   Form,
   Input,
   Modal,
-  Radio,
   Select,
   Steps,
   Tag,
@@ -26,6 +25,7 @@ import { useState } from 'react';
 import { api } from '../../api/client';
 import { useCan, useSave } from '../../api/hooks';
 import { DateField } from '../../components/fields';
+import { CloseCaseModal } from './CloseCaseModal';
 import { ReasonModal } from './ReasonModal';
 import { StepPanel } from './StepPanel';
 import { DataTable } from '../../components/DataTable';
@@ -89,38 +89,6 @@ function CaseView({
 const isIncomplete = (c: CaseDto) =>
   c.status === 'COMPLETED' && c.steps.some((s) => s.status !== 'COMPLETED' || s.files.length === 0);
 
-function StopModal({ caseData, onClose }: { caseData: CaseDto; onClose: () => void }) {
-  const [mode, setMode] = useState<'SUSPEND' | 'TERMINATE'>(
-    caseData.status === 'SUSPENDED' ? 'TERMINATE' : 'SUSPEND',
-  );
-  const stop = useSave(
-    (reason: string) => api.post(`/reappointments/cases/${caseData.id}/stop`, { mode, reason }),
-    { success: 'Đã dừng hồ sơ.', invalidate: INVALIDATE, onDone: onClose },
-  );
-  return (
-    <ReasonModal
-      title="Tạm dừng / Hoàn thành"
-      loading={stop.isPending}
-      onCancel={onClose}
-      onSubmit={(reason) => stop.mutate(reason)}
-    >
-      <Radio.Group
-        style={{ marginBottom: 12 }}
-        value={mode}
-        onChange={(e) => setMode(e.target.value)}
-        options={[
-          {
-            value: 'SUSPEND',
-            label: 'Tạm dừng (mở tiếp được)',
-            disabled: caseData.status === 'SUSPENDED',
-          },
-          { value: 'TERMINATE', label: 'Kết thúc hồ sơ' },
-        ]}
-      />
-    </ReasonModal>
-  );
-}
-
 function SuspensionModal({
   appointmentId,
   suspension,
@@ -178,7 +146,7 @@ function SuspensionModal({
 export function ProcessTab({ detail }: { detail: ReappointmentDetail }) {
   const can = useCan();
   const [opening, setOpening] = useState(false);
-  const [stopping, setStopping] = useState(false);
+  const [closing, setClosing] = useState(false);
   const [resuming, setResuming] = useState(false);
   // undefined: đóng; null: thêm mới
   const [suspension, setSuspension] = useState<SuspensionDto | null | undefined>();
@@ -210,12 +178,12 @@ export function ProcessTab({ detail }: { detail: ReappointmentDetail }) {
             <span>
               Bước 1 phải xong trước ngày <b>{formatVietnameseDate(current.notifyDue)}</b>
             </span>
-            {stopper && (
+            {(stopper || (processor && current.status === 'IN_PROGRESS')) && (
               <Flex gap={8}>
-                {current.status === 'SUSPENDED' && (
+                {stopper && current.status === 'SUSPENDED' && (
                   <Button onClick={() => setResuming(true)}>Mở tiếp</Button>
                 )}
-                <Button color="green" variant="solid" onClick={() => setStopping(true)}>
+                <Button color="green" variant="solid" onClick={() => setClosing(true)}>
                   Tạm dừng / Hoàn thành
                 </Button>
               </Flex>
@@ -309,7 +277,15 @@ export function ProcessTab({ detail }: { detail: ReappointmentDetail }) {
           ))}
         </ReasonModal>
       )}
-      {stopping && current && <StopModal caseData={current} onClose={() => setStopping(false)} />}
+      {closing && current && (
+        <CloseCaseModal
+          detail={detail}
+          caseData={current}
+          canStop={stopper}
+          canComplete={processor}
+          onClose={() => setClosing(false)}
+        />
+      )}
       {resuming && (
         <ReasonModal
           title="Mở tiếp hồ sơ"

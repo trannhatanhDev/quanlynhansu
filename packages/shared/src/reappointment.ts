@@ -113,6 +113,16 @@ export const completeStepSchema = z.object({
   confirm: z.boolean().default(false),
   note: z.string().trim().max(2000).default(''),
 });
+/** "Hoàn thành hồ sơ": hoàn thành bước 8 trong một lần, nhập đủ quyết định và nhiệm kỳ mới. */
+export const completeCaseSchema = stepOutputSchema.extend(newTermSchema.shape).extend({
+  appointConfirm: z.boolean().default(false),
+  note: z.string().trim().max(2000).default(''),
+});
+export type CompleteCaseInput = z.infer<typeof completeCaseSchema>;
+
+/** Cảnh báo khi bước chưa có số, ngày phát hành. */
+export const OUTPUT_MISSING_WARNING = 'Chưa ghi số và ngày văn bản đã phát hành.';
+
 export const reasonSchema = z.object({ reason });
 export const stopCaseSchema = z.object({ mode: z.enum(['SUSPEND', 'TERMINATE']), reason });
 export const openCaseSchema = z.object({ note: z.string().trim().max(2000).default('') });

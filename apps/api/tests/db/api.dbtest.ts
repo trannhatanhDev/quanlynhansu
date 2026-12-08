@@ -1669,6 +1669,73 @@ describe('bước 6–8: quyết định tạo lần bổ nhiệm mới', () => 
   });
 });
 
+describe('hoàn thành hồ sơ từ hộp thoại', () => {
+  const body = {
+    number: '45',
+    symbol: 'QĐ-ĐHSP',
+    date: '2026-12-02',
+    termYears: 5,
+    endDate: '2031-12-02',
+    termLabel: '2026-2031',
+    note: 'Bổ sung hồ sơ sau',
+    appointConfirm: true,
+  };
+
+  it('bắt buộc đủ thông tin; tạo nhiệm kỳ mới, đóng quy trình, tick bước 8', async () => {
+    const created = await specialist
+      .post('/api/persons')
+      .send(personBody('000000009880', ids.faculty, 'Người Hoàn Thành'))
+      .expect(201);
+    const appointmentId = created.body.appointments[0].id;
+    const caseId = (
+      await specialist
+        .post(`/api/reappointments/appointments/${appointmentId}/open`)
+        .send({ note: 'thử' })
+        .expect(201)
+    ).body.id;
+    const url = `/api/reappointments/cases/${caseId}/complete`;
+    for (const key of ['number', 'date', 'termYears', 'endDate']) {
+      await specialist
+        .post(url)
+        .send({ ...body, [key]: undefined })
+        .expect(400);
+    }
+    await manager.post(url).send(body).expect(403);
+    await specialist
+      .post(url)
+      .send({ ...body, note: '' })
+      .expect(409);
+    await specialist
+      .post(url)
+      .send({ ...body, appointConfirm: false })
+      .expect(409);
+    // Bị từ chối thì không để lại dữ liệu dở dang.
+    expect(await prisma.case.findUniqueOrThrow({ where: { id: caseId } })).toMatchObject({
+      status: 'IN_PROGRESS',
+      newTermYears: null,
+    });
+
+    await specialist.post(url).send(body).expect(204);
+    const person = await specialist.get(`/api/persons/${created.body.id}`).expect(200);
+    expect(person.body.appointments).toHaveLength(2);
+    expect(
+      person.body.appointments.find((a: { id: number }) => a.id !== appointmentId),
+    ).toMatchObject({
+      status: 'ACTIVE',
+      startDate: '2026-12-02',
+      endDate: '2031-12-02',
+      decisionNo: '45',
+    });
+    const detail = (
+      await specialist.get(`/api/reappointments/appointments/${appointmentId}`).expect(200)
+    ).body;
+    expect(detail.current).toBeNull();
+    expect(detail.previous[0].status).toBe('COMPLETED');
+    expect(detail.previous[0].steps[7].status).toBe('COMPLETED');
+    await specialist.post(url).send(body).expect(409);
+  });
+});
+
 describe('dashboard, cảnh báo, thông báo, timeline', () => {
   const dayShift = (days: number) => {
     const date = new Date(`${new Date().toISOString().slice(0, 10)}T00:00:00Z`);
