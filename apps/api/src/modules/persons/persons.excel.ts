@@ -20,6 +20,8 @@ import {
   buildLookup,
   looseLabel,
   normalizeLabel,
+  suggestRetirementDate,
+  type RetirementRoadmap,
 } from '@qlns/shared';
 import ExcelJS from 'exceljs';
 import type { Prisma, PrismaClient } from '../../generated/prisma/client.js';
@@ -27,7 +29,12 @@ import { AppError } from '../../lib/app-error.js';
 import { audit } from '../../lib/audit.js';
 import { inScope, type Actor } from '../../lib/context.js';
 import { todayIso, toIso, toIsoOrNull } from '../../lib/date.js';
-import { addAppointment, buildWhere, createPersonRecord } from './persons.service.js';
+import {
+  addAppointment,
+  buildWhere,
+  createPersonRecord,
+  retirementRoadmap,
+} from './persons.service.js';
 
 export const MAX_IMPORT_ROWS = 2000;
 const SHEET = 'Hồ sơ';
@@ -162,6 +169,7 @@ export async function buildTemplate(prisma: PrismaClient): Promise<Buffer> {
       'Đơn vị ghi tên viết tắt hoặc tên đầy đủ, chức vụ ghi mã hoặc tên (xem sheet "Danh mục").',
       'Bỏ trống "Đơn vị bổ nhiệm": lấy đơn vị công tác. Bỏ trống "Số năm nhiệm kỳ": 5 năm.',
       'Bỏ trống "Ngày hết nhiệm kỳ": ngày bổ nhiệm cộng số năm nhiệm kỳ.',
+      'Ngày nghỉ hưu: để trống thì hệ thống tự tính theo ngày sinh và giới tính (Nam, Nữ).',
       'Trình độ: chọn trong sheet "Danh mục" hoặc để trống.',
       'Giới tính: Nam, Nữ hoặc Khác. Kiêm nhiệm: Có hoặc Không.',
       'Ba cột xếp loại (năm ghi trên tiêu đề): HTXSNV, HTTNV, HTNV, KHTNV (hoặc ghi đủ tên) hoặc để trống.',
@@ -268,6 +276,7 @@ interface Catalog {
   positions: Map<string, number>;
   /** Khoá đã bỏ dấu chấm, khoảng trắng -> tên trong danh mục. */
   qualifications: Map<string, string>;
+  retirement: RetirementRoadmap;
 }
 
 const key = (value: string) => value.toLocaleLowerCase('vi');
@@ -360,7 +369,14 @@ function parseRow(raw: RawRow, catalog: Catalog): ParsedRow {
     dob: raw.dob || null,
     unitId,
     qualifications: qualification ?? null,
-    retirementDate: raw.retirementDate || null,
+    // Bỏ trống thì tính như gợi ý trên form; đã ghi thì giữ nguyên.
+    retirementDate:
+      raw.retirementDate ||
+      suggestRetirementDate(
+        raw.dob,
+        gender as Parameters<typeof suggestRetirementDate>[1],
+        catalog.retirement,
+      ),
   });
   const appointment = holds
     ? appointmentSchema.safeParse({
@@ -457,6 +473,7 @@ export async function importPersons(
       (p) => p.name,
     ),
     qualifications: new Map(qualifications.map((q) => [looseLabel(q.name), q.name])),
+    retirement: await retirementRoadmap(prisma),
   };
 
   const rows: ImportRowResult[] = [];

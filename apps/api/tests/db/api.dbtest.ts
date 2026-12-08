@@ -1,3 +1,4 @@
+import { suggestRetirementDate } from '@qlns/shared';
 import { readFileSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -430,6 +431,13 @@ describe('Excel', () => {
     });
     expect(person.appointments.map((a) => a.status)).toEqual(['ENDED', 'ACTIVE']);
     expect(person.appointments[1]?.endDate.toISOString().slice(0, 10)).toBe('2027-01-10');
+    // Ô ngày nghỉ hưu để trống thì tính theo ngày sinh và giới tính.
+    const gender = person.gender;
+    const dob = person.dob?.toISOString().slice(0, 10) ?? '';
+    expect(person.retirementDate?.toISOString().slice(0, 10) ?? null).toBe(
+      suggestRetirementDate(dob, gender),
+    );
+    expect(person.retirementDate).not.toBeNull();
     const again = await post(true).expect(200);
     expect(again.body).toMatchObject({ created: 0, appointmentsAdded: 0, failed: 5 });
   });

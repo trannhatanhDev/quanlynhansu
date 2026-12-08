@@ -1,13 +1,15 @@
-import type {
-  AppointmentDto,
-  AppointmentInput,
-  PersonDetail,
-  PersonInput,
-  PersonList,
-  PersonListItem,
-  PersonQuery,
-  PlanningInput,
-  RatingCode,
+import {
+  DEFAULT_RETIREMENT_ROADMAP,
+  type RetirementRoadmap,
+  type AppointmentDto,
+  type AppointmentInput,
+  type PersonDetail,
+  type PersonInput,
+  type PersonList,
+  type PersonListItem,
+  type PersonQuery,
+  type PlanningInput,
+  type RatingCode,
 } from '@qlns/shared';
 import type { Prisma, PrismaClient } from '../../generated/prisma/client.js';
 import { AppError } from '../../lib/app-error.js';
@@ -247,6 +249,11 @@ const personData = (input: PersonInput) => ({
   informatics: input.informatics,
   stateManagement: input.stateManagement,
 });
+
+export async function retirementRoadmap(db: Db): Promise<RetirementRoadmap> {
+  const row = await db.setting.findUnique({ where: { key: 'retirement.age_roadmap' } });
+  return (row?.value ?? DEFAULT_RETIREMENT_ROADMAP) as unknown as RetirementRoadmap;
+}
 
 /** Ghi xếp loại của các năm được gửi lên; rating null thì xoá xếp loại năm đó. */
 async function saveRatings(db: Db, personId: number, ratings: PersonInput['ratings']) {

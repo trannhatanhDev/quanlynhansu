@@ -1,12 +1,10 @@
 import {
   appointmentSchema,
-  DEFAULT_RETIREMENT_ROADMAP,
   createPersonSchema,
   ratingEntrySchema,
   personQuerySchema,
   personSchema,
   suggestRetirementDate,
-  type RetirementRoadmap,
 } from '@qlns/shared';
 import { Router, type Response } from 'express';
 import { AppError } from '../../lib/app-error.js';
@@ -64,8 +62,7 @@ export function personRoutes({ prisma }: AppContext): Router {
     const gender = ['MALE', 'FEMALE', 'OTHER'].includes(String(req.query.gender))
       ? (req.query.gender as 'MALE' | 'FEMALE' | 'OTHER')
       : null;
-    const row = await prisma.setting.findUnique({ where: { key: 'retirement.age_roadmap' } });
-    const roadmap = (row?.value ?? DEFAULT_RETIREMENT_ROADMAP) as RetirementRoadmap;
+    const roadmap = await service.retirementRoadmap(prisma);
     res.json({ date: suggestRetirementDate(String(req.query.dob ?? ''), gender, roadmap) });
   });
 
