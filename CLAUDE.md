@@ -221,7 +221,7 @@ Không xóa cứng; dùng `deleted_at`.
 - Nhật ký hệ thống (Quản trị → Nhật ký hệ thống, quyền `audit:view` mặc định chỉ ADMIN): chỉ đọc, lọc theo hành động, đối tượng, ngày, xuất Excel (việc xuất cũng được ghi). Mật khẩu, mã băm, token, số CCCD bị che tự động ở mọi bản ghi. Sao lưu, khôi phục bằng `scripts/`; hướng dẫn triển khai ở `docs/TRIEN-KHAI.md`.
 
 ### 8.1. Phân quyền
-Vai trò: `ADMIN` (quản trị hệ thống), `MANAGER` (Lãnh đạo), `SPECIALIST` (Chuyên viên quản lý nhân sự).
+Vai trò: `ADMIN` (hiển thị "Quản trị"), `MANAGER` ("Lãnh đạo"), `SPECIALIST` ("Chuyên viên").
 
 ADMIN: tạo, sửa, khóa tài khoản; đặt lại mật khẩu; gán vai trò, đơn vị phụ trách và quyền. Mỗi vai trò có bộ quyền mặc định, ADMIN chỉnh thêm/bớt cho từng người trên bảng tích chọn (chức năng × thao tác).
 
