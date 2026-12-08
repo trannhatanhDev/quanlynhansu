@@ -8,19 +8,7 @@ import {
   type ReappointmentDetail,
   type SuspensionDto,
 } from '@qlns/shared';
-import {
-  Alert,
-  Button,
-  Card,
-  Collapse,
-  Flex,
-  Form,
-  Input,
-  Modal,
-  Select,
-  Steps,
-  Tag,
-} from 'antd';
+import { Alert, Button, Card, Collapse, Flex, Form, Input, Modal, Select, Steps, Tag } from 'antd';
 import { useState } from 'react';
 import { api } from '../../api/client';
 import { useCan, useSave } from '../../api/hooks';

@@ -116,9 +116,6 @@ export const toDetail = (actor: Actor, p: PersonRow): PersonDetail => ({
   partyJoinDate: toIsoOrNull(p.partyJoinDate),
   partyOfficialDate: toIsoOrNull(p.partyOfficialDate),
   politicalTheory: p.politicalTheory,
-  foreignLanguage: p.foreignLanguage,
-  informatics: p.informatics,
-  stateManagement: p.stateManagement,
   ratings: p.ratings.map((r) => ({ year: r.year, rating: r.rating })),
   deactivated: !!p.deactivatedAt,
   inEditScope: inScope(actor, p.unitId),
@@ -253,9 +250,6 @@ const personData = (input: PersonInput) => ({
   partyJoinDate: input.partyMember ? toDateOrNull(input.partyJoinDate) : null,
   partyOfficialDate: input.partyMember ? toDateOrNull(input.partyOfficialDate) : null,
   politicalTheory: input.politicalTheory,
-  foreignLanguage: input.foreignLanguage,
-  informatics: input.informatics,
-  stateManagement: input.stateManagement,
 });
 
 export async function retirementRoadmap(db: Db): Promise<RetirementRoadmap> {

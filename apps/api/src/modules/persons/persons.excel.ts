@@ -69,9 +69,6 @@ const COLUMNS = [
   { key: 'partyJoinDate', header: 'Ngày vào Đảng', width: 16 },
   { key: 'partyOfficialDate', header: 'Ngày chính thức', width: 17 },
   { key: 'politicalTheory', header: 'Lý luận chính trị', width: 18 },
-  { key: 'foreignLanguage', header: 'Ngoại ngữ', width: 22 },
-  { key: 'informatics', header: 'Tin học', width: 22 },
-  { key: 'stateManagement', header: 'Quản lý nhà nước', width: 26 },
 ] as const;
 type ColumnKey = (typeof COLUMNS)[number]['key'];
 
@@ -88,9 +85,6 @@ const OPTIONAL_KEYS: ColumnKey[] = [
   'partyJoinDate',
   'partyOfficialDate',
   'politicalTheory',
-  'foreignLanguage',
-  'informatics',
-  'stateManagement',
 ];
 /** Để trống hết các cột này: chỉ tạo hồ sơ viên chức, không có lần bổ nhiệm. */
 const APPOINTMENT_KEYS: ColumnKey[] = [
@@ -357,9 +351,6 @@ function parseRow(raw: RawRow, catalog: Catalog): ParsedRow {
     partyJoinDate: raw.partyJoinDate || null,
     partyOfficialDate: raw.partyOfficialDate || null,
     politicalTheory: politicalTheory ?? null,
-    foreignLanguage: raw.foreignLanguage || null,
-    informatics: raw.informatics || null,
-    stateManagement: raw.stateManagement || null,
     jobCode: raw.jobCode || null,
     jobTitle: raw.jobTitle || null,
     ratings,
@@ -560,9 +551,6 @@ export async function exportPersons(
       partyJoinDate: date(p.partyJoinDate),
       partyOfficialDate: date(p.partyOfficialDate),
       politicalTheory: p.politicalTheory ? POLITICAL_THEORY_LABELS[p.politicalTheory] : '',
-      foreignLanguage: p.foreignLanguage ?? '',
-      informatics: p.informatics ?? '',
-      stateManagement: p.stateManagement ?? '',
       ...Object.fromEntries(
         RATING_KEYS.map((column, i) => [
           column,

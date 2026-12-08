@@ -129,9 +129,6 @@ export interface PersonDetail {
   partyJoinDate: string | null;
   partyOfficialDate: string | null;
   politicalTheory: PoliticalTheoryCode | null;
-  foreignLanguage: string | null;
-  informatics: string | null;
-  stateManagement: string | null;
   ratings: { year: number; rating: RatingCode }[];
   deactivated: boolean;
   /** Người đang đăng nhập có phụ trách đơn vị công tác chính hay không. */

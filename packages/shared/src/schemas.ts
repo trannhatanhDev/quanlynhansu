@@ -212,9 +212,6 @@ export const personSchema = z
       .enum(POLITICAL_THEORIES)
       .nullish()
       .transform((v) => v ?? null),
-    foreignLanguage: optionalText(191),
-    informatics: optionalText(191),
-    stateManagement: optionalText(191),
     /** Xếp loại theo năm; rating null = xoá xếp loại của năm đó. */
     ratings: z
       .array(

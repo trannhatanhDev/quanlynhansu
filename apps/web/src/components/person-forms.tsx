@@ -133,33 +133,6 @@ export function PersonFields({ prefix = [] }: { prefix?: string[] }) {
           />
         </Form.Item>
       </Col>
-      <Col xs={24} md={8}>
-        <Form.Item
-          name={path(prefix, 'foreignLanguage')}
-          label="Ngoại ngữ"
-          extra="Ví dụ: Tiếng Anh B2"
-        >
-          <Input maxLength={191} autoComplete="off" />
-        </Form.Item>
-      </Col>
-      <Col xs={24} md={8}>
-        <Form.Item
-          name={path(prefix, 'informatics')}
-          label="Tin học"
-          extra="Ví dụ: Ứng dụng CNTT cơ bản"
-        >
-          <Input maxLength={191} autoComplete="off" />
-        </Form.Item>
-      </Col>
-      <Col xs={24}>
-        <Form.Item
-          name={path(prefix, 'stateManagement')}
-          label="Bồi dưỡng quản lý nhà nước"
-          extra="Ví dụ: Chuyên viên chính; Quản lý giáo dục đại học"
-        >
-          <Input maxLength={191} autoComplete="off" />
-        </Form.Item>
-      </Col>
     </Row>
   );
 }

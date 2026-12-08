@@ -420,13 +420,6 @@ export function PersonProfile({ id }: { id: string }) {
                 ? POLITICAL_THEORY_LABELS[person.politicalTheory]
                 : '—',
             },
-            { key: 'language', label: 'Ngoại ngữ', children: person.foreignLanguage ?? '—' },
-            { key: 'it', label: 'Tin học', children: person.informatics ?? '—' },
-            {
-              key: 'state',
-              label: 'Bồi dưỡng quản lý nhà nước',
-              children: person.stateManagement ?? '—',
-            },
           ]}
         />
       </Card>

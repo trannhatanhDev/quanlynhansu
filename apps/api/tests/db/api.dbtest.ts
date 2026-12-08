@@ -460,7 +460,6 @@ describe('Excel', () => {
       partyMember: true,
       partyJoinDate: '2015-02-03',
       politicalTheory: 'TRUNG_CAP',
-      foreignLanguage: 'Tiếng Anh B2',
     };
     await specialist
       .post('/api/persons')
@@ -483,7 +482,7 @@ describe('Excel', () => {
     // Dòng để trống toàn bộ cột bổ nhiệm; thêm đủ cột Đảng viên ở cuối.
     const staffRow = ['001080000051', 'Nhập Viên Chức', 'Nữ', '', 'KHOA', '', ''];
     while (staffRow.length < 22) staffRow.push('');
-    staffRow.push('', '05/06/2018', '', 'sơ cấp', 'Anh B1');
+    staffRow.push('', '05/06/2018', '', 'sơ cấp', 'cột cũ đã bỏ');
     const sheet = await fill([staffRow]);
     const res = await specialist
       .post('/api/persons/import?commit=true')
@@ -497,7 +496,7 @@ describe('Excel', () => {
     expect(saved).toMatchObject({
       partyMember: true,
       politicalTheory: 'SO_CAP',
-      foreignLanguage: 'Anh B1',
+      foreignLanguage: null,
       appointments: [],
     });
   });
