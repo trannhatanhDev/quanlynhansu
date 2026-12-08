@@ -28,6 +28,7 @@ function UserModal({ user, onClose }: { user: UserDto | null; onClose: () => voi
   );
   return (
     <Modal
+      keyboard={false}
       title={user ? `Sửa tài khoản ${user.username}` : 'Thêm tài khoản'}
       open
       onCancel={onClose}
@@ -103,6 +104,7 @@ function PasswordModal({ user, onClose }: { user: UserDto; onClose: () => void }
   });
   return (
     <Modal
+      keyboard={false}
       title={`Đặt lại mật khẩu ${user.username}`}
       open
       onCancel={onClose}

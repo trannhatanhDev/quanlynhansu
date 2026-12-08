@@ -17,6 +17,7 @@ export function ReasonModal({
   const [reason, setReason] = useState('');
   return (
     <Modal
+      keyboard={false}
       title={title}
       open
       onCancel={onCancel}

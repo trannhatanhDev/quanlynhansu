@@ -56,6 +56,7 @@ function EditPersonModal({ person, onClose }: { person: PersonDetail; onClose: (
   });
   return (
     <Modal
+      keyboard={false}
       title="Sửa thông tin cá nhân"
       open
       onCancel={onClose}
@@ -95,6 +96,7 @@ function AppointmentModal({
   );
   return (
     <Modal
+      keyboard={false}
       title={appointment ? 'Sửa lần bổ nhiệm' : 'Thêm lần bổ nhiệm'}
       open
       onCancel={onClose}

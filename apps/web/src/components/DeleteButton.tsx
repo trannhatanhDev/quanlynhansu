@@ -64,6 +64,7 @@ export function DeleteButton({ url, title, success, onDeleted, children }: Props
     <>
       {cloneElement(children, { onClick: () => setOpen(true) })}
       <Modal
+        keyboard={false}
         open={open}
         title={title}
         okText="Xoá"

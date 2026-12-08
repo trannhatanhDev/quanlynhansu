@@ -92,6 +92,7 @@ export function CloseCaseModal({
 
   return (
     <Modal
+      keyboard={false}
       title="Tạm dừng / Hoàn thành"
       open
       onCancel={onClose}

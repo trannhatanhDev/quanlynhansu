@@ -52,6 +52,7 @@ function EditModal({
   });
   return (
     <Modal
+      keyboard={false}
       title={title}
       open
       onCancel={onClose}

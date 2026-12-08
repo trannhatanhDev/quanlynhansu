@@ -51,6 +51,7 @@ export function PlanningModal({
   );
   return (
     <Modal
+      keyboard={false}
       title={planning ? 'Sửa quy hoạch' : 'Thêm quy hoạch'}
       open
       width={800}
@@ -123,6 +124,7 @@ export function PlanningFilesModal({
   });
   return (
     <Modal
+      keyboard={false}
       title={`Minh chứng quy hoạch: ${title}`}
       open
       onCancel={onClose}
@@ -210,6 +212,7 @@ export function PlanningImportModal({ onClose }: { onClose: () => void }) {
 
   return (
     <Modal
+      keyboard={false}
       title="Nhập quy hoạch từ Excel"
       open
       width={900}

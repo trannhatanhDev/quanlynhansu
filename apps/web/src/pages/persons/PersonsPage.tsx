@@ -59,6 +59,7 @@ function CreateModal({
 
   return (
     <Modal
+      keyboard={false}
       title="Thêm hồ sơ cá nhân"
       open={open}
       onCancel={onClose}

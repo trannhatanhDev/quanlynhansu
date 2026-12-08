@@ -34,6 +34,7 @@ export function ImportModal({ open, onClose }: { open: boolean; onClose: () => v
 
   return (
     <Modal
+      keyboard={false}
       title="Nhập hồ sơ từ Excel"
       open={open}
       onCancel={close}

@@ -96,6 +96,7 @@ function SuspensionModal({
   );
   return (
     <Modal
+      keyboard={false}
       title="Tạm hoãn"
       open
       onCancel={onClose}

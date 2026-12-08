@@ -207,6 +207,7 @@ function MeetingModal({
 
   return (
     <Modal
+      keyboard={false}
       title={meeting ? 'Sửa hội nghị' : 'Thêm hội nghị'}
       open
       width={760}
@@ -311,6 +312,7 @@ function VoteModal({ meeting, onClose }: { meeting: MeetingDto; onClose: () => v
 
   return (
     <Modal
+      keyboard={false}
       title={`Số liệu phiếu: ${meeting.typeName}`}
       open
       width={720}

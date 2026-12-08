@@ -725,6 +725,7 @@ function DecisionModal({
   const needNote = step.warnings.length > 0;
   return (
     <Modal
+      keyboard={false}
       title="Xác nhận bổ nhiệm lại"
       open
       onCancel={onCancel}
@@ -803,6 +804,7 @@ function ConfirmModal({
   const [note, setNote] = useState('');
   return (
     <Modal
+      keyboard={false}
       title="Còn thiếu dữ liệu"
       open
       onCancel={onCancel}

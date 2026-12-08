@@ -84,6 +84,7 @@ function InfoModal({
   );
   return (
     <Modal
+      keyboard={false}
       title={template ? `Sửa mẫu ${template.code}` : 'Thêm mẫu'}
       open
       onCancel={onClose}
@@ -147,6 +148,7 @@ function FieldsModal({ template, onClose }: { template: TemplateDto; onClose: ()
 
   return (
     <Modal
+      keyboard={false}
       title={`Trường của mẫu ${template.code}`}
       open
       width={800}
@@ -234,7 +236,13 @@ function HistoryModal({ template, onClose }: { template: TemplateDto; onClose: (
     api.download(`/templates/${template.id}/versions/${v.id}/file`, v.fileName),
   );
   return (
-    <Modal title={`Lịch sử phiên bản ${template.code}`} open onCancel={onClose} footer={null}>
+    <Modal
+      keyboard={false}
+      title={`Lịch sử phiên bản ${template.code}`}
+      open
+      onCancel={onClose}
+      footer={null}
+    >
       <DataTable<TemplateVersionDto>
         size="small"
         rowKey="id"

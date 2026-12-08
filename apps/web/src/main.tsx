@@ -21,6 +21,8 @@ createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <ConfigProvider
       locale={viVN}
+      // Hộp thoại chỉ đóng bằng nút X, Hủy hoặc Lưu: bấm ra ngoài không đóng (Esc tắt ở từng Modal).
+      modal={{ mask: { closable: false } }}
       theme={{
         token: {
           colorPrimary: '#316aff',

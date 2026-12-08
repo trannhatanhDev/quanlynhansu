@@ -163,6 +163,7 @@ export function CreateDocumentModal({
 
   return (
     <Modal
+      keyboard={false}
       title={review ? 'Xem lại trước khi xuất' : 'Tạo văn bản'}
       open
       width={760}
@@ -323,6 +324,7 @@ function PdfPreview({ doc, onClose }: { doc: DocumentDto; onClose: () => void })
   }, [doc.id]);
   return (
     <Modal
+      keyboard={false}
       title={`Xem trước PDF/A: ${doc.templateCode}`}
       open
       width="min(1000px, 95vw)"
