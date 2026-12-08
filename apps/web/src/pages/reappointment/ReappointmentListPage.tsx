@@ -32,7 +32,10 @@ function progress(row: ReappointmentRow, canOpen: boolean, from: string) {
   return (
     <Flex vertical>
       <span>
-        Bước {row.currentStep}: {step?.name}{' '}
+        {/* Trang chi tiết mở sẵn quy trình ở đúng bước hiện tại. */}
+        <Link to={`/bo-nhiem-lai/${row.appointmentId}`} state={{ from }}>
+          Bước {row.currentStep}: {step?.name}
+        </Link>{' '}
         {row.caseStatus !== 'IN_PROGRESS' && (
           <Tag color="orange">{CASE_STATUS_LABELS[row.caseStatus]}</Tag>
         )}
