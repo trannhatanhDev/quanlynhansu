@@ -67,6 +67,7 @@ function CreateModal({
       confirmLoading={create.isPending}
       // Màn hình hẹp thì rộng hơn để còn nhập được.
       width={{ xs: '95%', md: '80%', lg: '60%' }}
+      style={{ top: 10 }}
       cancelText="Hủy"
       okButtonProps={{ size: 'large', style: { minWidth: 160 } }}
       cancelButtonProps={{ size: 'large', style: { minWidth: 160 } }}
