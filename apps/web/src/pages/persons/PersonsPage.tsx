@@ -65,7 +65,7 @@ function CreateModal({
       onOk={() => form.submit()}
       okText="Lưu"
       confirmLoading={create.isPending}
-      width="90%"
+      width="80%"
       destroyOnHidden
       afterClose={() => {
         setHasPlanning(false);
