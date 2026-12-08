@@ -223,6 +223,7 @@ export async function listPersons(
         endDate: toIso(a.endDate),
       })),
     deactivated: !!p.deactivatedAt,
+    inEditScope: inScope(actor, p.unitId),
   }));
   return { total, items, counts: { leaders, staff } };
 }
@@ -272,7 +273,15 @@ async function assertNationalIdFree(db: Db, nationalId: string, id?: number) {
   const clash = await db.person.findFirst({
     where: { nationalId, ...(id && { id: { not: id } }) },
   });
-  if (clash) throw new AppError(409, 'DUPLICATE', 'Số CCCD đã có trong hệ thống.');
+  if (clash) {
+    throw new AppError(
+      409,
+      'DUPLICATE',
+      clash.deletedAt
+        ? 'Số CCCD thuộc một hồ sơ đã xoá. Dùng "Thêm hồ sơ" hoặc nhập Excel để lập lại số này.'
+        : 'Số CCCD đã có trong hệ thống.',
+    );
+  }
 }
 
 /** Chỉ nhận trình độ đang dùng trong danh mục; giữ nguyên giá trị cũ thì vẫn lưu được. */
@@ -373,9 +382,19 @@ export async function createPersonRecord(
 ): Promise<number> {
   if (!inScope(actor, person.unitId)) throw outOfScope();
   await assertUnit(db, person.unitId);
-  await assertNationalIdFree(db, person.nationalId);
+  // Hồ sơ đã xoá cùng số CCCD được lập lại bằng thông tin mới.
+  const removed = await db.person.findFirst({
+    where: { nationalId: person.nationalId, deletedAt: { not: null } },
+  });
+  await assertNationalIdFree(db, person.nationalId, removed?.id);
   await assertQualification(db, person.qualifications);
-  const { id } = await db.person.create({ data: personData(person) });
+  const { id } = removed
+    ? await db.person.update({
+        where: { id: removed.id },
+        data: { ...personData(person), deletedAt: null, deactivatedAt: null },
+      })
+    : await db.person.create({ data: personData(person) });
+  if (removed) await db.personRating.deleteMany({ where: { personId: id } });
   await saveRatings(db, id, person.ratings);
   if (appointment) await addAppointment(db, id, appointment);
   return id;

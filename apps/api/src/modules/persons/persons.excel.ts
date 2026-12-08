@@ -392,20 +392,21 @@ async function importRow(
   parsed: Extract<ParsedRow, { person: unknown }>,
 ): Promise<Pick<ImportRowResult, 'action' | 'messages'>> {
   const { person, appointment } = parsed;
-  const existing = await tx.person.findUnique({ where: { nationalId: person.nationalId } });
+  const found = { nationalId: person.nationalId, deletedAt: null };
+  const existing = await tx.person.findFirst({ where: found });
   if (!existing) {
     try {
       await createPersonRecord(tx, actor, person, appointment);
     } catch (error) {
       // Đã tạo hồ sơ mà không tạo được lần bổ nhiệm: huỷ cả lần nhập, không để hồ sơ dở dang.
-      if (await tx.person.findUnique({ where: { nationalId: person.nationalId } })) {
+      if (await tx.person.findFirst({ where: found })) {
         throw new Error('Nhập dở dang một dòng', { cause: error });
       }
       throw error;
     }
     return { action: 'CREATE_PERSON', messages: [] };
   }
-  if (existing.deletedAt || !inScope(actor, existing.unitId)) {
+  if (!inScope(actor, existing.unitId)) {
     throw new AppError(403, 'OUT_OF_SCOPE', 'Số CCCD đã có ở hồ sơ ngoài phạm vi bạn phụ trách.');
   }
   if (existing.deactivatedAt) {

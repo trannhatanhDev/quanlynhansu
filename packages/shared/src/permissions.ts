@@ -29,6 +29,7 @@ export const PERMISSIONS: readonly PermissionDefinition[] = [
   permission('person', 'view', 'Xem hồ sơ cá nhân, minh chứng', BOTH),
   permission('person', 'write', 'Thêm, sửa, nhập Excel hồ sơ, minh chứng', ['SPECIALIST']),
   permission('person', 'deactivate', 'Ngừng sử dụng hồ sơ cá nhân', ['MANAGER']),
+  permission('person', 'delete', 'Xoá hồ sơ cá nhân, lần bổ nhiệm', ['SPECIALIST']),
   permission('reappointment', 'view', 'Xem quy trình bổ nhiệm lại', BOTH),
   permission('reappointment', 'process', 'Xử lý bước, minh chứng, phiếu, tạo văn bản', [
     'SPECIALIST',

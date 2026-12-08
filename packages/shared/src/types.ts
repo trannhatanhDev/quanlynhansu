@@ -82,6 +82,18 @@ export interface PersonListItem {
   /** Chức vụ được quy hoạch; null khi người xem không có quyền xem quy hoạch. */
   plannings: string[] | null;
   deactivated: boolean;
+  /** Người xem phụ trách đơn vị công tác chính của hồ sơ. */
+  inEditScope: boolean;
+}
+
+/** Những gì bị xoá kèm khi xoá hồ sơ hoặc lần bổ nhiệm. */
+export interface DeleteImpact {
+  appointments: number;
+  cases: number;
+  documents: number;
+  files: number;
+  /** null khi người xem không có quyền xem quy hoạch. */
+  plannings: number | null;
 }
 
 export interface PersonList {

@@ -2179,3 +2179,71 @@ describe('quản lý quy hoạch theo nhiệm kỳ', () => {
     );
   });
 });
+
+describe('xoá hồ sơ và lần bổ nhiệm', () => {
+  const create = async (nationalId: string, name: string) =>
+    (
+      await specialist
+        .post('/api/persons')
+        .send(personBody(nationalId, ids.faculty, name))
+        .expect(201)
+    ).body;
+
+  it('xoá lần đang giữ thì lần trước trở lại đang giữ; file kèm theo bị ẩn', async () => {
+    const person = await create('001080000090', 'Xoá Lần Bổ Nhiệm');
+    const [first] = person.appointments;
+    const added = (
+      await specialist
+        .post(`/api/persons/${person.id}/appointments`)
+        .send({
+          positionId: first.positionId,
+          unitId: first.unitId,
+          startDate: '2030-01-01',
+          endDate: '2035-01-01',
+          termYears: 5,
+          decisionNo: 'QĐ-NHẦM',
+          decisionDate: '2029-12-20',
+        })
+        .expect(201)
+    ).body;
+    const wrong = added.appointments.find((a: { status: string }) => a.status === 'ACTIVE');
+    expect(wrong.id).not.toBe(first.id);
+    const url = `/api/persons/${person.id}/appointments/${wrong.id}`;
+    await manager.delete(url).expect(403);
+    const impact = await specialist.get(`${url}/delete-preview`).expect(200);
+    expect(impact.body).toMatchObject({ appointments: 1, cases: 0, plannings: null });
+    await specialist.delete(url).expect(204);
+    const after = await specialist.get(`/api/persons/${person.id}`).expect(200);
+    expect(after.body.appointments).toMatchObject([{ id: first.id, status: 'ACTIVE' }]);
+  });
+
+  it('xoá hồ sơ rồi thêm lại cùng số CCCD', async () => {
+    const pdf = Buffer.from('%PDF-1.7\nnội dung thử');
+    const person = await create('001080000091', 'Nhập Nhầm');
+    await specialist
+      .post(`/api/persons/${person.id}/files`)
+      .attach('files', pdf, 'minh-chung.pdf')
+      .expect(201);
+    const files = (await specialist.get(`/api/persons/${person.id}/files`).expect(200)).body;
+    // Người ngoài đơn vị phụ trách không xoá được (không thấy hồ sơ).
+    const away = await admin
+      .post('/api/persons')
+      .send(personBody('001080000092', ids.other, 'Ngoài Phạm Vi'))
+      .expect(201);
+    await specialist.delete(`/api/persons/${away.body.id}`).expect(404);
+    await specialist.delete(`/api/persons/${person.id}`).expect(204);
+    await specialist.get(`/api/persons/${person.id}`).expect(404);
+    await specialist.get(`/api/files/${files[0].id}`).expect(404);
+    const list = await specialist.get('/api/persons?q=001080000091&group=leaders').expect(200);
+    expect(list.body.total).toBe(0);
+
+    const again = await create('001080000091', 'Nhập Lại Cho Đúng');
+    expect(again).toMatchObject({ id: person.id, fullName: 'Nhập Lại Cho Đúng' });
+    expect(again.appointments).toHaveLength(1);
+    expect((await specialist.get(`/api/persons/${again.id}/files`).expect(200)).body).toEqual([]);
+    const logged = await prisma.auditLog.findFirst({
+      where: { action: 'delete', resource: 'person', resourceId: String(person.id) },
+    });
+    expect(logged).not.toBeNull();
+  });
+});

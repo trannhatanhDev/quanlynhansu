@@ -33,6 +33,7 @@ import {
 } from '../../components/person-forms';
 import { ImportModal } from './ImportModal';
 import { DataTable } from '../../components/DataTable';
+import { DeleteButton } from '../../components/DeleteButton';
 
 function CreateModal({
   open,
@@ -322,6 +323,26 @@ export function PersonsPage() {
                         <Tag color="purple">{text}</Tag>
                       </div>
                     )),
+                },
+              ]
+            : []),
+          ...(can('person:delete')
+            ? [
+                {
+                  title: '',
+                  key: 'actions',
+                  render: (_: unknown, row: PersonListItem) =>
+                    row.inEditScope && (
+                      <DeleteButton
+                        url={`/persons/${row.id}`}
+                        title={`Xoá hồ sơ của ${row.fullName}?`}
+                        success="Đã xoá hồ sơ."
+                      >
+                        <Button type="link" size="small" danger>
+                          Xoá
+                        </Button>
+                      </DeleteButton>
+                    ),
                 },
               ]
             : []),

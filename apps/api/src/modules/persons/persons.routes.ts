@@ -13,6 +13,7 @@ import { AppError } from '../../lib/app-error.js';
 import { actorOf, idParam, type AppContext } from '../../lib/context.js';
 import { requirePermission } from '../../middleware/auth.js';
 import { receiveFiles } from '../files/upload.js';
+import * as removal from './persons.delete.js';
 import { buildTemplate, exportPersons, importPersons } from './persons.excel.js';
 import * as service from './persons.service.js';
 
@@ -27,6 +28,7 @@ export function personRoutes({ prisma }: AppContext): Router {
   const view = requirePermission('person:view');
   const write = requirePermission('person:write');
   const deactivate = requirePermission('person:deactivate');
+  const remove = requirePermission('person:delete');
 
   router.get('/', view, async (req, res) => {
     const query = personQuerySchema.parse(req.query);
@@ -101,6 +103,37 @@ export function personRoutes({ prisma }: AppContext): Router {
 
   router.post('/:id/reactivate', deactivate, async (req, res) => {
     await service.setDeactivated(prisma, actorOf(req), idParam(req.params.id), false);
+    res.status(204).end();
+  });
+
+  // Xem trước những gì bị xoá kèm, để người dùng xác nhận.
+  router.get('/:id/delete-preview', remove, async (req, res) => {
+    res.json(await removal.previewDeletePerson(prisma, actorOf(req), idParam(req.params.id)));
+  });
+
+  router.delete('/:id', remove, async (req, res) => {
+    await removal.deletePerson(prisma, actorOf(req), idParam(req.params.id));
+    res.status(204).end();
+  });
+
+  router.get('/:id/appointments/:appointmentId/delete-preview', remove, async (req, res) => {
+    res.json(
+      await removal.previewDeleteAppointment(
+        prisma,
+        actorOf(req),
+        idParam(req.params.id),
+        idParam(req.params.appointmentId),
+      ),
+    );
+  });
+
+  router.delete('/:id/appointments/:appointmentId', remove, async (req, res) => {
+    await removal.deleteAppointment(
+      prisma,
+      actorOf(req),
+      idParam(req.params.id),
+      idParam(req.params.appointmentId),
+    );
     res.status(204).end();
   });
 

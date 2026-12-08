@@ -31,6 +31,7 @@ describe('quyền mặc định (mục 8.1)', () => {
       'email_report:history',
       'email_report:send',
       'file:export',
+      'person:delete',
       'person:view',
       'person:write',
       'reappointment:process',

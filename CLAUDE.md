@@ -228,6 +228,7 @@ Quyền mặc định (X = có; ADMIN đổi được):
 | Hồ sơ cá nhân, minh chứng | xem | X | X |
 | Hồ sơ cá nhân, minh chứng | thêm, sửa, nhập Excel |  | X |
 | Hồ sơ cá nhân | ngừng sử dụng | X |  |
+| Hồ sơ cá nhân, lần bổ nhiệm | xoá |  | X |
 | Bổ nhiệm lại (8 bước) | xem | X | X |
 | Bổ nhiệm lại | xử lý bước, upload minh chứng, tick Hoàn thành, nhập phiếu, tạo văn bản |  | X |
 | Bổ nhiệm lại | mở lại bước, dừng hồ sơ | X |  |
@@ -239,6 +240,7 @@ Quyền mặc định (X = có; ADMIN đổi được):
 | Mẫu văn bản, danh mục, nhiệm kỳ, cấu hình | quản lý |  |  |
 | Tài khoản, phân quyền | quản lý |  |  |
 
+- Xoá là xoá mềm, kèm quy trình, văn bản, file, quy hoạch liên quan (xem trước số lượng rồi xác nhận). Xoá lần đang giữ thì lần trước cùng chức vụ, đơn vị trở lại "đang giữ". Thêm hoặc nhập Excel lại số CCCD đã xoá thì lập lại hồ sơ bằng thông tin mới. Chỉ xoá được trong phạm vi đơn vị phụ trách.
 - ADMIN có toàn bộ quyền; hai dòng quản trị và quyền sửa quy hoạch mặc định chỉ ADMIN có. Riêng quyền quản lý tài khoản, phân quyền không gán cho vai trò khác.
 - API kiểm tra quyền và phạm vi đơn vị ở mọi request; UI ẩn menu, nút không có quyền.
 - Đổi quyền hoặc khóa tài khoản có hiệu lực ngay; ghi audit log. Không cho khóa ADMIN cuối cùng.

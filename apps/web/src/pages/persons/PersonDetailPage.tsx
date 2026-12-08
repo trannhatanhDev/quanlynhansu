@@ -30,7 +30,7 @@ import {
   Typography,
 } from 'antd';
 import { useState } from 'react';
-import { Link, useLocation, useParams } from 'react-router';
+import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { api } from '../../api/client';
 import { useCan, useSave } from '../../api/hooks';
 import {
@@ -44,6 +44,7 @@ import { PlanningModal } from '../../components/planning';
 import { DocumentsPanel } from './DocumentsPanel';
 import { FilesPanel } from './FilesPanel';
 import { DataTable } from '../../components/DataTable';
+import { DeleteButton } from '../../components/DeleteButton';
 
 function EditPersonModal({ person, onClose }: { person: PersonDetail; onClose: () => void }) {
   const [form] = Form.useForm();
@@ -323,6 +324,7 @@ export function PersonDetailPage() {
 /** Dùng cả ở trang hồ sơ và tab "Thông tin cá nhân" của bổ nhiệm lại. */
 export function PersonProfile({ id }: { id: string }) {
   const can = useCan();
+  const navigate = useNavigate();
   const [editing, setEditing] = useState(false);
   // undefined: đóng; null: thêm mới
   const [appointment, setAppointment] = useState<AppointmentDto | null | undefined>();
@@ -351,6 +353,16 @@ export function PersonProfile({ id }: { id: string }) {
         </Typography.Title>
         <Flex gap={8}>
           {editable && <Button onClick={() => setEditing(true)}>Sửa thông tin</Button>}
+          {can('person:delete') && person.inEditScope && (
+            <DeleteButton
+              url={`/persons/${person.id}`}
+              title={`Xoá hồ sơ của ${person.fullName}?`}
+              success="Đã xoá hồ sơ."
+              onDeleted={() => navigate('/ho-so')}
+            >
+              <Button danger>Xoá hồ sơ</Button>
+            </DeleteButton>
+          )}
           {can('person:deactivate') && person.inEditScope && (
             <Popconfirm
               title={person.deactivated ? 'Sử dụng lại hồ sơ này?' : 'Ngừng sử dụng hồ sơ này?'}
@@ -468,9 +480,22 @@ export function PersonProfile({ id }: { id: string }) {
               title: '',
               render: (_, a) =>
                 editable && (
-                  <Button type="link" size="small" onClick={() => setAppointment(a)}>
-                    Sửa
-                  </Button>
+                  <>
+                    <Button type="link" size="small" onClick={() => setAppointment(a)}>
+                      Sửa
+                    </Button>
+                    {can('person:delete') && (
+                      <DeleteButton
+                        url={`/persons/${person.id}/appointments/${a.id}`}
+                        title={`Xoá lần bổ nhiệm ${a.positionName} từ ngày ${date(a.startDate)}?`}
+                        success="Đã xoá lần bổ nhiệm."
+                      >
+                        <Button type="link" size="small" danger>
+                          Xoá
+                        </Button>
+                      </DeleteButton>
+                    )}
+                  </>
                 ),
             },
           ]}
