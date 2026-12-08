@@ -11,7 +11,7 @@ export function LoginPage() {
   return (
     <Flex justify="center" align="center" className="login">
       <Card style={{ width: '100%', maxWidth: 380 }}>
-        <span className="brand-mark login-mark">BN</span>
+        <img className="login-mark" src="/logo.png" alt="Logo Trường" />
         <Typography.Title level={3} style={{ textAlign: 'center' }}>
           Quản lý bổ nhiệm
         </Typography.Title>

@@ -46,16 +46,9 @@ body {
   color: #0c243c;
 }
 .brand-mark {
-  display: grid;
-  place-items: center;
-  width: 34px;
-  height: 34px;
+  width: 44px;
+  height: 44px;
   flex: none;
-  border-radius: 10px;
-  background: var(--qlns-primary);
-  color: #fff;
-  font-size: 13px;
-  font-weight: 700;
 }
 .shell-nav {
   flex: 1;
@@ -185,7 +178,10 @@ body {
   background: #f1f5ff;
 }
 .login-mark {
-  margin: 0 auto;
+  display: block;
+  width: 96px;
+  height: 96px;
+  margin: 0 auto 12px;
 }
 
 /* Thẻ số liệu */
