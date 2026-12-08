@@ -150,6 +150,8 @@ export interface ReappointmentRow {
   daysLeft: number;
   caseStatus: CaseStatusCode | null;
   currentStep: number | null;
+  /** Quy trình đã tạo lần bổ nhiệm này còn bước chưa tick hoặc thiếu minh chứng. */
+  previousIncomplete: boolean;
 }
 
 export interface Eligibility {
@@ -184,8 +186,6 @@ export interface CaseStepDto {
   /** Bản đã ký của văn bản đầu vào; null khi chưa tải lên. */
   inputFile: StepFileDto | null;
   files: StepFileDto[];
-  /** Bước trước đã hoàn thành nên được thao tác. */
-  unlocked: boolean;
   /** Cảnh báo cần xác nhận khi tick Hoàn thành. */
   warnings: string[];
 }
@@ -197,6 +197,7 @@ export interface NewTermDto {
 }
 
 export interface CaseDto {
+  appointmentId: number;
   /** Nhiệm kỳ mới của bước 8; null khi chưa nhập. */
   newTerm: NewTermDto | null;
   /** Lần bổ nhiệm đã tạo khi hoàn thành bước 8. */

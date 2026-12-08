@@ -17,7 +17,7 @@ import { audit } from '../../lib/audit.js';
 import { actorOf, idParam, type Actor, type AppContext } from '../../lib/context.js';
 import { requirePermission } from '../../middleware/auth.js';
 import { saveFile } from '../../storage/files.js';
-import { assertEditable } from '../../workflow/reappointment.js';
+import { assertAttachable, assertEditable } from '../../workflow/reappointment.js';
 import { detectFileType } from '../files/file-type.js';
 import { receiveFiles } from '../files/upload.js';
 import { findViewable } from '../persons/persons.service.js';
@@ -128,12 +128,18 @@ export function reappointmentRoutes({ prisma, storageDir }: AppContext): Router 
       return { state, stepId: stepId(stepNo) };
     });
 
+  const attachableStep = (actor: Actor, caseId: number, stepNo: number) =>
+    prisma.$transaction(async (tx) => {
+      const { row, states } = await service.loadCase(tx, actor, caseId);
+      assertAttachable(row.status, states, stepNo);
+    });
+
   router.post(
     `${stepPath}/files`,
     process,
     async (req, _res, next) => {
       const { caseId, stepNo } = ids(req);
-      await editableStep(actorOf(req), caseId, stepNo);
+      await attachableStep(actorOf(req), caseId, stepNo);
       next();
     },
     receiveFiles,
@@ -155,7 +161,7 @@ export function reappointmentRoutes({ prisma, storageDir }: AppContext): Router 
         }
         await prisma.$transaction(async (tx) => {
           const { row, states, stepId } = await service.loadCase(tx, actor, caseId);
-          const state = assertEditable(row.status, states, stepNo);
+          const state = assertAttachable(row.status, states, stepNo);
           for (const { path, file, mime } of saved) {
             const stored = await tx.storedFile.create({
               data: {

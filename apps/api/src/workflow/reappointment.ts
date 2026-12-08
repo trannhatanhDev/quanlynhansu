@@ -1,5 +1,6 @@
 /** Máy trạng thái các bước bổ nhiệm lại (CLAUDE.md mục 4.2). Hàm thuần, không đụng CSDL. */
 import {
+  DECISION_STEP,
   LAST_AVAILABLE_STEP,
   REAPPOINT_STEPS,
   type CaseStatusCode,
@@ -40,9 +41,6 @@ export const definitionOf = (stepNo: number) => {
   return definition;
 };
 
-export const isUnlocked = (steps: StepState[], stepNo: number) =>
-  steps.filter((s) => s.stepNo < stepNo).every((s) => s.status === 'COMPLETED');
-
 /** Bước đầu tiên chưa hoàn thành. */
 export function currentStep(steps: StepState[]): number {
   const open = [...steps].sort((a, b) => a.stepNo - b.stepNo).find((s) => s.status !== 'COMPLETED');
@@ -55,26 +53,34 @@ function stepOf(steps: StepState[], stepNo: number): StepState {
   return step;
 }
 
-function assertCaseOpen(caseStatus: CaseStatusCode) {
-  if (caseStatus !== 'IN_PROGRESS') {
+/** Hồ sơ đang xử lý, hoặc đã hoàn thành nhưng còn bổ sung; tạm dừng và đã kết thúc thì khoá. */
+function assertCaseActive(caseStatus: CaseStatusCode) {
+  if (caseStatus !== 'IN_PROGRESS' && caseStatus !== 'COMPLETED') {
     throw conflict('CASE_NOT_OPEN', 'Hồ sơ đang tạm dừng hoặc đã đóng.');
   }
 }
 
-/** Được nhập liệu, tạo văn bản, upload khi bước đã mở và chưa hoàn thành. */
+/** Tải thêm minh chứng: mọi bước, kể cả bước đã hoàn thành. Các bước không cần làm theo thứ tự. */
+export function assertAttachable(
+  caseStatus: CaseStatusCode,
+  steps: StepState[],
+  stepNo: number,
+): StepState {
+  assertCaseActive(caseStatus);
+  const step = stepOf(steps, stepNo);
+  if (stepNo > LAST_AVAILABLE_STEP) {
+    throw conflict('STEP_NOT_AVAILABLE', `Bước ${stepNo} chưa được xây dựng.`);
+  }
+  return step;
+}
+
+/** Nhập liệu, tạo văn bản, xoá file: bước chưa hoàn thành. */
 export function assertEditable(
   caseStatus: CaseStatusCode,
   steps: StepState[],
   stepNo: number,
 ): StepState {
-  assertCaseOpen(caseStatus);
-  const step = stepOf(steps, stepNo);
-  if (stepNo > LAST_AVAILABLE_STEP) {
-    throw conflict('STEP_NOT_AVAILABLE', `Bước ${stepNo} chưa được xây dựng.`);
-  }
-  if (!isUnlocked(steps, stepNo)) {
-    throw conflict('STEP_LOCKED', 'Phải hoàn thành các bước trước.');
-  }
+  const step = assertAttachable(caseStatus, steps, stepNo);
   if (step.status === 'COMPLETED') {
     throw conflict('STEP_COMPLETED', 'Bước đã hoàn thành, cần mở lại bước để sửa.');
   }
@@ -85,10 +91,17 @@ export function assertEditable(
 export const afterActivity = (status: StepStatusCode): StepStatusCode =>
   status === 'NOT_STARTED' ? 'DRAFTING' : status;
 
-/** Thiếu văn bản đầu vào hoặc số liệu: vẫn tick được nhưng phải xác nhận, ghi lý do. */
-export function completionWarnings(step: StepState): string[] {
+/** Thiếu minh chứng, văn bản đầu vào, số liệu: vẫn tick được nhưng phải xác nhận, ghi lý do. */
+export function completionWarnings(step: StepState, steps: StepState[] = []): string[] {
   const definition = definitionOf(step.stepNo);
   const warnings: string[] = [];
+  if (step.stepNo === DECISION_STEP) {
+    const pending = steps.filter((s) => s.stepNo < DECISION_STEP && s.status !== 'COMPLETED');
+    if (pending.length) {
+      warnings.push(`Các bước chưa hoàn thành: ${pending.map((s) => s.stepNo).join(', ')}.`);
+    }
+  }
+  if (step.evidenceCount === 0) warnings.push('Chưa có file minh chứng.');
   if (definition.input && (!step.input.number || !step.input.date)) {
     warnings.push(`Chưa ghi đủ số và ngày của văn bản đầu vào "${definition.input}".`);
   }
@@ -118,16 +131,15 @@ export function assertCanComplete(
   confirmation: { confirm: boolean; note: string },
 ): void {
   const step = assertEditable(caseStatus, steps, stepNo);
-  if (step.evidenceCount === 0) {
-    throw conflict('NO_EVIDENCE', 'Phải có ít nhất một file minh chứng mới tick Hoàn thành được.');
-  }
-  if (step.input.result === 'DISAGREE') {
+  // Quyết định không được ban hành khi có bước ghi cấp trên không đồng ý.
+  const refused = stepNo === DECISION_STEP ? steps : [step];
+  if (refused.some((s) => s.input.result === 'DISAGREE')) {
     throw conflict(
       'DISAGREED',
       'Cấp trên không đồng ý: không hoàn thành được bước. Đề nghị người có quyền dừng hồ sơ.',
     );
   }
-  const warnings = completionWarnings(step);
+  const warnings = completionWarnings(step, steps);
   if (warnings.length && (!confirmation.confirm || !confirmation.note)) {
     throw conflict('NEEDS_CONFIRMATION', `${warnings.join(' ')} Cần xác nhận và ghi lý do.`);
   }
@@ -145,13 +157,17 @@ export function planReopen(
   steps: StepState[],
   stepNo: number,
 ): ReopenPlan {
-  assertCaseOpen(caseStatus);
+  assertCaseActive(caseStatus);
   const step = stepOf(steps, stepNo);
   if (step.status !== 'COMPLETED') {
     throw conflict('NOT_COMPLETED', 'Bước chưa hoàn thành nên không cần mở lại.');
   }
   return {
     status: step.output.number && step.output.date ? 'ISSUED' : 'DRAFTING',
-    flag: steps.filter((s) => s.stepNo > stepNo && s.status !== 'NOT_STARTED').map((s) => s.stepNo),
+    // Quy trình đã hoàn thành chỉ đang bổ sung hồ sơ, không gắn cờ rà soát.
+    flag:
+      caseStatus === 'COMPLETED'
+        ? []
+        : steps.filter((s) => s.stepNo > stepNo && s.status !== 'NOT_STARTED').map((s) => s.stepNo),
   };
 }

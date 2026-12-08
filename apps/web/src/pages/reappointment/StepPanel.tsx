@@ -63,14 +63,13 @@ export function StepPanel({
   const can = useCan();
   const definition = REAPPOINT_STEPS[step.stepNo - 1]!;
   const base = `/reappointments/cases/${caseData.id}/steps/${step.stepNo}`;
-  const open = !readOnly && caseData.status === 'IN_PROGRESS' && detail.inEditScope;
+  // Quy trình đã hoàn thành vẫn bổ sung được hồ sơ của các bước.
+  const closed = caseData.status === 'COMPLETED';
+  const open = !readOnly && (caseData.status === 'IN_PROGRESS' || closed) && detail.inEditScope;
   const available = step.stepNo <= LAST_AVAILABLE_STEP;
-  const editable =
-    open &&
-    available &&
-    step.unlocked &&
-    step.status !== 'COMPLETED' &&
-    can('reappointment:process');
+  // Minh chứng tải thêm được cả khi bước đã tick Hoàn thành.
+  const attachable = open && available && can('reappointment:process');
+  const editable = attachable && step.status !== 'COMPLETED';
   const me = useMe();
   // Bước 8 đã hoàn thành đã tạo lần bổ nhiệm mới: chỉ quản trị viên mở lại (hoàn tác lần bổ nhiệm đó).
   const adminReopen =
@@ -79,7 +78,11 @@ export function StepPanel({
     step.status === 'COMPLETED' &&
     me.data?.roleCode === 'ADMIN';
   const canReopen =
-    adminReopen || (open && step.status === 'COMPLETED' && can('reappointment:reopen'));
+    adminReopen ||
+    (open &&
+      !(closed && step.stepNo === DECISION_STEP) &&
+      step.status === 'COMPLETED' &&
+      can('reappointment:reopen'));
 
   const [confirming, setConfirming] = useState(false);
   const [reopening, setReopening] = useState(false);
@@ -169,7 +172,7 @@ export function StepPanel({
   const hasPrev = step.stepNo > 1;
   const hasNext = step.stepNo < REAPPOINT_STEPS.length;
   const completed = step.status === 'COMPLETED';
-  // Đã phát hành, đủ minh chứng, cấp trên không từ chối: sang bước sau sẽ tự tick Hoàn thành.
+  // Đã phát hành, có minh chứng, cấp trên không từ chối: sang bước sau sẽ tự tick Hoàn thành.
   const ready =
     editable &&
     step.status === 'ISSUED' &&
@@ -177,18 +180,13 @@ export function StepPanel({
     step.input.result !== 'DISAGREE';
   const nextHint = !hasNext
     ? ''
-    : completed || ready
-      ? `Bước ${step.stepNo + 1}: ${REAPPOINT_STEPS[step.stepNo]!.name}`
-      : step.status === 'ISSUED' || step.status === 'DRAFTING'
-        ? 'Cần phát hành văn bản và tải đủ minh chứng của bước này trước.'
-        : 'Hoàn thành bước này trước.';
+    : `${ready ? 'Tick Hoàn thành bước này, sang ' : ''}Bước ${step.stepNo + 1}: ${REAPPOINT_STEPS[step.stepNo]!.name}`;
 
   const goToNext = () => {
-    if (completed) onNavigate?.(step.stepNo + 1);
-    else {
+    if (ready) {
       goNext.current = true;
       tick();
-    }
+    } else onNavigate?.(step.stepNo + 1);
   };
 
   const tick = () => {
@@ -206,13 +204,11 @@ export function StepPanel({
           {STEP_STATUS_LABELS[step.status]}
         </Tag>
         {step.needsReview && <Tag color="red">Cần rà soát</Tag>}
+        {completed && step.files.length === 0 && <Tag color="orange">Thiếu minh chứng</Tag>}
       </Flex>
 
       {!available && (
         <Alert type="info" showIcon title="Bước này sẽ được xây dựng ở giai đoạn P4, P5." />
-      )}
-      {available && !step.unlocked && (
-        <Alert type="info" showIcon title="Bước mở khi các bước trước đã hoàn thành." />
       )}
       {step.doneBy && step.doneAt && (
         <Typography.Text type="secondary">
@@ -452,7 +448,7 @@ export function StepPanel({
       </Card>
 
       <Card size="small" title="Minh chứng (gồm bản đã ký)">
-        {editable && (
+        {attachable && (
           <Flex gap={8} align="center" wrap style={{ marginBottom: 12 }}>
             <Upload
               multiple
@@ -510,7 +506,7 @@ export function StepPanel({
       <Flex gap={12} align="center" wrap>
         <Checkbox
           checked={step.status === 'COMPLETED'}
-          disabled={!editable || step.files.length === 0 || step.input.result === 'DISAGREE'}
+          disabled={!editable || step.input.result === 'DISAGREE'}
           onChange={() => {
             goNext.current = false;
             tick();
@@ -519,15 +515,17 @@ export function StepPanel({
           Hoàn thành
         </Checkbox>
         <Typography.Text type="secondary">Căn cứ để tick: {definition.basis}.</Typography.Text>
-        {editable && step.files.length === 0 && (
-          <Typography.Text type="warning">Cần ít nhất một file minh chứng.</Typography.Text>
+        {attachable && step.files.length === 0 && (
+          <Typography.Text type="warning">
+            Chưa có file minh chứng, có thể bổ sung sau.
+          </Typography.Text>
         )}
         {canReopen && (
           <Button danger onClick={() => setReopening(true)}>
             Mở lại bước
           </Button>
         )}
-        {open && step.needsReview && step.unlocked && step.status === 'COMPLETED' && (
+        {open && !closed && step.needsReview && completed && (
           <Button onClick={() => reviewed.mutate(undefined)}>Đã rà soát</Button>
         )}
       </Flex>
@@ -571,7 +569,7 @@ export function StepPanel({
           caseTarget={{
             caseId: caseData.id,
             stepNo: step.stepNo,
-            appointmentId: detail.appointmentId,
+            appointmentId: caseData.appointmentId,
           }}
         />
       )}
@@ -609,12 +607,7 @@ export function StepPanel({
             </Typography.Text>
             {hasNext ? (
               <Tooltip title={nextHint}>
-                <Button
-                  type="primary"
-                  disabled={!(completed || ready)}
-                  loading={complete.isPending}
-                  onClick={goToNext}
-                >
+                <Button type="primary" loading={complete.isPending} onClick={goToNext}>
                   Sang bước {step.stepNo + 1} →
                 </Button>
               </Tooltip>

@@ -20,6 +20,7 @@ import {
   Radio,
   Select,
   Steps,
+  Tag,
 } from 'antd';
 import { useState } from 'react';
 import { api } from '../../api/client';
@@ -36,10 +37,13 @@ function CaseView({
   detail,
   caseData,
   readOnly,
+  navigation = false,
 }: {
   detail: ReappointmentDetail;
   caseData: CaseDto;
   readOnly: boolean;
+  /** Thanh chuyển bước cố định ở đáy, chỉ dùng cho quy trình đang mở. */
+  navigation?: boolean;
 }) {
   const [selected, setSelected] = useState(caseData.currentStep);
   const step = caseData.steps.find((s) => s.stepNo === selected) ?? caseData.steps[0]!;
@@ -54,7 +58,11 @@ function CaseView({
           style={{ minWidth: 900 }}
           items={caseData.steps.map((s) => ({
             title: REAPPOINT_STEPS[s.stepNo - 1]!.name,
-            content: s.needsReview ? 'Cần rà soát' : STEP_STATUS_LABELS[s.status],
+            content: s.needsReview
+              ? 'Cần rà soát'
+              : s.status === 'COMPLETED' && s.files.length === 0
+                ? 'Thiếu minh chứng'
+                : STEP_STATUS_LABELS[s.status],
             status: s.needsReview
               ? 'error'
               : s.status === 'COMPLETED'
@@ -71,11 +79,15 @@ function CaseView({
         caseData={caseData}
         step={step}
         readOnly={readOnly}
-        onNavigate={readOnly ? undefined : setSelected}
+        onNavigate={navigation ? setSelected : undefined}
       />
     </Flex>
   );
 }
+
+/** Quy trình đã hoàn thành nhưng còn bước chưa tick hoặc chưa có minh chứng. */
+const isIncomplete = (c: CaseDto) =>
+  c.status === 'COMPLETED' && c.steps.some((s) => s.status !== 'COMPLETED' || s.files.length === 0);
 
 function StopModal({ caseData, onClose }: { caseData: CaseDto; onClose: () => void }) {
   const [mode, setMode] = useState<'SUSPEND' | 'TERMINATE'>(
@@ -209,7 +221,13 @@ export function ProcessTab({ detail }: { detail: ReappointmentDetail }) {
               </Flex>
             )}
           </Flex>
-          <CaseView key={current.id} detail={detail} caseData={current} readOnly={false} />
+          <CaseView
+            key={current.id}
+            detail={detail}
+            caseData={current}
+            readOnly={false}
+            navigation
+          />
         </>
       ) : (
         <Card title="Chưa có quy trình">
@@ -269,10 +287,12 @@ export function ProcessTab({ detail }: { detail: ReappointmentDetail }) {
 
       {detail.previous.length > 0 && (
         <Collapse
+          defaultActiveKey={detail.previous.filter(isIncomplete).map((c) => c.id)}
           items={detail.previous.map((c) => ({
             key: c.id,
             label: `Quy trình mở ngày ${new Date(c.createdAt).toLocaleDateString('vi-VN')} – ${CASE_STATUS_LABELS[c.status]}${c.stopReason ? `: ${c.stopReason}` : ''}`,
-            children: <CaseView detail={detail} caseData={c} readOnly />,
+            extra: isIncomplete(c) && <Tag color="orange">Còn thiếu hồ sơ</Tag>,
+            children: <CaseView detail={detail} caseData={c} readOnly={c.status !== 'COMPLETED'} />,
           }))}
         />
       )}

@@ -3,9 +3,9 @@ import { describe, expect, it } from 'vitest';
 import { addMonths, checkEligibility, type EligibilityInput } from '../src/rules/eligibility.js';
 import {
   assertCanComplete,
+  assertAttachable,
   assertEditable,
   completionWarnings,
-  currentStep,
   planReopen,
   type StepState,
 } from '../src/workflow/reappointment.js';
@@ -85,21 +85,25 @@ describe('bước 5: cảnh báo hội nghị', () => {
 });
 
 describe('máy trạng thái', () => {
-  it('bước sau khoá khi bước trước chưa hoàn thành; đủ 8 bước đã xây dựng', () => {
-    expect(() => assertEditable('IN_PROGRESS', make(['DRAFTING']), 2)).toThrow(/bước trước/);
-    const done = make(['COMPLETED', 'COMPLETED', 'COMPLETED', 'COMPLETED', 'COMPLETED']);
-    expect(() => assertEditable('IN_PROGRESS', done, 7)).toThrow(/bước trước/);
-    expect(assertEditable('IN_PROGRESS', done, 6).stepNo).toBe(6);
-    expect(currentStep(done)).toBe(6);
+  it('không cần làm tuần tự; quy trình hoàn thành vẫn bổ sung được', () => {
+    expect(assertEditable('IN_PROGRESS', make(['DRAFTING']), 7).stepNo).toBe(7);
+    const done = make(['COMPLETED']);
+    expect(() => assertEditable('IN_PROGRESS', done, 1)).toThrow(/đã hoàn thành/);
+    expect(assertAttachable('COMPLETED', done, 1).stepNo).toBe(1);
+    expect(assertEditable('COMPLETED', done, 2).stepNo).toBe(2);
+    expect(() => assertAttachable('TERMINATED', done, 1)).toThrow(/đã đóng/);
   });
 
-  it('không tick khi thiếu minh chứng hoặc cấp trên không đồng ý', () => {
+  it('thiếu minh chứng chỉ cảnh báo; cấp trên không đồng ý thì chặn cả bước 8', () => {
     const steps = make(['DRAFTING']);
     steps[0]!.evidenceCount = 0;
     expect(() => assertCanComplete('IN_PROGRESS', steps, 1, ok)).toThrow(/minh chứng/);
-    steps[0]!.evidenceCount = 1;
-    steps[0]!.input.result = 'DISAGREE';
-    expect(() => assertCanComplete('IN_PROGRESS', steps, 1, ok)).toThrow(/không đồng ý/);
+    expect(() =>
+      assertCanComplete('IN_PROGRESS', steps, 1, { confirm: true, note: 'Bổ sung sau' }),
+    ).not.toThrow();
+    expect(completionWarnings(steps[7]!, steps)[0]).toMatch(/1, 2, 3, 4, 5, 6, 7/);
+    steps[2]!.input.result = 'DISAGREE';
+    expect(() => assertCanComplete('IN_PROGRESS', steps, 8, ok)).toThrow(/không đồng ý/);
   });
 
   it('thiếu số liệu thì phải xác nhận và ghi lý do', () => {

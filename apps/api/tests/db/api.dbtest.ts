@@ -1007,10 +1007,9 @@ describe('quy trình bổ nhiệm lại', () => {
     expect(body.current.notifyDue).toBe('2026-12-01');
   });
 
-  it('không tick khi thiếu minh chứng; bước sau khoá', async () => {
-    const res = await complete(1, { confirm: true, note: 'x' });
-    expect(res.body.error.code).toBe('NO_EVIDENCE');
-    expect((await upload(2)).status).toBe(409);
+  it('tick khi thiếu minh chứng phải xác nhận; bước sau không bị khoá', async () => {
+    expect((await complete(1)).body.error.message).toContain('Chưa có file minh chứng');
+    expect((await upload(2)).status).toBe(201);
   });
 
   it('bước 1: upload, phát hành, hoàn thành', async () => {
@@ -1023,8 +1022,8 @@ describe('quy trình bổ nhiệm lại', () => {
     const body = await detail();
     expect(body.current.currentStep).toBe(2);
     expect(body.current.steps[0]).toMatchObject({ status: 'COMPLETED', doneBy: 'chuyenvien' });
-    // Đã hoàn thành thì khoá sửa và xoá minh chứng.
-    expect((await upload(1)).status).toBe(409);
+    // Đã hoàn thành thì vẫn bổ sung được minh chứng nhưng không xoá được.
+    expect((await upload(1)).status).toBe(201);
     await specialist
       .delete(`/api/reappointments/files/${body.current.steps[0].files[0].id}`)
       .expect(409);
@@ -1148,10 +1147,8 @@ describe('quy trình bổ nhiệm lại', () => {
     expect(body.current.steps[1]).toMatchObject({
       status: 'COMPLETED',
       needsReview: true,
-      unlocked: false,
     });
     expect(body.current.steps[2].output).toMatchObject({ number: 'VB-3', symbol: 'KH-TCHC' });
-    expect((await upload(4)).status).toBe(409);
     await complete(1).expect(204);
     await specialist.post(url(2, 'reviewed')).expect(204);
     await specialist.post(url(3, 'reviewed')).expect(204);
@@ -1651,7 +1648,6 @@ describe('bước 6–8: quyết định tạo lần bổ nhiệm mới', () => 
   it('chỉ quản trị viên mở lại bước 8: hoàn tác lần bổ nhiệm mới', async () => {
     await manager.post(url(8, 'reopen')).send({ reason: 'Nhập nhầm' }).expect(403);
     await specialist.post(url(8, 'reopen')).send({ reason: 'Nhập nhầm' }).expect(403);
-    await admin.post(url(7, 'reopen')).send({ reason: 'Nhập nhầm' }).expect(403);
     await admin.post(url(8, 'reopen')).send({ reason: 'Nhập nhầm số quyết định' }).expect(204);
     const list = await appointments();
     expect(list).toHaveLength(1);

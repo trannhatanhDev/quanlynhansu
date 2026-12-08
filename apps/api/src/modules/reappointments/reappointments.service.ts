@@ -21,7 +21,6 @@ import {
   assertEditable,
   completionWarnings,
   currentStep,
-  isUnlocked,
   planReopen,
   type MeetingCounts,
   type StepState,
@@ -107,6 +106,10 @@ export async function listAppointments(
     }),
   ]);
   const today = todayIso();
+  const missing = await missingEvidence(
+    prisma,
+    rows.map((a) => a.id),
+  );
   const items: ReappointmentRow[] = rows.map((a) => ({
     appointmentId: a.id,
     personId: a.personId,
@@ -117,8 +120,31 @@ export async function listAppointments(
     daysLeft: daysBetween(today, toIso(a.endDate)),
     caseStatus: a.cases[0]?.status ?? null,
     currentStep: a.cases[0]?.currentStep ?? null,
+    previousIncomplete: missing.has(a.id),
   }));
   return { total, items };
+}
+
+/** Lần bổ nhiệm mới mà quy trình tạo ra nó còn bước chưa tick hoặc chưa có minh chứng. */
+async function missingEvidence(db: Db, appointmentIds: number[]): Promise<Set<number | null>> {
+  const cases = await db.case.findMany({
+    where: { deletedAt: null, status: 'COMPLETED', resultAppointmentId: { in: appointmentIds } },
+    include: { steps: true },
+  });
+  const files = await db.storedFile.findMany({
+    where: {
+      ownerType: 'CASE_STEP',
+      ownerId: { in: cases.flatMap((c) => c.steps.map((s) => s.id)) },
+      deletedAt: null,
+    },
+    select: { ownerId: true },
+  });
+  const withFile = new Set(files.map((f) => f.ownerId));
+  return new Set(
+    cases
+      .filter((c) => c.steps.some((s) => s.status !== 'COMPLETED' || !withFile.has(s.id)))
+      .map((c) => c.resultAppointmentId),
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -198,6 +224,7 @@ async function toCaseDto(db: Db, row: CaseRow): Promise<CaseDto> {
   );
   return {
     id: row.id,
+    appointmentId: row.appointmentId,
     status: row.status,
     currentStep: row.currentStep,
     notifyDue: toIsoOrNull(row.notifyDue),
@@ -234,8 +261,7 @@ async function toCaseDto(db: Db, row: CaseRow): Promise<CaseDto> {
             uploadedBy: f.uploadedBy?.fullName ?? null,
             createdAt: f.createdAt.toISOString(),
           })),
-        unlocked: isUnlocked(states, s.stepNo),
-        warnings: completionWarnings(state),
+        warnings: completionWarnings(state, states),
       };
     }),
   };
@@ -582,7 +608,10 @@ export async function completeStep(
         confirmation.appointConfirm === true,
       );
     }
-    const warnings = completionWarnings(states.find((s) => s.stepNo === stepNo)!);
+    const warnings = completionWarnings(
+      states.find((s) => s.stepNo === stepNo)!,
+      states,
+    );
     await tx.caseStep.update({
       where: { id: stepId(stepNo) },
       data: {
@@ -690,14 +719,10 @@ export async function reopenStep(
   await prisma.$transaction(async (tx) => {
     const { row, states, stepId } = await loadCase(tx, actor, caseId);
     let caseStatus = row.status;
-    if (row.status === 'COMPLETED') {
-      // Quy trình đã đóng: chỉ admin mở lại bước 8 và việc này hoàn tác lần bổ nhiệm mới.
-      if (stepNo !== DECISION_STEP || actor.roleCode !== 'ADMIN') {
-        throw new AppError(
-          403,
-          'ADMIN_ONLY',
-          'Quy trình đã hoàn thành: chỉ quản trị viên mở lại được bước 8.',
-        );
+    if (row.status === 'COMPLETED' && stepNo === DECISION_STEP) {
+      // Mở lại bước 8 của quy trình đã đóng hoàn tác lần bổ nhiệm mới nên chỉ admin làm được.
+      if (actor.roleCode !== 'ADMIN') {
+        throw new AppError(403, 'ADMIN_ONLY', 'Chỉ quản trị viên mở lại được bước 8.');
       }
       await revertDecision(tx, row);
       caseStatus = 'IN_PROGRESS';
@@ -724,9 +749,9 @@ export async function markReviewed(
   stepNo: number,
 ) {
   await prisma.$transaction(async (tx) => {
-    const { row, states, stepId } = await loadCase(tx, actor, caseId);
-    if (row.status !== 'IN_PROGRESS' || !isUnlocked(states, stepNo)) {
-      throw new AppError(409, 'STEP_LOCKED', 'Phải hoàn thành các bước trước.');
+    const { row, stepId } = await loadCase(tx, actor, caseId);
+    if (row.status !== 'IN_PROGRESS') {
+      throw new AppError(409, 'CASE_NOT_OPEN', 'Hồ sơ đang tạm dừng hoặc đã đóng.');
     }
     await tx.caseStep.update({ where: { id: stepId(stepNo) }, data: { needsReview: false } });
     await log(tx, actor, 'step_reviewed', caseId, { stepNo });

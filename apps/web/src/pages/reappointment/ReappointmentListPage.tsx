@@ -13,7 +13,13 @@ import { UnitSelect } from '../../components/fields';
 import { DataTable } from '../../components/DataTable';
 
 function progress(row: ReappointmentRow) {
-  if (!row.caseStatus || !row.currentStep) return <Tag>Chưa mở quy trình</Tag>;
+  if (!row.caseStatus || !row.currentStep) {
+    return row.previousIncomplete ? (
+      <Tag color="orange">Hồ sơ đợt vừa bổ nhiệm còn thiếu</Tag>
+    ) : (
+      <Tag>Chưa mở quy trình</Tag>
+    );
+  }
   const step = REAPPOINT_STEPS[row.currentStep - 1];
   return (
     <>

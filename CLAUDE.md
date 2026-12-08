@@ -70,14 +70,14 @@ Danh mục chức vụ: cần quyền quản lý danh mục (mặc định chỉ
 Quy tắc chung:
 - Trạng thái bước: chưa làm → đang soạn → đã phát hành → hoàn thành. "Đang soạn" tự chuyển khi nhập dữ liệu, tạo văn bản hoặc upload; "đã phát hành" do người xử lý bấm, kèm số và ngày văn bản; "hoàn thành" tick tay. Bước đã hoàn thành bị khóa sửa, muốn sửa phải mở lại.
 - Mỗi bước có khu vực **upload minh chứng** (nhiều file) và ô **tick "Hoàn thành"**. Chuyên viên quản lý nhân sự tự tick; app không tự chuyển trạng thái hoàn thành và không cần Lãnh đạo xác nhận.
-- Chỉ tick được khi bước có ít nhất 1 file minh chứng và các bước trước đã hoàn thành. Cột "Căn cứ" ở bảng trên là hướng dẫn, người tick tự đối chiếu; thiếu văn bản đầu vào hoặc số liệu thì cảnh báo, hỏi xác nhận, ghi chú lý do.
+- **Không bắt buộc làm tuần tự**: cả 8 bước mở ngay khi mở quy trình. Tick được cả khi chưa có minh chứng; cột "Căn cứ" ở bảng trên là hướng dẫn, người tick tự đối chiếu; thiếu minh chứng, văn bản đầu vào hoặc số liệu thì cảnh báo, hỏi xác nhận, ghi chú lý do.
+- Minh chứng tải thêm được cả khi bước đã hoàn thành (không cần mở lại); sửa số liệu hoặc xoá file thì phải mở lại. Bước hoàn thành chưa có file hiện nhãn "Thiếu minh chứng".
 - Ghi người tick, thời điểm. Bỏ tick = mở lại bước: cần quyền "Mở lại bước", ghi lý do; các bước sau giữ dữ liệu, gắn cờ "cần rà soát".
-- Bước sau chỉ mở khi bước trước đã tick Hoàn thành.
 - Cấp trên không đồng ý → kết thúc hoặc tạm dừng hồ sơ, ghi lý do. Chuyên viên ghi kết quả "không đồng ý" (không tick được); người có quyền dừng hồ sơ chọn tạm dừng (mở tiếp được) hoặc kết thúc.
 - Dữ liệu đã nhập (số, ngày văn bản đến/đi) tự đưa sang văn bản bước sau, không nhập lại.
-- Tick Hoàn thành bước 8 (bắt buộc đã nhập số, ngày quyết định) → tự tạo bản ghi bổ nhiệm mới trong lịch sử, cập nhật ngày hết nhiệm kỳ.
+- Tick Hoàn thành bước 8 (bắt buộc đã nhập số, ngày quyết định) → tự tạo bản ghi bổ nhiệm mới trong lịch sử, cập nhật ngày hết nhiệm kỳ. Còn bước 1–7 chưa hoàn thành thì cảnh báo, ghi lý do; có bước ghi "không đồng ý" thì chặn. Sau khi đóng quy trình vẫn bổ sung được các bước còn thiếu và minh chứng.
   - Ngày bắt đầu nhiệm kỳ mới lấy theo **ngày quyết định**; ở bước 8 nhập thời hạn (mặc định 5 năm), ngày hết nhiệm kỳ (gợi ý = ngày quyết định + thời hạn), nhiệm kỳ (ví dụ 2027-2032). Giữ cờ kiêm nhiệm của lần cũ.
-  - Trước khi hoàn thành có **hộp thoại xác nhận** nêu rõ lần bổ nhiệm sẽ kết thúc và lần mới sẽ tạo. Lần cũ chuyển "đã kết thúc", quy trình đóng ("hoàn thành", chỉ đọc).
+  - Trước khi hoàn thành có **hộp thoại xác nhận** nêu rõ lần bổ nhiệm sẽ kết thúc và lần mới sẽ tạo. Lần cũ chuyển "đã kết thúc", quy trình đóng ("hoàn thành").
   - Chỉ **ADMIN** mở lại bước 8 đã hoàn thành; việc này hoàn tác lần bổ nhiệm vừa tạo (xoá mềm), khôi phục lần cũ và mở lại quy trình.
   - Bước 7 và 8 có kết quả đồng ý / không đồng ý của cấp trên như bước 3, 4. Bước 6 không có văn bản đầu vào: ý kiến Đảng ủy được upload làm minh chứng, số và ngày ghi ở đầu vào bước 7.
 
