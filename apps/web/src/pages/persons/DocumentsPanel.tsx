@@ -28,7 +28,7 @@ import {
 import { useEffect, useState } from 'react';
 import { api } from '../../api/client';
 import { useCan, useSave } from '../../api/hooks';
-import { DateField, QualificationSelect } from '../../components/fields';
+import { DateField, QualificationInput } from '../../components/fields';
 import { useMeetings } from '../reappointment/MeetingsCard';
 import { DataTable } from '../../components/DataTable';
 
@@ -41,8 +41,8 @@ const toStrings = (values: Values) =>
   Object.fromEntries(Object.entries(values).map(([k, v]) => [k, v == null ? '' : String(v)]));
 
 function FieldInput({ field, ...props }: { field: TemplateField; id?: string }) {
-  // Xưng hô chọn theo danh mục trình độ.
-  if (field.known && field.name === 'trinh_do') return <QualificationSelect {...props} />;
+  // Học hàm, học vị: gợi ý theo danh mục, được tự nhập.
+  if (field.known && field.name === 'trinh_do') return <QualificationInput {...props} />;
   if (field.known && field.name === 'ong_ba') {
     return <Select {...props} options={['Ông', 'Bà'].map((value) => ({ value, label: value }))} />;
   }

@@ -1,5 +1,13 @@
 import type { UnitDto } from '@qlns/shared';
-import { DatePicker, Select, TreeSelect, type SelectProps, type TreeSelectProps } from 'antd';
+import {
+  AutoComplete,
+  type AutoCompleteProps,
+  DatePicker,
+  Select,
+  TreeSelect,
+  type SelectProps,
+  type TreeSelectProps,
+} from 'antd';
 import dayjs from 'dayjs';
 import { useQualifications, useUnits } from '../api/hooks';
 
@@ -55,6 +63,21 @@ export function UnitSelect(props: TreeSelectProps) {
 }
 
 /** Mục đang dùng trong danh mục, kèm giá trị hiện tại nếu mục đó đã ngừng dùng. */
+/** Chọn trong danh mục hoặc tự gõ; dùng khi tạo văn bản, không đổi hồ sơ. */
+export function QualificationInput(props: AutoCompleteProps<string>) {
+  const { data = [] } = useQualifications();
+  return (
+    <AutoComplete
+      allowClear
+      placeholder="Chọn hoặc tự nhập trình độ"
+      // Luôn hiện cả danh mục, kể cả khi ô đã có sẵn chữ.
+      showSearch={{ filterOption: false }}
+      options={data.filter((q) => q.active).map((q) => ({ value: q.name, label: q.name }))}
+      {...props}
+    />
+  );
+}
+
 export function QualificationSelect(props: SelectProps<string>) {
   const { data = [], isLoading } = useQualifications();
   return (
