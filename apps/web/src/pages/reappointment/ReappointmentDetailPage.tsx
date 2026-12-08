@@ -22,7 +22,7 @@ export function ReappointmentDetailPage() {
 
   return (
     <Flex vertical gap={12}>
-      <Link to={`/bo-nhiem-lai${from}`}>← Quản lý các cá nhân</Link>
+      <Link to={`/bo-nhiem-lai${from}`}>← Quản lý quy trình bổ nhiệm lại</Link>
       <Typography.Title level={3} style={{ margin: 0 }}>
         {data.fullName}
       </Typography.Title>

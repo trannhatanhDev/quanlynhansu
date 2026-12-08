@@ -72,7 +72,7 @@ export function ReappointmentListPage() {
 
   return (
     <>
-      <Typography.Title level={3}>Bổ nhiệm lại: Quản lý các cá nhân</Typography.Title>
+      <Typography.Title level={3}>Quản lý quy trình bổ nhiệm lại</Typography.Title>
       <Flex gap={8} wrap style={{ marginBottom: 16 }}>
         <Input.Search
           allowClear
