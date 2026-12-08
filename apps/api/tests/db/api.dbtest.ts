@@ -498,7 +498,8 @@ describe('Excel', () => {
     const res = await binary(specialist, '/api/persons/export?q=001080000001').expect(200);
     const workbook = new ExcelJS.Workbook();
     await workbook.xlsx.load(res.body);
-    expect(workbook.getWorksheet('Hồ sơ')!.getRow(2).getCell(1).value).toBe('001080000001');
+    expect(workbook.getWorksheet('Hồ sơ')!.getRow(2).getCell(1).value).toBe(1);
+    expect(workbook.getWorksheet('Hồ sơ')!.getRow(2).getCell(2).value).toBe('001080000001');
     const empty = await binary(outsider, '/api/persons/export?q=001080000001').expect(200);
     const other = new ExcelJS.Workbook();
     await other.xlsx.load(empty.body);
@@ -538,13 +539,22 @@ describe('Excel', () => {
     const workbook = new ExcelJS.Workbook();
     await workbook.xlsx.load(out.body);
     const cells = workbook.getWorksheet('Hồ sơ')!.getRow(2);
-    expect([17, 18, 19, 20, 21].map((i) => cells.getCell(i).text)).toEqual([
+    expect([18, 19, 20, 21, 22].map((i) => cells.getCell(i).text)).toEqual([
       'V.07.01.02',
       'Giảng viên cao cấp (hạng I)',
       'HTXSNV',
       'HTTNV',
       '',
     ]);
+    // File vừa xuất (có cột STT) nhập lại được, đọc đúng cột.
+    const again = await specialist
+      .post('/api/persons/import?commit=false')
+      .attach('files', out.body, 'xuat.xlsx')
+      .expect(200);
+    expect(again.body.rows[0]).toMatchObject({
+      nationalId: '001080000003',
+      fullName: 'Có Xếp Loại',
+    });
   });
 
   it('xếp loại hằng năm: thêm theo năm, giữ lịch sử, thay cùng năm, xoá', async () => {
@@ -1763,7 +1773,7 @@ describe('dashboard, cảnh báo, thông báo, timeline', () => {
     await workbook.xlsx.load(res.body as ExcelJS.Buffer);
     const sheet = workbook.getWorksheet('Cảnh báo hết nhiệm kỳ')!;
     expect(sheet.rowCount).toBe(4);
-    expect(sheet.getRow(2).getCell(6).value).toBe('Quá hạn');
+    expect(sheet.getRow(2).getCell(7).value).toBe('Quá hạn');
   });
 
   it('job cảnh báo: thông báo đúng người, không tạo trùng, chỉ đọc của mình', async () => {
@@ -1929,7 +1939,7 @@ describe('nhật ký hệ thống', () => {
     await workbook.xlsx.load(res.body as ExcelJS.Buffer);
     const sheet = workbook.getWorksheet('Nhật ký')!;
     expect(sheet.rowCount).toBe(2);
-    expect(String(sheet.getRow(2).getCell(6).value)).not.toContain('001099099999');
+    expect(String(sheet.getRow(2).getCell(7).value)).not.toContain('001099099999');
     const exported = await prisma.auditLog.findFirst({
       where: { resource: 'audit', action: 'export' },
     });

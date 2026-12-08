@@ -86,6 +86,7 @@ export function dashboardRoutes({ prisma }: AppContext): Router {
     const workbook = new ExcelJS.Workbook();
     const sheet = workbook.addWorksheet('Cảnh báo hết nhiệm kỳ');
     sheet.addRow([
+      'STT',
       'Họ và tên',
       'Chức vụ',
       'Đơn vị',
@@ -95,8 +96,9 @@ export function dashboardRoutes({ prisma }: AppContext): Router {
       'Cờ',
       'Bước hiện tại',
     ]).font = { bold: true };
-    for (const r of rows) {
+    for (const [i, r] of rows.entries()) {
       sheet.addRow([
+        i + 1,
         r.fullName,
         r.positionName,
         r.unitName,
@@ -107,7 +109,7 @@ export function dashboardRoutes({ prisma }: AppContext): Router {
         r.currentStep ? `Bước ${r.currentStep}` : 'Chưa mở quy trình',
       ]);
     }
-    sheet.columns.forEach((c) => (c.width = 22));
+    sheet.columns.forEach((c, i) => (c.width = i === 0 ? 6 : 22));
     await audit(prisma, {
       userId: actor.userId,
       action: 'export_alerts',

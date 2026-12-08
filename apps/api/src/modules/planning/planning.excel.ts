@@ -228,6 +228,7 @@ export async function exportPlannings(
   const workbook = new ExcelJS.Workbook();
   const people = workbook.addWorksheet('Theo người');
   people.addRow([
+    'STT',
     'Họ và tên',
     'Chức vụ quy hoạch',
     'Đơn vị',
@@ -237,8 +238,9 @@ export async function exportPlannings(
     'Ngày ban hành',
     'Trạng thái',
   ]).font = { bold: true };
-  for (const p of byPerson) {
+  for (const [i, p] of byPerson.entries()) {
     people.addRow([
+      i + 1,
       p.fullName,
       p.positionName,
       p.unitName,
@@ -251,6 +253,7 @@ export async function exportPlannings(
   }
   const positions = workbook.addWorksheet('Theo chức vụ');
   positions.addRow([
+    'STT',
     'Chức vụ',
     'Đơn vị',
     'Người đang giữ',
@@ -259,8 +262,9 @@ export async function exportPlannings(
   ]).font = {
     bold: true,
   };
-  for (const row of byPosition) {
+  for (const [i, row] of byPosition.entries()) {
     positions.addRow([
+      i + 1,
       row.positionName,
       row.unitName,
       row.holders.map((h) => h.fullName).join('; '),
@@ -268,6 +272,8 @@ export async function exportPlannings(
       row.gap ? 'Chưa có người kế cận' : '',
     ]);
   }
-  for (const sheet of [people, positions]) sheet.columns.forEach((c) => (c.width = 28));
+  for (const sheet of [people, positions]) {
+    sheet.columns.forEach((c, i) => (c.width = i === 0 ? 6 : 28));
+  }
   return Buffer.from(await workbook.xlsx.writeBuffer());
 }

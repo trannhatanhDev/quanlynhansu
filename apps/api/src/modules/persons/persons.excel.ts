@@ -116,9 +116,15 @@ const DATE_KEYS: ColumnKey[] = [
   'partyOfficialDate',
 ];
 
-function addDataSheet(workbook: ExcelJS.Workbook) {
+/** Cột đánh số ở đầu file xuất; file mẫu không có. Khi nhập lại thì bỏ qua cột này. */
+const INDEX_HEADER = 'STT';
+
+function addDataSheet(workbook: ExcelJS.Workbook, numbered = false) {
   const sheet = workbook.addWorksheet(SHEET, { views: [{ state: 'frozen', ySplit: 1 }] });
-  sheet.columns = COLUMNS.map((c) => ({ key: c.key, header: headerFor(c), width: c.width }));
+  sheet.columns = [
+    ...(numbered ? [{ key: 'index', header: INDEX_HEADER, width: 6 }] : []),
+    ...COLUMNS.map((c) => ({ key: c.key, header: headerFor(c), width: c.width })),
+  ];
   sheet.getRow(1).font = { bold: true };
   // Định dạng chữ để không mất số 0 ở đầu CCCD và không bị đổi kiểu ngày.
   for (const key of ['nationalId', 'decisionNo', 'decisionSymbol', 'termLabel', ...DATE_KEYS])
@@ -214,10 +220,12 @@ async function readRows(buffer: Buffer): Promise<RawRow[]> {
     throw new AppError(400, 'INVALID_FILE', 'Không đọc được file. Hãy dùng file .xlsx theo mẫu.');
   }
   const sheet = workbook.getWorksheet(SHEET) ?? workbook.worksheets[0];
+  // File xuất từ hệ thống có thêm cột STT ở đầu.
+  const first = sheet?.getRow(1).getCell(1).text.trim() === INDEX_HEADER ? 2 : 1;
   const headers = COLUMNS.map((_, i) =>
     sheet
       ?.getRow(1)
-      .getCell(i + 1)
+      .getCell(i + first)
       .text.trim(),
   );
   const isRating = (key: ColumnKey) => (RATING_KEYS as readonly string[]).includes(key);
@@ -242,7 +250,7 @@ async function readRows(buffer: Buffer): Promise<RawRow[]> {
     if (row === 1) return;
     const values = Object.fromEntries(
       COLUMNS.map((c, i) => {
-        const text = cellText(excelRow.getCell(i + 1));
+        const text = cellText(excelRow.getCell(i + first));
         return [c.key, DATE_KEYS.includes(c.key) ? parseDate(text) : text];
       }),
     ) as Record<ColumnKey, string>;
@@ -515,8 +523,10 @@ export async function exportPersons(
 
   const exportYears = ratingYears(currentYear());
   const workbook = new ExcelJS.Workbook();
-  const sheet = addDataSheet(workbook);
+  const sheet = addDataSheet(workbook, true);
   const date = (value: Date | null) => formatVietnameseDate(toIsoOrNull(value));
+  // Đánh số theo dòng: người kiêm nhiệm có nhiều dòng.
+  let index = 0;
   for (const p of persons) {
     const base = {
       nationalId: p.nationalId,
@@ -542,10 +552,11 @@ export async function exportPersons(
         ]),
       ),
     };
-    if (p.appointments.length === 0) sheet.addRow(base);
+    if (p.appointments.length === 0) sheet.addRow({ ...base, index: ++index });
     for (const a of p.appointments) {
       sheet.addRow({
         ...base,
+        index: ++index,
         position: a.position.code,
         appointmentUnit: a.unit.shortName,
         startDate: date(a.startDate),

@@ -107,6 +107,7 @@ export function auditRoutes({ prisma }: AppContext): Router {
     const workbook = new ExcelJS.Workbook();
     const sheet = workbook.addWorksheet('Nhật ký');
     sheet.addRow([
+      'STT',
       'Thời điểm',
       'Người dùng',
       'Hành động',
@@ -117,8 +118,9 @@ export function auditRoutes({ prisma }: AppContext): Router {
     ]).font = {
       bold: true,
     };
-    for (const r of rows) {
+    for (const [i, r] of rows.entries()) {
       sheet.addRow([
+        i + 1,
         r.createdAt.toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' }),
         r.user ? `${r.user.fullName} (${r.user.username})` : '',
         r.action,
@@ -128,7 +130,7 @@ export function auditRoutes({ prisma }: AppContext): Router {
         r.ip ?? '',
       ]);
     }
-    [22, 28, 18, 16, 14, 60, 16].forEach((width, i) => (sheet.getColumn(i + 1).width = width));
+    [6, 22, 28, 18, 16, 14, 60, 16].forEach((width, i) => (sheet.getColumn(i + 1).width = width));
     res.attachment('nhat-ky-he-thong.xlsx');
     res.type('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     res.send(Buffer.from(await workbook.xlsx.writeBuffer()));
