@@ -15,13 +15,8 @@ export function StepNote({
     : missingEvidence
       ? 'Thiếu minh chứng'
       : STEP_STATUS_LABELS[status];
+  // Đỏ: cần xử lý; xám: chưa làm; xanh lá: đang soạn, đã phát hành, hoàn thành.
   const color =
-    needsReview || missingEvidence
-      ? '#d4291c'
-      : status === 'DRAFTING'
-        ? '#316aff'
-        : status === 'NOT_STARTED'
-          ? '#8c94a8'
-          : undefined;
+    needsReview || missingEvidence ? '#d4291c' : status === 'NOT_STARTED' ? '#8c94a8' : '#237a2f';
   return <span style={{ color, fontStyle: 'italic' }}>{text}</span>;
 }
