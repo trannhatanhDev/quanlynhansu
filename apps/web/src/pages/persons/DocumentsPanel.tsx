@@ -1,5 +1,4 @@
 import {
-  expandQualification,
   formatVietnameseDate,
   type AppointmentDto,
   type DocumentDto,
@@ -27,7 +26,7 @@ import {
 } from 'antd';
 import { useEffect, useState } from 'react';
 import { api } from '../../api/client';
-import { useCan, useQualifications, useSave } from '../../api/hooks';
+import { useCan, useSave } from '../../api/hooks';
 import { DateField, QualificationInput } from '../../components/fields';
 import { useMeetings } from '../reappointment/MeetingsCard';
 import { DataTable } from '../../components/DataTable';
@@ -114,7 +113,6 @@ export function CreateDocumentModal({
   caseTarget?: { caseId: number; stepNo: number; appointmentId: number };
 }) {
   const [form] = Form.useForm<Values>();
-  const { data: qualifications } = useQualifications();
   const [appointmentId, setAppointmentId] = useState(
     caseTarget?.appointmentId ?? person.appointments.find((a) => a.status === 'ACTIVE')?.id,
   );
@@ -210,9 +208,7 @@ export function CreateDocumentModal({
             children:
               f.type === 'date'
                 ? formatVietnameseDate(review[f.name]) || '(để trống)'
-                : (f.name === 'trinh_do' && f.known
-                    ? expandQualification(review[f.name] ?? '', qualifications)
-                    : review[f.name]) || '(để trống)',
+                : review[f.name] || '(để trống)',
           }))}
         />
       ) : null}

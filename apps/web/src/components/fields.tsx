@@ -1,12 +1,15 @@
+import { useState } from 'react';
+import { expandQualification } from '@qlns/shared';
 import type { UnitDto } from '@qlns/shared';
 import {
   AutoComplete,
-  type AutoCompleteProps,
   DatePicker,
   Select,
   TreeSelect,
   type SelectProps,
   type TreeSelectProps,
+  Flex,
+  Radio,
 } from 'antd';
 import dayjs from 'dayjs';
 import { useQualifications, useUnits } from '../api/hooks';
@@ -63,24 +66,61 @@ export function UnitSelect(props: TreeSelectProps) {
 }
 
 /** Mục đang dùng trong danh mục, kèm giá trị hiện tại nếu mục đó đã ngừng dùng. */
-/** Chọn trong danh mục hoặc tự gõ; dùng khi tạo văn bản, không đổi hồ sơ. */
-export function QualificationInput(props: AutoCompleteProps<string>) {
+/**
+ * Trình độ khi tạo văn bản: chọn cách ghi đầy đủ hoặc viết tắt, chọn trong danh mục hoặc tự gõ.
+ * Chữ đang hiện trong ô là chữ in ra. Không đổi hồ sơ.
+ */
+export function QualificationInput({
+  id,
+  value,
+  onChange,
+}: {
+  id?: string;
+  value?: string;
+  onChange?: (value: string) => void;
+}) {
   const { data = [] } = useQualifications();
+  const [chosen, setChosen] = useState<'full' | 'short'>('full');
+  const items = data.map((q) => ({
+    active: q.active,
+    short: q.name,
+    full: expandQualification(q.name, data),
+  }));
+  const current = items.find((q) => q.short === value || q.full === value);
+  // Giá trị thuộc danh mục thì cách ghi suy ra từ chính nó; chữ tự gõ giữ lựa chọn gần nhất.
+  const mode =
+    current && current.short !== current.full
+      ? value === current.full
+        ? 'full'
+        : 'short'
+      : chosen;
+
   return (
-    <AutoComplete
-      allowClear
-      placeholder="Chọn hoặc tự nhập trình độ"
-      // Luôn hiện cả danh mục, kể cả khi ô đã có sẵn chữ.
-      showSearch={{ filterOption: false }}
-      // Chọn thì điền tên đầy đủ, đúng chữ sẽ in ra.
-      options={data
-        .filter((q) => q.active)
-        .map((q) => ({
-          value: q.fullName ?? q.name,
-          label: q.fullName ? `${q.fullName} (${q.name})` : q.name,
-        }))}
-      {...props}
-    />
+    <Flex vertical gap={8}>
+      <Radio.Group
+        aria-label="Cách ghi trình độ"
+        value={mode}
+        onChange={(e) => {
+          const next = e.target.value as 'full' | 'short';
+          setChosen(next);
+          if (current) onChange?.(current[next]);
+        }}
+        options={[
+          { value: 'full', label: 'Đầy đủ' },
+          { value: 'short', label: 'Viết tắt' },
+        ]}
+      />
+      <AutoComplete
+        id={id}
+        value={value}
+        onChange={(next: string) => onChange?.(next ?? '')}
+        allowClear
+        placeholder="Chọn hoặc tự nhập trình độ"
+        // Luôn hiện cả danh mục, kể cả khi ô đã có sẵn chữ.
+        showSearch={{ filterOption: false }}
+        options={items.filter((q) => q.active).map((q) => ({ value: q[mode], label: q[mode] }))}
+      />
+    </Flex>
   );
 }
 

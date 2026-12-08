@@ -302,10 +302,6 @@ export function documentRoutes({ prisma, storageDir, pdfConverter }: AppContext)
       }
     }
     const data: RenderData = formatValues(fields, input.values);
-    // Học hàm, học vị in đầy đủ (TS. thành Tiến sĩ).
-    if (typeof data.trinh_do === 'string') {
-      data.trinh_do = expandQualification(data.trinh_do, await qualificationCatalog());
-    }
     const target = input.caseId
       ? {
           caseId: input.caseId,
