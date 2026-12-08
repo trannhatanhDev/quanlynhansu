@@ -218,7 +218,7 @@ export function TermStatusTable({
             render: (_, r) => (
               <div className="avatar-cell">
                 <Avatar className="avatar-soft">{initials(r.fullName)}</Avatar>
-                <Link to={`/bo-nhiem-lai/${r.appointmentId}`}>{r.fullName}</Link>
+                <Link to={`/bo-nhiem-lai/${r.appointmentId}?tab=thong-tin`}>{r.fullName}</Link>
               </div>
             ),
           },

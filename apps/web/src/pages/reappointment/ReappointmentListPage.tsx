@@ -128,7 +128,10 @@ export function ReappointmentListPage() {
             title: 'Họ và tên',
             dataIndex: 'fullName',
             render: (name: string, row) => (
-              <Link to={`/bo-nhiem-lai/${row.appointmentId}`} state={{ from: location.search }}>
+              <Link
+                to={`/bo-nhiem-lai/${row.appointmentId}?tab=thong-tin`}
+                state={{ from: location.search }}
+              >
                 {name}
               </Link>
             ),
