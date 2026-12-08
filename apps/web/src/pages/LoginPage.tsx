@@ -9,8 +9,9 @@ export function LoginPage() {
   });
 
   return (
-    <Flex justify="center" align="center" style={{ minHeight: '100vh', background: '#f5f5f5' }}>
-      <Card style={{ width: 360 }}>
+    <Flex justify="center" align="center" className="login">
+      <Card style={{ width: '100%', maxWidth: 380 }}>
+        <span className="brand-mark login-mark">BN</span>
         <Typography.Title level={3} style={{ textAlign: 'center' }}>
           Quản lý bổ nhiệm
         </Typography.Title>

@@ -135,7 +135,10 @@ export function PersonsPage() {
   const can = useCan();
   const location = useLocation();
   const [params, setParams] = useSearchParams();
-  const [creating, setCreating] = useState(false);
+  // Nút "Thêm hồ sơ" ở Dashboard mở sẵn hộp thoại.
+  const [creating, setCreating] = useState(
+    () => (location.state as { create?: boolean } | null)?.create === true,
+  );
   const [importing, setImporting] = useState(false);
   const { data: positions = [] } = usePositions();
 

@@ -7,6 +7,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter } from 'react-router';
 import { App } from './App';
+import '@fontsource-variable/plus-jakarta-sans';
 import './styles.css';
 
 dayjs.locale('vi');
@@ -19,10 +20,26 @@ createRoot(document.getElementById('root')!).render(
       locale={viVN}
       theme={{
         token: {
-          colorPrimary: '#5b32e6',
-          colorLink: '#4a25c9',
-          colorBgLayout: '#fafbfc',
+          colorPrimary: '#316aff',
+          colorInfo: '#316aff',
+          colorLink: '#316aff',
+          colorText: '#1c2f47',
+          colorTextHeading: '#0c243c',
+          colorBgLayout: '#f8f9fc',
+          colorBorderSecondary: '#eef0f6',
           borderRadius: 8,
+          borderRadiusLG: 10,
+          fontFamily: "'Plus Jakarta Sans Variable', system-ui, sans-serif",
+        },
+        components: {
+          Table: { headerBg: '#ecf2fd', headerSplitColor: 'transparent' },
+          Menu: {
+            itemHeight: 42,
+            itemBorderRadius: 8,
+            itemSelectedBg: '#316aff',
+            itemSelectedColor: '#fff',
+            itemHoverBg: '#f1f5ff',
+          },
         },
       }}
     >

@@ -6,10 +6,10 @@ import {
   type CountItem,
   type DashboardOverview,
 } from '@qlns/shared';
-import { Avatar, Button, Card, Col, Empty, Row, Select } from 'antd';
+import { Avatar, Button, Card, Empty, Select } from 'antd';
 import { useState } from 'react';
 import { Link } from 'react-router';
-import { initials } from '../../layout/icons';
+import { Icon, initials, type IconName } from '../../layout/icons';
 import { PALETTE } from './Charts';
 import { DataTable } from '../../components/DataTable';
 
@@ -20,26 +20,28 @@ type Tone = 'good' | 'warn' | 'bad' | 'plain';
 function Kpi(props: {
   title: string;
   value: number;
-  unit: string;
-  chip: string;
-  tone: Tone;
+  note: string;
+  icon: IconName;
+  color: 'blue' | 'orange' | 'cyan' | 'red' | 'green';
   onClick?: () => void;
 }) {
-  return (
-    <Col xs={24} sm={12} xl={6}>
-      <Card
-        className={props.onClick ? 'kpi kpi-clickable' : 'kpi'}
-        hoverable={!!props.onClick}
-        onClick={props.onClick}
-      >
-        <div className="kpi-head">
-          <span>{props.title}</span>
-          <span className={`chip chip-${props.tone}`}>{props.chip}</span>
-        </div>
-        <div className="kpi-value">{props.value.toLocaleString('vi-VN')}</div>
-        <div className="muted">{props.unit}</div>
-      </Card>
-    </Col>
+  const body = (
+    <>
+      <span className="kpi-icon">
+        <Icon name={props.icon} size={24} />
+      </span>
+      <span className="kpi-value">{props.value.toLocaleString('vi-VN')}</span>
+      <span className="kpi-title">{props.title}</span>
+      <span className="kpi-note">{props.note}</span>
+    </>
+  );
+  const className = `kpi kpi-${props.color}`;
+  return props.onClick ? (
+    <button type="button" className={className} onClick={props.onClick}>
+      {body}
+    </button>
+  ) : (
+    <div className={className}>{body}</div>
   );
 }
 
@@ -51,39 +53,47 @@ export function KpiRow({
   onOpen: (filter: KpiFilter) => void;
 }) {
   return (
-    <Row gutter={[16, 16]}>
+    <div className="kpi-row">
       <Kpi
         title="Giữ chức vụ"
         value={cards.total}
-        unit="người"
-        chip={`${cards.reappointedThisYear} BN lại năm nay`}
-        tone="good"
+        note={`${cards.reappointedThisYear} bổ nhiệm lại năm nay`}
+        icon="users"
+        color="blue"
       />
       <Kpi
         title="Sắp hết nhiệm kỳ"
         value={cards.expiring}
-        unit="lượt bổ nhiệm"
-        chip={`${cards.retirementClose} diện kéo dài`}
-        tone="warn"
+        note="lượt bổ nhiệm"
+        icon="clock"
+        color="orange"
         onClick={() => onOpen('expiring')}
       />
       <Kpi
         title="Đang bổ nhiệm lại"
         value={cards.inProgress}
-        unit="hồ sơ"
-        chip="đang xử lý"
-        tone="plain"
+        note="hồ sơ đang xử lý"
+        icon="reappointment"
+        color="cyan"
         onClick={() => onOpen('inProgress')}
       />
       <Kpi
         title="Quá hạn"
         value={cards.overdue}
-        unit="lượt bổ nhiệm"
-        chip={cards.overdue > 0 ? 'cần xử lý' : 'không có'}
-        tone={cards.overdue > 0 ? 'bad' : 'good'}
+        note={cards.overdue > 0 ? 'cần xử lý' : 'không có'}
+        icon="alert"
+        color="red"
         onClick={() => onOpen('overdue')}
       />
-    </Row>
+      <Kpi
+        title="Diện kéo dài"
+        value={cards.retirementClose}
+        note="gần tuổi nghỉ hưu"
+        icon="extend"
+        color="green"
+        onClick={() => onOpen('retirement')}
+      />
+    </div>
   );
 }
 
@@ -207,9 +217,7 @@ export function TermStatusTable({
             title: 'Họ và tên',
             render: (_, r) => (
               <div className="avatar-cell">
-                <Avatar style={{ background: '#e6defc', color: '#3d1fb0', flex: 'none' }}>
-                  {initials(r.fullName)}
-                </Avatar>
+                <Avatar className="avatar-soft">{initials(r.fullName)}</Avatar>
                 <Link to={`/bo-nhiem-lai/${r.appointmentId}`}>{r.fullName}</Link>
               </div>
             ),
@@ -239,7 +247,7 @@ export function TermStatusTable({
 /** Vành khuyên cơ cấu giới tính của người đang giữ chức vụ. */
 export function GenderComposition({ items }: { items: CountItem[] }) {
   // Màu gắn với giới tính, không đổi theo thứ tự số lượng.
-  const colors: Record<string, string> = { Nam: PALETTE[1]!, Nữ: PALETTE[0]! };
+  const colors: Record<string, string> = { Nam: PALETTE[0]!, Nữ: PALETTE[1]! };
   const sum = items.reduce((total, i) => total + i.count, 0);
   const radius = 70;
   const circumference = 2 * Math.PI * radius;

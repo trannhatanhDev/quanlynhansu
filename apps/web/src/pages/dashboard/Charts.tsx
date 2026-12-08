@@ -3,7 +3,7 @@ import { Empty, Flex, Typography } from 'antd';
 import { useState } from 'react';
 
 /** Bảng màu dùng chung cho biểu đồ (đã kiểm tra phân biệt được với người mù màu). */
-export const PALETTE = ['#5b32e6', '#17b890', '#e8710a', '#2a78d6', '#d6409f', '#b58900'];
+export const PALETTE = ['#316aff', '#e8710a', '#17a679', '#8b3fd1', '#b58900', '#d6409f'];
 const OTHER_COLOR = '#9aa1ad';
 
 /** Giữ 5 nhóm lớn nhất, gộp phần còn lại để không phải lặp màu. */
@@ -111,7 +111,7 @@ export function DonutChart({ items: all, empty }: { items: CountItem[]; empty?: 
 /** Biểu đồ cột đứng; mỗi cột ghi số ở trên đầu, rê chuột để xem chi tiết. */
 export function ColumnChart({
   items,
-  color = '#5b32e6',
+  color = '#316aff',
   empty,
 }: {
   items: CountItem[];
@@ -265,11 +265,11 @@ export function TrendChart({ points }: { points: TrendPoint[] }) {
             </text>
           </g>
         )}
-        <path d={area} fill="#5b32e6" opacity="0.08" />
+        <path d={area} fill="#316aff" opacity="0.08" />
         <path
           d={line((p) => p.total)}
           fill="none"
-          stroke="#5b32e6"
+          stroke="#316aff"
           strokeWidth="2.5"
           strokeLinejoin="round"
         />
@@ -286,7 +286,7 @@ export function TrendChart({ points }: { points: TrendPoint[] }) {
               cx={x(i)}
               cy={y(p.total)}
               r={p.current ? 4.5 : 3.2}
-              fill="#5b32e6"
+              fill="#316aff"
               stroke="#fff"
               strokeWidth="1.5"
             >
@@ -302,7 +302,7 @@ export function TrendChart({ points }: { points: TrendPoint[] }) {
       </svg>
       <Flex gap={16} justify="center">
         <Flex align="center" gap={6}>
-          <span style={{ width: 18, height: 3, background: '#5b32e6', display: 'inline-block' }} />
+          <span style={{ width: 18, height: 3, background: '#316aff', display: 'inline-block' }} />
           <Typography.Text>Hết nhiệm kỳ</Typography.Text>
         </Flex>
         <Flex align="center" gap={6}>

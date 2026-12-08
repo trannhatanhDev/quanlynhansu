@@ -27,7 +27,7 @@ import {
   Typography,
 } from 'antd';
 import { useState } from 'react';
-import { Link } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import { api } from '../api/client';
 import { useCan, useSave, usePositions } from '../api/hooks';
 import { UnitSelect } from '../components/fields';
@@ -273,6 +273,7 @@ function PersonTimelineTab() {
 
 export function DashboardPage() {
   const can = useCan();
+  const navigate = useNavigate();
   const [filters, setFilters] = useState<{ unitId?: number; positionId?: number; year?: number }>(
     {},
   );
@@ -294,7 +295,27 @@ export function DashboardPage() {
 
   return (
     <>
-      <Typography.Title level={3}>Dashboard</Typography.Title>
+      <div className="page-head">
+        <div>
+          <Typography.Title level={3}>Dashboard</Typography.Title>
+          <span className="muted">
+            {new Date().toLocaleDateString('vi-VN', {
+              weekday: 'long',
+              day: '2-digit',
+              month: '2-digit',
+              year: 'numeric',
+            })}
+          </span>
+        </div>
+        {can('person:write') && (
+          <Button
+            type="primary"
+            onClick={() => void navigate('/ho-so', { state: { create: true } })}
+          >
+            + Thêm hồ sơ
+          </Button>
+        )}
+      </div>
       <Tabs
         activeKey={tab}
         onChange={(key) => {
@@ -313,19 +334,19 @@ export function DashboardPage() {
                 {overview.data && (
                   <Flex vertical gap={16}>
                     <KpiRow cards={overview.data.cards} onOpen={open} />
-                    <MonthlyStatistics trend={overview.data.trend} />
                     <Row gutter={[16, 16]}>
                       <Col xs={24} xl={16}>
-                        <TermStatusTable
-                          rows={alerts.data ?? []}
-                          loading={alerts.isLoading}
-                          onShowAll={() => open('all')}
-                        />
+                        <MonthlyStatistics trend={overview.data.trend} />
                       </Col>
                       <Col xs={24} xl={8}>
                         <GenderComposition items={overview.data.byGender} />
                       </Col>
                     </Row>
+                    <TermStatusTable
+                      rows={alerts.data ?? []}
+                      loading={alerts.isLoading}
+                      onShowAll={() => open('all')}
+                    />
                     <Card title="Xu hướng số lần hết nhiệm kỳ (12 tháng trước đến 24 tháng sau)">
                       <TrendChart points={overview.data.trend} />
                     </Card>

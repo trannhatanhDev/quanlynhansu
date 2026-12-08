@@ -23,7 +23,6 @@ import {
   Descriptions,
   Flex,
   Form,
-  Grid,
   Input,
   InputNumber,
   Modal,
@@ -90,7 +89,6 @@ export function StepPanel({
   // Tạo biên bản cho một hội nghị (bước 5).
   const [meetingId, setMeetingId] = useState<number>();
   const goNext = useRef(false);
-  const screens = Grid.useBreakpoint();
 
   const [inputForm] = Form.useForm();
   const saveInput = useSave((values: object) => api.put(`${base}/input`, values), {
@@ -585,8 +583,8 @@ export function StepPanel({
               position: 'fixed',
               bottom: 0,
               right: 0,
-              left: screens.lg ? 220 : 0,
-              zIndex: 20,
+              left: 'var(--sider-width, 0px)',
+              zIndex: 12,
               padding: '10px 24px',
               background: '#fff',
               borderTop: '1px solid #f0f0f0',

@@ -77,7 +77,7 @@ export function NotificationBell() {
       onOpenChange={setOpen}
     >
       <Badge count={data?.unread ?? 0} size="small">
-        <Button size="large" aria-label="Thông báo" icon={<Icon name="bell" />} />
+        <Button size="large" type="text" aria-label="Thông báo" icon={<Icon name="bell" />} />
       </Badge>
     </Popover>
   );

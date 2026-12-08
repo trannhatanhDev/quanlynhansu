@@ -1,6 +1,6 @@
 import { ROLE_NAMES, type CurrentUser } from '@qlns/shared';
-import { Avatar, Input, Layout, Menu } from 'antd';
-import { useState } from 'react';
+import { Avatar, Button, Input, Layout, Menu } from 'antd';
+import { useEffect, useState, type CSSProperties } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router';
 import { api } from '../api/client';
 import { useSave } from '../api/hooks';
@@ -44,6 +44,12 @@ export function AppLayout({ user }: { user: CurrentUser }) {
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const [search, setSearch] = useState('');
+  const [collapsed, setCollapsed] = useState(false);
+  // Màn hình hẹp: menu đè lên nội dung và tự đóng khi chuyển trang.
+  const [narrow, setNarrow] = useState(false);
+  useEffect(() => {
+    if (narrow) setCollapsed(true);
+  }, [pathname, narrow]);
   const selected = `/${pathname.split('/')[1] ?? ''}`;
   const logout = useSave(() => api.post('/auth/logout'), {
     onDone: () => window.location.assign('/'),
@@ -52,55 +58,37 @@ export function AppLayout({ user }: { user: CurrentUser }) {
   const locked = user.mustChangePassword;
   const main = locked ? [] : MENU.filter((m) => can(m.any));
 
+  // Thanh cố định ở đáy (chuyển bước) căn theo bề rộng menu đang hiện.
   return (
-    <Layout className="shell">
-      <Layout.Header className="shell-header">
+    <Layout
+      className="shell"
+      style={{ '--sider-width': narrow || collapsed ? '0px' : '250px' } as CSSProperties}
+    >
+      <Layout.Sider
+        className="shell-sider"
+        breakpoint="lg"
+        collapsedWidth={0}
+        theme="light"
+        width={250}
+        trigger={null}
+        collapsed={collapsed}
+        onBreakpoint={(broken) => {
+          setNarrow(broken);
+          setCollapsed(broken);
+        }}
+      >
         <Link to="/" className="brand">
           <span className="brand-mark">BN</span>
-          <span className="brand-name">Quản lý bổ nhiệm</span>
+          <span>Quản lý bổ nhiệm</span>
         </Link>
-        {!locked && can(['person:view']) && (
-          <Input
-            className="header-search"
-            variant="borderless"
-            allowClear
-            prefix={<Icon name="search" size={18} />}
-            placeholder="Tìm hồ sơ theo họ tên…"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            onPressEnter={() => {
-              if (!search.trim()) return;
-              void navigate(`/ho-so?q=${encodeURIComponent(search.trim())}`);
-              setSearch('');
-            }}
-          />
-        )}
-        <div className="header-actions">{!locked && <NotificationBell />}</div>
-      </Layout.Header>
-      <Layout>
-        <Layout.Sider
-          className="shell-sider"
-          breakpoint="lg"
-          collapsedWidth={0}
-          theme="light"
-          width={232}
-          zeroWidthTriggerStyle={{ top: -56 }}
-        >
-          <div className="user-card">
-            <Avatar size={44} style={{ background: '#e6defc', color: '#3d1fb0', flex: 'none' }}>
-              {initials(user.fullName)}
-            </Avatar>
-            <div>
-              <strong>{user.fullName}</strong>
-              <span className="muted">{ROLE_NAMES[user.roleCode]}</span>
-            </div>
-          </div>
+        <nav className="shell-nav">
+          {main.length > 0 && <div className="menu-section">Nghiệp vụ</div>}
           <Menu
             mode="inline"
             selectedKeys={[selected]}
             items={main.map((m) => item(m.key, m.label, m.icon))}
           />
-          <div className="menu-divider" />
+          <div className="menu-section">Hệ thống</div>
           <Menu
             mode="inline"
             selectedKeys={[selected]}
@@ -115,7 +103,47 @@ export function AppLayout({ user }: { user: CurrentUser }) {
               { key: 'logout', icon: <Icon name="logout" />, label: 'Đăng xuất' },
             ]}
           />
-        </Layout.Sider>
+        </nav>
+      </Layout.Sider>
+      {narrow && !collapsed && (
+        <div className="shell-mask" aria-hidden onClick={() => setCollapsed(true)} />
+      )}
+      <Layout className="shell-main">
+        <Layout.Header className="shell-header">
+          <Button
+            type="text"
+            aria-label="Ẩn hoặc hiện menu"
+            icon={<Icon name="menu" />}
+            onClick={() => setCollapsed(!collapsed)}
+          />
+          {!locked && can(['person:view']) && (
+            <Input
+              className="header-search"
+              allowClear
+              prefix={<Icon name="search" size={16} />}
+              placeholder="Tìm hồ sơ theo họ tên…"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              onPressEnter={() => {
+                if (!search.trim()) return;
+                void navigate(`/ho-so?q=${encodeURIComponent(search.trim())}`);
+                setSearch('');
+              }}
+            />
+          )}
+          <div className="header-actions">
+            {!locked && <NotificationBell />}
+            <div className="header-user">
+              <div className="header-user-text">
+                <strong>{user.fullName}</strong>
+                <span className="muted">{ROLE_NAMES[user.roleCode]}</span>
+              </div>
+              <Avatar size={42} className="avatar-soft">
+                {initials(user.fullName)}
+              </Avatar>
+            </div>
+          </div>
+        </Layout.Header>
         <Layout.Content className="shell-content">
           <Outlet />
         </Layout.Content>
