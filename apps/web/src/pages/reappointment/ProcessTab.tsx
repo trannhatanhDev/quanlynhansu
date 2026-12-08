@@ -21,6 +21,25 @@ import { DataTable } from '../../components/DataTable';
 const INVALIDATE = ['reappointment', 'reappointments'];
 const required = [{ required: true, message: 'Bắt buộc nhập' }];
 
+/** Chú thích dưới mỗi bước: in nghiêng, màu theo tình trạng. */
+function StepNote({ step }: { step: CaseDto['steps'][number] }) {
+  const missing = step.status === 'COMPLETED' && step.files.length === 0;
+  const text = step.needsReview
+    ? 'Cần rà soát'
+    : missing
+      ? 'Thiếu minh chứng'
+      : STEP_STATUS_LABELS[step.status];
+  const color =
+    step.needsReview || missing
+      ? '#d4291c'
+      : step.status === 'DRAFTING'
+        ? '#316aff'
+        : step.status === 'NOT_STARTED'
+          ? '#8c94a8'
+          : undefined;
+  return <span style={{ color, fontStyle: 'italic' }}>{text}</span>;
+}
+
 function CaseView({
   detail,
   caseData,
@@ -46,11 +65,7 @@ function CaseView({
           style={{ minWidth: 900 }}
           items={caseData.steps.map((s) => ({
             title: REAPPOINT_STEPS[s.stepNo - 1]!.name,
-            content: s.needsReview
-              ? 'Cần rà soát'
-              : s.status === 'COMPLETED' && s.files.length === 0
-                ? 'Thiếu minh chứng'
-                : STEP_STATUS_LABELS[s.status],
+            content: <StepNote step={s} />,
             status: s.needsReview
               ? 'error'
               : s.status === 'COMPLETED'
