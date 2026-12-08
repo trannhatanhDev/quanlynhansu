@@ -4,6 +4,8 @@ import type { UnitDto } from '@qlns/shared';
 import {
   AutoComplete,
   DatePicker,
+  Input,
+  type InputProps,
   Select,
   TreeSelect,
   type SelectProps,
@@ -135,6 +137,34 @@ export function QualificationSelect(props: SelectProps<string>) {
         .filter((q) => q.active || q.name === props.value)
         .map((q) => ({ value: q.name, label: q.name }))}
       {...props}
+    />
+  );
+}
+
+/** Viết hoa chữ cái đầu mỗi từ; các chữ còn lại giữ nguyên như người dùng gõ. */
+const capitalizeWords = (text: string) =>
+  text.replace(/(^|\s)(\p{Ll})/gu, (_, space: string, letter: string) => {
+    return space + letter.toLocaleUpperCase('vi');
+  });
+
+/**
+ * Ô họ và tên: hiện viết hoa ngay khi gõ (chỉ bằng CSS) và sửa giá trị khi rời ô.
+ * Không sửa giá trị giữa lúc gõ để bộ gõ tiếng Việt không bị lặp hoặc mất chữ.
+ */
+export function NameInput({ onChange, onBlur, ...rest }: InputProps) {
+  return (
+    <Input
+      {...rest}
+      style={{ textTransform: 'capitalize' }}
+      onChange={onChange}
+      onBlur={(event) => {
+        const next = capitalizeWords(event.target.value);
+        if (next !== event.target.value) {
+          event.target.value = next;
+          onChange?.(event);
+        }
+        onBlur?.(event);
+      }}
     />
   );
 }

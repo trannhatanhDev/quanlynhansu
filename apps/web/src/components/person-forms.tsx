@@ -23,7 +23,7 @@ import {
 } from 'antd';
 import { api } from '../api/client';
 import { usePositions } from '../api/hooks';
-import { DateField, QualificationSelect, UnitSelect } from './fields';
+import { DateField, QualificationSelect, UnitSelect, NameInput } from './fields';
 
 const required = [{ required: true, message: 'Bắt buộc nhập' }];
 
@@ -43,7 +43,7 @@ export function PersonFields({ prefix = [] }: { prefix?: string[] }) {
       </Col>
       <Col xs={24} md={10}>
         <Form.Item name={path(prefix, 'fullName')} label="Họ và tên" rules={required}>
-          <Input maxLength={191} />
+          <NameInput maxLength={191} />
         </Form.Item>
       </Col>
       <Col xs={24} md={6}>
