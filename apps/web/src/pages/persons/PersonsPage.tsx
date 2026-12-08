@@ -65,7 +65,12 @@ function CreateModal({
       onOk={() => form.submit()}
       okText="Lưu"
       confirmLoading={create.isPending}
-      width="80%"
+      // Màn hình hẹp thì rộng hơn để còn nhập được.
+      width={{ xs: '95%', md: '80%', lg: '60%' }}
+      cancelText="Hủy"
+      okButtonProps={{ size: 'large', style: { minWidth: 160 } }}
+      cancelButtonProps={{ size: 'large', style: { minWidth: 160 } }}
+      styles={{ footer: { textAlign: 'center' } }}
       destroyOnHidden
       afterClose={() => {
         setHasPlanning(false);
