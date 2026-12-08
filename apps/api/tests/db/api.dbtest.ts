@@ -764,7 +764,7 @@ describe('mẫu và văn bản', () => {
       .expect(200);
     expect(form.body.values).toMatchObject({
       ho_ten: 'Người Nhận Văn Bản',
-      trinh_do: 'PGS.TS.',
+      trinh_do: 'Phó giáo sư, Tiến sĩ',
       so_qd_cu: 'QĐ-1',
       den_ngay: '2027-01-10',
       thoi_han: '05',

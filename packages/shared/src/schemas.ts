@@ -110,6 +110,13 @@ export function appointmentStatusLabel(a: {
 
 export const qualificationSchema = z.object({
   name: text(64),
+  /** Tên đầy đủ in vào văn bản, ví dụ "Tiến sĩ" cho "TS.". */
+  fullName: z
+    .string()
+    .trim()
+    .max(191, 'Tối đa 191 ký tự')
+    .nullish()
+    .transform((v) => v || null),
   sortOrder: z.number().int().min(0).max(999).default(0),
   active: z.boolean().default(true),
 });

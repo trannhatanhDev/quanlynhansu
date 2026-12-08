@@ -34,6 +34,7 @@ export interface PositionDto {
 export interface QualificationDto {
   id: number;
   name: string;
+  fullName: string | null;
   sortOrder: number;
   active: boolean;
 }

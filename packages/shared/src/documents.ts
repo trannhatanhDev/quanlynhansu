@@ -49,7 +49,7 @@ export const FIELD_DICTIONARY = {
   ngay_bb_dang_uy: field('Ngày biên bản họp Đảng ủy', 'date', false),
   nhiem_ky: field('Nhiệm kỳ (ví dụ 2025-2030)', 'text', false),
   tu_ngay: field('Từ ngày', 'date'),
-  den_ngay: field('Đến ngày', 'date'),
+  den_ngay: field('Ngày hết nhiệm kỳ', 'date'),
   thoi_han: field('Thời hạn bổ nhiệm (năm)'),
   so_van_ban: field('Số văn bản', 'text', false),
   ky_hieu_van_ban: field('Ký hiệu văn bản', 'text', false),
@@ -727,8 +727,16 @@ const QUALIFICATION_NAMES: Record<string, string> = {
   NCS: 'Nghiên cứu sinh',
 };
 
-/** "PGS.TS." thành "Phó giáo sư, Tiến sĩ" khi in vào văn bản; có phần lạ thì giữ nguyên. */
-export function expandQualification(text: string): string {
+/**
+ * Tên đầy đủ khi in vào văn bản: lấy theo danh mục; danh mục chưa ghi thì "PGS.TS." thành
+ * "Phó giáo sư, Tiến sĩ"; có phần lạ thì giữ nguyên.
+ */
+export function expandQualification(
+  text: string,
+  catalog: readonly { name: string; fullName: string | null }[] = [],
+): string {
+  const listed = catalog.find((q) => q.name === text)?.fullName;
+  if (listed) return listed;
   const tokens = text.split(/[.,;/\s]+/).filter(Boolean);
   const names = tokens.map((t) => QUALIFICATION_NAMES[t.toUpperCase()]);
   return tokens.length > 0 && names.every(Boolean) ? names.join(', ') : text;

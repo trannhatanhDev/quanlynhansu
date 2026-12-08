@@ -184,7 +184,13 @@ export function positionRoutes({ prisma }: AppContext): Router {
 export function qualificationRoutes({ prisma }: AppContext): Router {
   const router = Router();
   const manage = requirePermission('catalog:manage');
-  const select = { id: true, name: true, sortOrder: true, active: true } as const;
+  const select = {
+    id: true,
+    name: true,
+    fullName: true,
+    sortOrder: true,
+    active: true,
+  } as const;
 
   const assertNameFree = async (name: string, id?: number) => {
     const clash = await prisma.qualification.findFirst({

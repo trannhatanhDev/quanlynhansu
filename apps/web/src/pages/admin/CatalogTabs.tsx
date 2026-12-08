@@ -220,7 +220,12 @@ export function QualificationsTab() {
         dataSource={data}
         pagination={false}
         columns={[
-          { title: 'Học hàm, học vị', dataIndex: 'name' },
+          { title: 'Viết tắt', dataIndex: 'name' },
+          {
+            title: 'Tên đầy đủ (in vào văn bản)',
+            dataIndex: 'fullName',
+            render: (v: string | null) => v ?? '—',
+          },
           { title: 'Thứ tự', dataIndex: 'sortOrder' },
           {
             title: 'Trạng thái',
@@ -252,11 +257,18 @@ export function QualificationsTab() {
         >
           <Form.Item
             name="name"
-            label="Tên hiển thị trong văn bản"
+            label="Viết tắt (dùng trong hồ sơ, danh sách)"
             rules={required}
             extra={editing ? 'Đổi tên sẽ đổi theo ở các hồ sơ đang dùng.' : 'Ví dụ: GS.TS.'}
           >
             <Input maxLength={64} />
+          </Form.Item>
+          <Form.Item
+            name="fullName"
+            label="Tên đầy đủ, không viết tắt"
+            extra="Chữ in vào văn bản. Ví dụ: Giáo sư, Tiến sĩ."
+          >
+            <Input maxLength={191} />
           </Form.Item>
           <Form.Item name="sortOrder" label="Thứ tự">
             <InputNumber min={0} max={999} precision={0} />

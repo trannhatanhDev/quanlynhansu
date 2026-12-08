@@ -107,6 +107,12 @@ export function documentRoutes({ prisma, storageDir, pdfConverter }: AppContext)
     return { appointment, person, template, version, fields };
   }
 
+  const qualificationCatalog = () =>
+    prisma.qualification.findMany({
+      where: { deletedAt: null },
+      select: { name: true, fullName: true },
+    });
+
   /** Tạo từ quy trình: đúng lần bổ nhiệm, bước còn thao tác được, mẫu thuộc bước đó. */
   async function caseContext(
     db: Prisma.TransactionClient,
@@ -242,7 +248,7 @@ export function documentRoutes({ prisma, storageDir, pdfConverter }: AppContext)
       ),
       ong_ba: person.gender === 'MALE' ? 'Ông' : person.gender === 'FEMALE' ? 'Bà' : '',
       ngay_sinh: toIsoOrNull(person.dob) ?? '',
-      trinh_do: person.qualifications ?? '',
+      trinh_do: expandQualification(person.qualifications ?? '', await qualificationCatalog()),
       chuc_vu: appointment.position.name,
       don_vi: appointment.unit.name,
       so_qd_cu: appointment.decisionNo,
@@ -297,7 +303,9 @@ export function documentRoutes({ prisma, storageDir, pdfConverter }: AppContext)
     }
     const data: RenderData = formatValues(fields, input.values);
     // Học hàm, học vị in đầy đủ (TS. thành Tiến sĩ).
-    if (typeof data.trinh_do === 'string') data.trinh_do = expandQualification(data.trinh_do);
+    if (typeof data.trinh_do === 'string') {
+      data.trinh_do = expandQualification(data.trinh_do, await qualificationCatalog());
+    }
     const target = input.caseId
       ? {
           caseId: input.caseId,

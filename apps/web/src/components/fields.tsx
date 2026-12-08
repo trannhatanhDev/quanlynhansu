@@ -72,7 +72,13 @@ export function QualificationInput(props: AutoCompleteProps<string>) {
       placeholder="Chọn hoặc tự nhập trình độ"
       // Luôn hiện cả danh mục, kể cả khi ô đã có sẵn chữ.
       showSearch={{ filterOption: false }}
-      options={data.filter((q) => q.active).map((q) => ({ value: q.name, label: q.name }))}
+      // Chọn thì điền tên đầy đủ, đúng chữ sẽ in ra.
+      options={data
+        .filter((q) => q.active)
+        .map((q) => ({
+          value: q.fullName ?? q.name,
+          label: q.fullName ? `${q.fullName} (${q.name})` : q.name,
+        }))}
       {...props}
     />
   );

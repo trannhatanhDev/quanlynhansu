@@ -76,5 +76,7 @@ describe('trình độ in vào văn bản', () => {
     expect(expandQualification('ThS')).toBe('Thạc sĩ');
     expect(expandQualification('Tiến sĩ')).toBe('Tiến sĩ');
     expect(expandQualification('')).toBe('');
+    const catalog = [{ name: 'TS.', fullName: 'Tiến sĩ Kỹ thuật' }];
+    expect(expandQualification('TS.', catalog)).toBe('Tiến sĩ Kỹ thuật');
   });
 });
