@@ -216,7 +216,7 @@ export function AppointmentFields({
         </Form.Item>
       </Col>
       <Col xs={24} md={12}>
-        <Form.Item name={path(prefix, 'unitId')} label="Đơn vị bổ nhiệm" rules={required}>
+        <Form.Item name={path(prefix, 'unitId')} label="Đơn vị được bổ nhiệm" rules={required}>
           <UnitSelect />
         </Form.Item>
       </Col>
