@@ -9,31 +9,46 @@ import { Alert, DatePicker, Flex, Input, Select, Tag, Typography } from 'antd';
 import dayjs from 'dayjs';
 import { Link, useLocation, useSearchParams } from 'react-router';
 import { api } from '../../api/client';
-import { usePositions } from '../../api/hooks';
+import { useCan, usePositions } from '../../api/hooks';
 import { UnitSelect } from '../../components/fields';
 import { DataTable } from '../../components/DataTable';
+import { OpenCaseButton } from './OpenCaseButton';
+import { StepNote } from './StepNote';
 
-function progress(row: ReappointmentRow) {
+function progress(row: ReappointmentRow, canOpen: boolean, from: string) {
   if (!row.caseStatus || !row.currentStep) {
-    return row.previousIncomplete ? (
-      <Tag color="orange">Hồ sơ đợt vừa bổ nhiệm còn thiếu</Tag>
-    ) : (
-      <Tag>Chưa mở quy trình</Tag>
+    return (
+      <Flex vertical gap={4} align="start">
+        {canOpen && row.inEditScope ? (
+          <OpenCaseButton row={row} from={from} />
+        ) : (
+          <Tag>Chưa mở quy trình</Tag>
+        )}
+        {row.previousIncomplete && <Tag color="orange">Hồ sơ đợt vừa bổ nhiệm còn thiếu</Tag>}
+      </Flex>
     );
   }
   const step = REAPPOINT_STEPS[row.currentStep - 1];
   return (
-    <>
-      Bước {row.currentStep}: {step?.name}{' '}
-      {row.caseStatus !== 'IN_PROGRESS' && (
-        <Tag color="orange">{CASE_STATUS_LABELS[row.caseStatus]}</Tag>
+    <Flex vertical>
+      <span>
+        Bước {row.currentStep}: {step?.name}{' '}
+        {row.caseStatus !== 'IN_PROGRESS' && (
+          <Tag color="orange">{CASE_STATUS_LABELS[row.caseStatus]}</Tag>
+        )}
+      </span>
+      {row.currentStepStatus && (
+        <small>
+          <StepNote status={row.currentStepStatus} needsReview={row.currentStepNeedsReview} />
+        </small>
       )}
-    </>
+    </Flex>
   );
 }
 
 export function ReappointmentListPage() {
   const location = useLocation();
+  const can = useCan();
   const [params, setParams] = useSearchParams();
   const { data: positions = [] } = usePositions();
   // Bộ lọc nằm trên URL để quay lại từ trang chi tiết vẫn giữ nguyên.
@@ -124,7 +139,10 @@ export function ReappointmentListPage() {
             render: (days: number) =>
               days < 0 ? <Tag color="red">Đã hết {-days} ngày</Tag> : days,
           },
-          { title: 'Bước hiện tại', render: (_, row) => progress(row) },
+          {
+            title: 'Bước hiện tại',
+            render: (_, row) => progress(row, can('reappointment:process'), location.search),
+          },
         ]}
       />
     </>

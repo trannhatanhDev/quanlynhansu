@@ -101,7 +101,10 @@ export async function listAppointments(
         person: true,
         position: true,
         unit: true,
-        cases: { where: { deletedAt: null, status: { in: [...OPEN_STATUSES] } } },
+        cases: {
+          where: { deletedAt: null, status: { in: [...OPEN_STATUSES] } },
+          include: { steps: true },
+        },
       },
       // Quá hạn lên trên cùng, rồi đến người sắp hết hạn nhất.
       orderBy: [{ endDate: 'asc' }, { id: 'asc' }],
@@ -114,6 +117,8 @@ export async function listAppointments(
     prisma,
     rows.map((a) => a.id),
   );
+  const stepOfCase = (c: (typeof rows)[number]['cases'][number] | undefined) =>
+    c?.steps.find((s) => s.stepNo === c.currentStep);
   const items: ReappointmentRow[] = rows.map((a) => ({
     appointmentId: a.id,
     personId: a.personId,
@@ -124,6 +129,9 @@ export async function listAppointments(
     daysLeft: daysBetween(today, toIso(a.endDate)),
     caseStatus: a.cases[0]?.status ?? null,
     currentStep: a.cases[0]?.currentStep ?? null,
+    currentStepStatus: stepOfCase(a.cases[0])?.status ?? null,
+    currentStepNeedsReview: stepOfCase(a.cases[0])?.needsReview ?? false,
+    inEditScope: inScope(actor, a.person.unitId),
     previousIncomplete: missing.has(a.id),
   }));
   return { total, items };

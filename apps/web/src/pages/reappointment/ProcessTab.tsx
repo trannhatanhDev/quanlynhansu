@@ -1,7 +1,6 @@
 import {
   CASE_STATUS_LABELS,
   REAPPOINT_STEPS,
-  STEP_STATUS_LABELS,
   SUSPENSION_REASON_LABELS,
   formatVietnameseDate,
   type CaseDto,
@@ -15,30 +14,12 @@ import { useCan, useSave } from '../../api/hooks';
 import { DateField } from '../../components/fields';
 import { CloseCaseModal } from './CloseCaseModal';
 import { ReasonModal } from './ReasonModal';
+import { StepNote } from './StepNote';
 import { StepPanel } from './StepPanel';
 import { DataTable } from '../../components/DataTable';
 
 const INVALIDATE = ['reappointment', 'reappointments'];
 const required = [{ required: true, message: 'Bắt buộc nhập' }];
-
-/** Chú thích dưới mỗi bước: in nghiêng, màu theo tình trạng. */
-function StepNote({ step }: { step: CaseDto['steps'][number] }) {
-  const missing = step.status === 'COMPLETED' && step.files.length === 0;
-  const text = step.needsReview
-    ? 'Cần rà soát'
-    : missing
-      ? 'Thiếu minh chứng'
-      : STEP_STATUS_LABELS[step.status];
-  const color =
-    step.needsReview || missing
-      ? '#d4291c'
-      : step.status === 'DRAFTING'
-        ? '#316aff'
-        : step.status === 'NOT_STARTED'
-          ? '#8c94a8'
-          : undefined;
-  return <span style={{ color, fontStyle: 'italic' }}>{text}</span>;
-}
 
 function CaseView({
   detail,
@@ -65,7 +46,13 @@ function CaseView({
           style={{ minWidth: 900 }}
           items={caseData.steps.map((s) => ({
             title: REAPPOINT_STEPS[s.stepNo - 1]!.name,
-            content: <StepNote step={s} />,
+            content: (
+              <StepNote
+                status={s.status}
+                needsReview={s.needsReview}
+                missingEvidence={s.status === 'COMPLETED' && s.files.length === 0}
+              />
+            ),
             status: s.needsReview
               ? 'error'
               : s.status === 'COMPLETED'

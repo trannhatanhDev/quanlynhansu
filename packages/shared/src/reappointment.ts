@@ -162,6 +162,11 @@ export interface ReappointmentRow {
   daysLeft: number;
   caseStatus: CaseStatusCode | null;
   currentStep: number | null;
+  /** Tình trạng của bước hiện tại; null khi chưa mở quy trình. */
+  currentStepStatus: StepStatusCode | null;
+  currentStepNeedsReview: boolean;
+  /** Đơn vị của người này nằm trong phạm vi người xem được xử lý. */
+  inEditScope: boolean;
   /** Quy trình đã tạo lần bổ nhiệm này còn bước chưa tick hoặc thiếu minh chứng. */
   previousIncomplete: boolean;
 }

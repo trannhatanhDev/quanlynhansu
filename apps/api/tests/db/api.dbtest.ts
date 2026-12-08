@@ -1703,6 +1703,19 @@ describe('lọc danh sách bổ nhiệm lại theo năm hết nhiệm kỳ', () 
     expect((await list(2040)).total).toBe(0);
     expect((await list(2042)).total).toBe(0);
     await specialist.get('/api/reappointments?year=abc').expect(400);
+
+    // Danh sách trả tình trạng của bước hiện tại sau khi mở quy trình.
+    const before = (await list(2041)).items[0];
+    expect(before).toMatchObject({ currentStepStatus: null, inEditScope: true });
+    await specialist
+      .post(`/api/reappointments/appointments/${before.appointmentId}/open`)
+      .send({ note: 'thử' })
+      .expect(201);
+    expect((await list(2041)).items[0]).toMatchObject({
+      currentStep: 1,
+      currentStepStatus: 'NOT_STARTED',
+      currentStepNeedsReview: false,
+    });
   });
 });
 
