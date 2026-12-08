@@ -144,6 +144,8 @@ export const reappointmentQuerySchema = z.object({
   q: z.string().trim().max(191).optional(),
   unitId: z.coerce.number().int().positive().optional(),
   positionId: z.coerce.number().int().positive().optional(),
+  /** Năm hết nhiệm kỳ. */
+  year: z.coerce.number().int().min(1900).max(2200).optional(),
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(20),
 });

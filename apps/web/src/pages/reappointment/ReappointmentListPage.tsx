@@ -5,7 +5,8 @@ import {
   type ReappointmentRow,
 } from '@qlns/shared';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { Alert, Flex, Input, Select, Tag, Typography } from 'antd';
+import { Alert, DatePicker, Flex, Input, Select, Tag, Typography } from 'antd';
+import dayjs from 'dayjs';
 import { Link, useLocation, useSearchParams } from 'react-router';
 import { api } from '../../api/client';
 import { usePositions } from '../../api/hooks';
@@ -80,6 +81,13 @@ export function ReappointmentListPage() {
           value={numberParam('positionId')}
           onChange={(positionId) => setFilter({ positionId })}
           options={positions.map((p) => ({ value: p.id, label: p.name }))}
+        />
+        <DatePicker
+          picker="year"
+          placeholder="Năm hết nhiệm kỳ"
+          style={{ width: 190 }}
+          value={numberParam('year') ? dayjs(`${numberParam('year')}-01-01`) : null}
+          onChange={(date) => setFilter({ year: date?.year() })}
         />
       </Flex>
 

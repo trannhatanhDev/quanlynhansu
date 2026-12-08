@@ -81,6 +81,9 @@ export async function listAppointments(
     status: 'ACTIVE',
     person: { AND: personFilters },
     ...(query.positionId && { positionId: query.positionId }),
+    ...(query.year && {
+      endDate: { gte: toDate(`${query.year}-01-01`), lte: toDate(`${query.year}-12-31`) },
+    }),
   };
   if (query.unitId) {
     const units = await prisma.unit.findMany({

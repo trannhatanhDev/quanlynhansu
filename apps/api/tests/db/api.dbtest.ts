@@ -1668,6 +1668,22 @@ describe('bước 6–8: quyết định tạo lần bổ nhiệm mới', () => 
   });
 });
 
+describe('lọc danh sách bổ nhiệm lại theo năm hết nhiệm kỳ', () => {
+  it('chỉ trả lần bổ nhiệm hết hạn trong năm đã chọn', async () => {
+    const body = personBody('000000009890', ids.faculty, 'Người Lọc Theo Năm');
+    await specialist
+      .post('/api/persons')
+      .send({ ...body, appointment: { ...body.appointment, endDate: '2041-12-31' } })
+      .expect(201);
+    const list = async (year: number) =>
+      (await specialist.get(`/api/reappointments?q=000000009890&year=${year}`).expect(200)).body;
+    expect((await list(2041)).total).toBe(1);
+    expect((await list(2040)).total).toBe(0);
+    expect((await list(2042)).total).toBe(0);
+    await specialist.get('/api/reappointments?year=abc').expect(400);
+  });
+});
+
 describe('hoàn thành hồ sơ từ hộp thoại', () => {
   const body = {
     number: '45',
