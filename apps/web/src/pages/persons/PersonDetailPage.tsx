@@ -1,5 +1,4 @@
 import {
-  APPOINTMENT_STATUS_LABELS,
   GENDER_LABELS,
   PLANNING_STATUS_LABELS,
   RATINGS,
@@ -35,6 +34,8 @@ import { api } from '../../api/client';
 import { useCan, useSave } from '../../api/hooks';
 import {
   AppointmentFields,
+  fromStatusValues,
+  toStatusValues,
   PersonFields,
   suggestEndDate,
   suggestRetirement,
@@ -105,9 +106,12 @@ function AppointmentModal({
       <Form
         form={form}
         layout="vertical"
-        initialValues={appointment ?? { termYears: 5, concurrent: false, status: 'ACTIVE' }}
+        initialValues={{
+          ...(appointment ?? { termYears: 5, concurrent: false }),
+          ...toStatusValues(appointment),
+        }}
         onValuesChange={(changed) => suggestEndDate(form, changed)}
-        onFinish={(values) => save.mutate(values)}
+        onFinish={(values) => save.mutate(fromStatusValues(values))}
       >
         <AppointmentFields withStatus currentPositionId={appointment?.positionId} />
       </Form>
@@ -469,11 +473,8 @@ export function PersonProfile({ id }: { id: string }) {
             },
             {
               title: 'Trạng thái',
-              dataIndex: 'status',
-              render: (status: AppointmentDto['status']) => (
-                <Tag color={status === 'ACTIVE' ? 'green' : undefined}>
-                  {APPOINTMENT_STATUS_LABELS[status]}
-                </Tag>
+              render: (_, a) => (
+                <Tag color={a.status === 'ACTIVE' ? 'green' : undefined}>{a.statusLabel}</Tag>
               ),
             },
             {

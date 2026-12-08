@@ -2188,6 +2188,38 @@ describe('quản lý quy hoạch theo nhiệm kỳ', () => {
   });
 });
 
+describe('trạng thái lần bổ nhiệm', () => {
+  it('mô tả dựng sẵn, nội dung tự nhập; đang giữ thì vẫn theo dõi', async () => {
+    const body = personBody('000000009771', ids.faculty, 'Thử Trạng Thái');
+    const created = await specialist.post('/api/persons').send(body).expect(201);
+    const appointment = created.body.appointments[0];
+    expect(appointment).toMatchObject({ status: 'ACTIVE', statusLabel: 'Đang giữ' });
+    const url = `/api/persons/${created.body.id}/appointments/${appointment.id}`;
+    const save = (extra: object) => specialist.put(url).send({ ...body.appointment, ...extra });
+    const first = async (extra: object) =>
+      (await save(extra).expect(200)).body.appointments[0] as Record<string, unknown>;
+
+    expect(await first({ status: 'ACTIVE', statusDetail: 'CONTINUING' })).toMatchObject({
+      status: 'ACTIVE',
+      statusLabel: 'Tiếp tục thực hiện nhiệm vụ',
+    });
+    await save({ status: 'ACTIVE', statusDetail: 'OTHER', statusText: '  ' }).expect(400);
+    expect(
+      await first({ status: 'ENDED', statusDetail: 'OTHER', statusText: 'Nghỉ chờ hưu' }),
+    ).toMatchObject({ status: 'ENDED', statusLabel: 'Nghỉ chờ hưu' });
+    expect(await first({ status: 'ENDED', statusDetail: 'IN_PROCESS' })).toMatchObject({
+      statusDetail: null,
+      statusText: null,
+      statusLabel: 'Đã kết thúc',
+    });
+    expect(await first({ status: 'ACTIVE' })).toMatchObject({ statusLabel: 'Đang giữ' });
+
+    await prisma.case.create({ data: { appointmentId: appointment.id } });
+    const detail = await specialist.get(`/api/persons/${created.body.id}`).expect(200);
+    expect(detail.body.appointments[0].statusLabel).toBe('Đang thực hiện quy trình');
+  });
+});
+
 describe('xoá hồ sơ và lần bổ nhiệm', () => {
   const create = async (nationalId: string, name: string) =>
     (

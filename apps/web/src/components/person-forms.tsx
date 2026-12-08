@@ -1,6 +1,7 @@
 import {
-  APPOINTMENT_STATUSES,
+  APPOINTMENT_STATUS_DETAIL_LABELS,
   APPOINTMENT_STATUS_LABELS,
+  type AppointmentDto,
   GENDERS,
   GENDER_LABELS,
   addYearsToIsoDate,
@@ -294,19 +295,66 @@ export function AppointmentFields({
           <Checkbox>Chức vụ kiêm nhiệm</Checkbox>
         </Form.Item>
       </Col>
-      {withStatus && (
-        <Col xs={24} md={12}>
-          <Form.Item name={path(prefix, 'status')} label="Trạng thái" rules={required}>
-            <Select
-              options={APPOINTMENT_STATUSES.map((value) => ({
-                value,
-                label: APPOINTMENT_STATUS_LABELS[value],
-              }))}
-            />
+      {withStatus && <StatusFields />}
+    </Row>
+  );
+}
+
+/** Một ô chọn "Trạng thái" trên form, gộp từ status và statusDetail của API. */
+const STATUS_OPTIONS = [
+  { value: 'ACTIVE', label: APPOINTMENT_STATUS_LABELS.ACTIVE },
+  { value: 'IN_PROCESS', label: APPOINTMENT_STATUS_DETAIL_LABELS.IN_PROCESS },
+  { value: 'CONTINUING', label: APPOINTMENT_STATUS_DETAIL_LABELS.CONTINUING },
+  { value: 'ENDED', label: APPOINTMENT_STATUS_LABELS.ENDED },
+  { value: 'OTHER', label: APPOINTMENT_STATUS_DETAIL_LABELS.OTHER },
+];
+
+export const toStatusValues = (a: AppointmentDto | null) => ({
+  statusChoice: a?.statusDetail ?? a?.status ?? 'ACTIVE',
+  statusText: a?.statusText,
+  stillHolding: a ? a.status === 'ACTIVE' : true,
+});
+
+export function fromStatusValues({
+  statusChoice,
+  stillHolding,
+  ...values
+}: Record<string, unknown>) {
+  if (statusChoice === 'ACTIVE' || statusChoice === 'ENDED') {
+    return { ...values, status: statusChoice, statusDetail: null };
+  }
+  const ended = statusChoice === 'OTHER' && !stillHolding;
+  return { ...values, status: ended ? 'ENDED' : 'ACTIVE', statusDetail: statusChoice };
+}
+
+function StatusFields() {
+  const choice = Form.useWatch<string | undefined>('statusChoice');
+  return (
+    <>
+      <Col xs={24} md={12}>
+        <Form.Item
+          name="statusChoice"
+          label="Trạng thái"
+          rules={required}
+          extra={
+            choice === 'ACTIVE' &&
+            'Khi đang có quy trình bổ nhiệm lại, trạng thái tự hiện "Đang thực hiện quy trình".'
+          }
+        >
+          <Select options={STATUS_OPTIONS} />
+        </Form.Item>
+      </Col>
+      {choice === 'OTHER' && (
+        <Col xs={24}>
+          <Form.Item name="statusText" label="Nội dung trạng thái" rules={required}>
+            <Input maxLength={191} autoComplete="off" />
+          </Form.Item>
+          <Form.Item name="stillHolding" valuePropName="checked">
+            <Checkbox>Vẫn đang giữ chức vụ (còn theo dõi hạn nhiệm kỳ)</Checkbox>
           </Form.Item>
         </Col>
       )}
-    </Row>
+    </>
   );
 }
 

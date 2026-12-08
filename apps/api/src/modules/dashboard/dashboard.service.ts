@@ -11,6 +11,7 @@ import {
   type DashboardOverview,
   type TimelineItem,
   timelineGaps,
+  appointmentStatusLabel,
 } from '@qlns/shared';
 import type { Prisma, PrismaClient } from '../../generated/prisma/client.js';
 import { AppError } from '../../lib/app-error.js';
@@ -146,6 +147,7 @@ function toAlertRow(a: Row, today: string, settings: DeadlineSettings): AlertRow
     flags: [...result.flags, ...(retirementClose ? (['RETIREMENT_CLOSE'] as const) : [])],
     caseStatus: c?.status ?? null,
     currentStep: c?.currentStep ?? null,
+    statusLabel: appointmentStatusLabel({ ...a, processing: c?.status === 'IN_PROGRESS' }),
   };
 }
 
@@ -301,7 +303,11 @@ export async function personTimeline(prisma: PrismaClient, actor: Actor, personI
     unitName: a.unit.name,
     startDate: toIso(a.startDate),
     endDate: toIso(a.endDate),
-    status: a.status === 'ACTIVE' ? 'ACTIVE' : 'ENDED',
+    status: a.status,
+    statusLabel: appointmentStatusLabel({
+      ...a,
+      processing: a.cases[0]?.status === 'IN_PROGRESS',
+    }),
     concurrent: a.concurrent,
     decisionNo: a.decisionNo,
     decisionSymbol: a.decisionSymbol,

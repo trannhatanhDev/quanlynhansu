@@ -1,6 +1,12 @@
 /** Kiểu dữ liệu API trả về cho web. */
 import type { RoleCode } from './roles.js';
-import type { APPOINTMENT_STATUSES, GENDERS, RatingCode, PoliticalTheoryCode } from './schemas.js';
+import type {
+  APPOINTMENT_STATUSES,
+  APPOINTMENT_STATUS_DETAILS,
+  GENDERS,
+  RatingCode,
+  PoliticalTheoryCode,
+} from './schemas.js';
 
 export interface CurrentUser {
   id: number;
@@ -68,6 +74,9 @@ export interface AppointmentDto {
   decisionDate: string;
   concurrent: boolean;
   status: (typeof APPOINTMENT_STATUSES)[number];
+  statusDetail: (typeof APPOINTMENT_STATUS_DETAILS)[number] | null;
+  statusText: string | null;
+  statusLabel: string;
 }
 
 export interface PersonListItem {

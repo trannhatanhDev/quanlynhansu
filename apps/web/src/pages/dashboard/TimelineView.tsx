@@ -116,11 +116,9 @@ export function TimelineView({
                   <Typography.Text strong>
                     {item.positionName} – {item.unitName}
                   </Typography.Text>
-                  {item.status === 'ACTIVE' ? (
-                    <Tag color="green">Đang giữ</Tag>
-                  ) : (
-                    <Tag>Đã kết thúc</Tag>
-                  )}
+                  <Tag color={item.status === 'ACTIVE' ? 'green' : undefined}>
+                    {item.statusLabel}
+                  </Tag>
                   {item.concurrent && <Tag color="purple">Kiêm nhiệm</Tag>}
                   {item.caseStatus && (
                     <Link to={`/bo-nhiem-lai/${item.appointmentId}`}>

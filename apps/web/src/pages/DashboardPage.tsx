@@ -147,6 +147,7 @@ function AlertsTable({
           },
           { title: 'Chức vụ', dataIndex: 'positionName' },
           { title: 'Đơn vị', dataIndex: 'unitName' },
+          { title: 'Trạng thái', dataIndex: 'statusLabel' },
           { title: 'Hết nhiệm kỳ', dataIndex: 'endDate', render: formatVietnameseDate },
           {
             title: 'Còn lại (ngày)',

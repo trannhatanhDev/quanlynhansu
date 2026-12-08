@@ -95,6 +95,7 @@ export function dashboardRoutes({ prisma }: AppContext): Router {
       'Mức cảnh báo',
       'Cờ',
       'Bước hiện tại',
+      'Trạng thái',
     ]).font = { bold: true };
     for (const [i, r] of rows.entries()) {
       sheet.addRow([
@@ -107,6 +108,7 @@ export function dashboardRoutes({ prisma }: AppContext): Router {
         r.level ? ALERT_LEVEL_LABELS[r.level] : '',
         r.flags.map((f) => ALERT_FLAG_LABELS[f]).join('; '),
         r.currentStep ? `Bước ${r.currentStep}` : 'Chưa mở quy trình',
+        r.statusLabel,
       ]);
     }
     sheet.columns.forEach((c, i) => (c.width = i === 0 ? 6 : 22));

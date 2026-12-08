@@ -24,6 +24,12 @@ enum AppointmentStatus {
   ENDED
 }
 
+enum AppointmentStatusDetail {
+  IN_PROCESS
+  CONTINUING
+  OTHER
+}
+
 enum PlanningStatus {
   PLANNED
   ADDED
@@ -341,6 +347,8 @@ model Appointment {
   termLabel      String?           @map("term_label") @db.VarChar(32)
   decisionDate   DateTime          @map("decision_date") @db.Date
   status         AppointmentStatus @default(ACTIVE)
+  statusDetail   AppointmentStatusDetail? @map("status_detail")
+  statusText     String?           @map("status_text") @db.VarChar(191)
   concurrent     Boolean           @default(false)
   createdAt      DateTime          @default(now()) @map("created_at")
   updatedAt      DateTime          @updatedAt @map("updated_at")

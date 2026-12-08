@@ -80,6 +80,33 @@ export const GENDERS = ['MALE', 'FEMALE', 'OTHER'] as const;
 export const GENDER_LABELS = { MALE: 'Nam', FEMALE: 'Nữ', OTHER: 'Khác' } as const;
 export const APPOINTMENT_STATUSES = ['ACTIVE', 'ENDED'] as const;
 export const APPOINTMENT_STATUS_LABELS = { ACTIVE: 'Đang giữ', ENDED: 'Đã kết thúc' } as const;
+/** Mô tả thêm cho trạng thái; OTHER là nội dung chuyên viên tự nhập. */
+export const APPOINTMENT_STATUS_DETAILS = ['IN_PROCESS', 'CONTINUING', 'OTHER'] as const;
+export const APPOINTMENT_STATUS_DETAIL_LABELS = {
+  IN_PROCESS: 'Đang thực hiện quy trình',
+  CONTINUING: 'Tiếp tục thực hiện nhiệm vụ',
+  OTHER: 'Khác (tự nhập)',
+} as const;
+
+/**
+ * Trạng thái hiển thị. Đang giữ mà chưa ghi mô tả, đang có quy trình bổ nhiệm lại thì
+ * tự hiện "Đang thực hiện quy trình".
+ */
+export function appointmentStatusLabel(a: {
+  status: (typeof APPOINTMENT_STATUSES)[number];
+  statusDetail: (typeof APPOINTMENT_STATUS_DETAILS)[number] | null;
+  statusText: string | null;
+  processing: boolean;
+}): string {
+  if (a.statusDetail === 'OTHER' && a.statusText) return a.statusText;
+  if (a.status === 'ENDED') return APPOINTMENT_STATUS_LABELS.ENDED;
+  if (a.statusDetail && a.statusDetail !== 'OTHER') {
+    return APPOINTMENT_STATUS_DETAIL_LABELS[a.statusDetail];
+  }
+  return a.processing
+    ? APPOINTMENT_STATUS_DETAIL_LABELS.IN_PROCESS
+    : APPOINTMENT_STATUS_LABELS.ACTIVE;
+}
 
 export const qualificationSchema = z.object({
   name: text(64),
@@ -225,11 +252,26 @@ export const appointmentSchema = z
     decisionDate: isoDate,
     concurrent: z.boolean().default(false),
     status: z.enum(APPOINTMENT_STATUSES).optional(),
+    statusDetail: z
+      .enum(APPOINTMENT_STATUS_DETAILS)
+      .nullish()
+      .transform((v) => v ?? null),
+    statusText: optionalText(191),
   })
   .refine((v) => v.endDate > v.startDate, {
     path: ['endDate'],
     message: 'Ngày hết nhiệm kỳ phải sau ngày bổ nhiệm',
-  });
+  })
+  .refine((v) => v.statusDetail !== 'OTHER' || !!v.statusText, {
+    path: ['statusText'],
+    message: 'Nhập nội dung trạng thái',
+  })
+  // Hai mô tả dựng sẵn chỉ dành cho lần đang giữ; chữ tự nhập chỉ đi với "Khác".
+  .transform((v) => ({
+    ...v,
+    statusDetail: v.status === 'ENDED' && v.statusDetail !== 'OTHER' ? null : v.statusDetail,
+    statusText: v.statusDetail === 'OTHER' ? v.statusText : null,
+  }));
 
 export const createPersonSchema = z.object({
   person: personSchema,

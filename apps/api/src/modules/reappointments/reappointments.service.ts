@@ -656,6 +656,8 @@ async function appointFromDecision(
     decisionDate: output.date,
     termLabel: row.newTermLabel,
     concurrent: old.concurrent,
+    statusDetail: null,
+    statusText: null,
   });
 }
 

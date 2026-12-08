@@ -1,5 +1,6 @@
 import {
   DEFAULT_RETIREMENT_ROADMAP,
+  appointmentStatusLabel,
   type RetirementRoadmap,
   type AppointmentDto,
   type AppointmentInput,
@@ -26,7 +27,11 @@ const include = {
   ratings: { orderBy: { year: 'asc' } },
   appointments: {
     where: { deletedAt: null },
-    include: { position: true, unit: true },
+    include: {
+      position: true,
+      unit: true,
+      cases: { where: { deletedAt: null, status: 'IN_PROGRESS' }, select: { id: true } },
+    },
     orderBy: [{ status: 'asc' }, { startDate: 'desc' }],
   },
 } satisfies Prisma.PersonInclude;
@@ -90,6 +95,9 @@ const toAppointmentDto = (a: PersonRow['appointments'][number]): AppointmentDto 
   decisionDate: toIso(a.decisionDate),
   concurrent: a.concurrent,
   status: a.status,
+  statusDetail: a.statusDetail,
+  statusText: a.statusText,
+  statusLabel: appointmentStatusLabel({ ...a, processing: a.cases.length > 0 }),
 });
 
 export const toDetail = (actor: Actor, p: PersonRow): PersonDetail => ({
@@ -373,7 +381,10 @@ export async function addAppointment(
       where: { ...same, status: 'ACTIVE', startDate: { lt: startDate } },
     });
     for (const { id } of older) {
-      await db.appointment.update({ where: { id }, data: { status: 'ENDED' } });
+      await db.appointment.update({
+        where: { id },
+        data: { status: 'ENDED', statusDetail: null, statusText: null },
+      });
       await syncHistory(db, id);
     }
   }

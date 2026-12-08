@@ -140,6 +140,7 @@ export interface AlertRow {
   flags: AlertFlag[];
   caseStatus: string | null;
   currentStep: number | null;
+  statusLabel: string;
 }
 
 export interface CountItem {
@@ -193,6 +194,7 @@ export interface TimelineItem {
   endDate: string;
   /** Đang giữ hoặc đã kết thúc. */
   status: 'ACTIVE' | 'ENDED';
+  statusLabel: string;
   concurrent: boolean;
   decisionNo: string;
   decisionSymbol: string | null;
