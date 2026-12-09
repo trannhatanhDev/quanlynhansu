@@ -5,7 +5,7 @@ import type { AppContext, Actor } from '../../lib/context.js';
 import { loadUnitScope, resolvePermissions } from './access.js';
 
 export const SESSION_COOKIE = 'qlns_sid';
-export const IDLE_TIMEOUT_MS = 8 * 60 * 60 * 1000;
+export const IDLE_TIMEOUT_MS = 7 * 24 * 60 * 60 * 1000;
 
 /** CSDL chỉ lưu giá trị băm, lộ bảng sessions không dùng lại được phiên. */
 const hash = (token: string) => createHash('sha256').update(token).digest('hex');
