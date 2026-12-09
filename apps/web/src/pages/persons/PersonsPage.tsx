@@ -291,7 +291,6 @@ export function PersonsPage() {
               </>
             ),
           },
-          { title: 'Đơn vị công tác', dataIndex: 'unitName' },
           ...(group === 'leaders'
             ? [
                 {
@@ -312,6 +311,7 @@ export function PersonsPage() {
                       </div>
                     )),
                 },
+                { title: 'Đơn vị công tác', dataIndex: 'unitName' },
                 {
                   title: 'Trạng thái',
                   key: 'statusLabel',
@@ -324,6 +324,7 @@ export function PersonsPage() {
                 },
               ]
             : [
+                { title: 'Đơn vị công tác', dataIndex: 'unitName' },
                 {
                   title: 'Trình độ',
                   dataIndex: 'qualifications',
