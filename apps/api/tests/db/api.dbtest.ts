@@ -2401,3 +2401,16 @@ describe('xoá hồ sơ và lần bổ nhiệm', () => {
     expect(logged).not.toBeNull();
   });
 });
+
+describe('danh sách người giữ chức vụ', () => {
+  it('xếp theo thời hạn gần hết trước, giữ đúng thứ tự khi phân trang', async () => {
+    const url = '/api/persons?group=leaders';
+    const first = (await manager.get(`${url}&pageSize=3&page=1`).expect(200)).body;
+    const second = (await manager.get(`${url}&pageSize=3&page=2`).expect(200)).body;
+    const ends = [...first.items, ...second.items].map(
+      (p: { positions: { endDate: string }[] }) => p.positions[0]!.endDate,
+    );
+    expect(ends.length).toBeGreaterThan(3);
+    expect(ends).toEqual([...ends].sort());
+  });
+});

@@ -173,6 +173,28 @@ export async function buildWhere(
   return { AND: filters };
 }
 
+/**
+ * Id người đang giữ chức vụ của một trang, ai có nhiệm kỳ hết sớm nhất đứng trước;
+ * trùng ngày thì theo họ tên. Prisma không sắp được theo giá trị nhỏ nhất của quan hệ.
+ */
+async function leaderPageIds(
+  prisma: PrismaClient,
+  where: Prisma.PersonWhereInput,
+  query: PersonQuery,
+): Promise<number[]> {
+  const all = await prisma.person.findMany({
+    where,
+    select: { id: true, appointments: { where: HOLDING, select: { endDate: true } } },
+    orderBy: [{ fullName: 'asc' }, { id: 'asc' }],
+  });
+  const start = (query.page - 1) * query.pageSize;
+  return all
+    .map((p) => ({ id: p.id, end: Math.min(...p.appointments.map((a) => a.endDate.getTime())) }))
+    .sort((a, b) => a.end - b.end)
+    .slice(start, start + query.pageSize)
+    .map((p) => p.id);
+}
+
 export async function listPersons(
   prisma: PrismaClient,
   actor: Actor,
@@ -180,18 +202,22 @@ export async function listPersons(
 ): Promise<PersonList> {
   const where = await buildWhere(prisma, actor, query);
   const base = await buildWhere(prisma, actor, { ...query, group: 'all', positionId: undefined });
-  const [total, leaders, staff, rows] = await Promise.all([
+  const ids = query.group === 'leaders' ? await leaderPageIds(prisma, where, query) : null;
+  const [total, leaders, staff, found] = await Promise.all([
     prisma.person.count({ where }),
     prisma.person.count({ where: { AND: [base, { appointments: { some: HOLDING } }] } }),
     prisma.person.count({ where: { AND: [base, { appointments: { none: HOLDING } }] } }),
-    prisma.person.findMany({
-      where,
-      include,
-      orderBy: [{ fullName: 'asc' }, { id: 'asc' }],
-      skip: (query.page - 1) * query.pageSize,
-      take: query.pageSize,
-    }),
+    ids
+      ? prisma.person.findMany({ where: { id: { in: ids } }, include })
+      : prisma.person.findMany({
+          where,
+          include,
+          orderBy: [{ fullName: 'asc' }, { id: 'asc' }],
+          skip: (query.page - 1) * query.pageSize,
+          take: query.pageSize,
+        }),
   ]);
+  const rows = ids ? [...found].sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id)) : found;
   // Quy hoạch là dữ liệu nhạy cảm: chỉ trả khi có quyền, và ghi nhật ký việc xem.
   const canSeePlanning = actor.permissions.has('planning:view');
   const plannings = canSeePlanning
@@ -232,7 +258,8 @@ export async function listPersons(
         positionName: a.position.name,
         unitName: a.unit.name,
         endDate: toIso(a.endDate),
-      })),
+      }))
+      .sort((a, b) => a.endDate.localeCompare(b.endDate)),
     deactivated: !!p.deactivatedAt,
     inEditScope: inScope(actor, p.unitId),
   }));
