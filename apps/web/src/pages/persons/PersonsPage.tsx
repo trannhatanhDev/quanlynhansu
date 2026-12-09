@@ -17,6 +17,7 @@ import {
   Select,
   Tabs,
   Tag,
+  Tooltip,
   Typography,
 } from 'antd';
 import { useEffect, useState } from 'react';
@@ -328,9 +329,13 @@ export function PersonsPage() {
                   title: 'Quy hoạch',
                   dataIndex: 'plannings',
                   render: (list: PersonListItem['plannings']) =>
-                    list?.map((text, i) => (
+                    list?.map((p, i) => (
                       <div key={i}>
-                        <Tag color="purple">{text}</Tag>
+                        <Tooltip title={`Đơn vị được quy hoạch: ${p.unitName}`}>
+                          <Tag color="purple">
+                            {p.positionName} ({p.termName})
+                          </Tag>
+                        </Tooltip>
                       </div>
                     )),
                 },

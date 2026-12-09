@@ -197,7 +197,7 @@ export async function listPersons(
   const plannings = canSeePlanning
     ? await prisma.planning.findMany({
         where: { ...IN_PLANNING, personId: { in: rows.map((p) => p.id) } },
-        include: { position: true, term: true },
+        include: { position: true, unit: true, term: true },
       })
     : [];
   if (plannings.length > 0) {
@@ -216,7 +216,11 @@ export async function listPersons(
     plannings: canSeePlanning
       ? plannings
           .filter((x) => x.personId === p.id)
-          .map((x) => `${x.position.name} (${x.term.name})`)
+          .map((x) => ({
+            positionName: x.position.name,
+            unitName: x.unit.name,
+            termName: x.term.name,
+          }))
       : null,
     id: p.id,
     nationalId: p.nationalId,

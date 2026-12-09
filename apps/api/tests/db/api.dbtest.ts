@@ -2270,6 +2270,7 @@ describe('quản lý quy hoạch theo nhiệm kỳ', () => {
       await manager.get(`/api/dashboard/timeline/${ids2.successor}`).expect(200)
     ).body;
     expect(withPlanning.plannings).toHaveLength(1);
+    expect(withPlanning.plannings[0].unitName).toBeTruthy();
     const without = (await specialist.get(`/api/dashboard/timeline/${ids2.successor}`).expect(200))
       .body;
     expect(without.plannings).toEqual([]);

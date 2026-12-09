@@ -92,7 +92,7 @@ export interface PersonListItem {
   partyMember: boolean;
   politicalTheory: PoliticalTheoryCode | null;
   /** Chức vụ được quy hoạch; null khi người xem không có quyền xem quy hoạch. */
-  plannings: string[] | null;
+  plannings: { positionName: string; unitName: string; termName: string }[] | null;
   deactivated: boolean;
   /** Người xem phụ trách đơn vị công tác chính của hồ sơ. */
   inEditScope: boolean;
