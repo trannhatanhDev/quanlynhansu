@@ -270,16 +270,21 @@ export function StepPanel({
             key={inputKey}
             name="step-input"
             layout="inline"
-            initialValues={defaultSymbol ? { symbol: defaultSymbol } : undefined}
+            initialValues={{
+              ...(defaultSymbol && { symbol: defaultSymbol }),
+              // Mặc định Đồng ý; chuyên viên đổi nếu cấp trên không đồng ý.
+              ...(definition.hasResult && { result: 'AGREE' }),
+            }}
             disabled={!editable}
             onFinish={(values) => {
-              // Ký hiệu điền sẵn không tính là đã nhập.
+              // Ký hiệu và kết quả điền sẵn không tính là đã nhập.
               const filled = Object.entries(values).some(
                 ([k, v]) =>
                   v !== undefined &&
                   v !== null &&
                   v !== '' &&
-                  !(k === 'symbol' && v === defaultSymbol),
+                  !(k === 'symbol' && v === defaultSymbol) &&
+                  !(k === 'result' && v === 'AGREE'),
               );
               if (filled) saveInput.mutate(values);
             }}
