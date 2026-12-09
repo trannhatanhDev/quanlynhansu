@@ -300,7 +300,10 @@ export function PersonsPage() {
                   render: (list: PersonListItem['positions']) =>
                     list.map((p, i) => (
                       <div key={i}>
-                        {p.positionName} – {p.unitName} (đến {formatVietnameseDate(p.endDate)})
+                        {p.positionName} – {p.unitName}{' '}
+                        <Typography.Text type="secondary">
+                          (đến {formatVietnameseDate(p.endDate)})
+                        </Typography.Text>
                       </div>
                     )),
                 },
