@@ -13,7 +13,7 @@ export interface StepDefinition {
   basis: string;
   /** Ký hiệu văn bản đến điền sẵn (khóa mờ, bấm biểu tượng sửa để đổi). */
   defaultSymbol?: string;
-  /** Tên mục phát hành thay cho "Phát hành", ví dụ "Ban hành Kế hoạch". */
+  /** Tên mục phát hành thay cho "Ban hành văn bản", ví dụ "Ban hành Kế hoạch". */
   outputTitle?: string;
   /** Ký hiệu văn bản phát hành điền sẵn (khóa mờ, bấm biểu tượng sửa để đổi). */
   defaultOutputSymbol?: string;

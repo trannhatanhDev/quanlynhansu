@@ -530,7 +530,7 @@ export function StepPanel({
         )}
 
         <Section n={next()} done={!!step.output.date}>
-          <Card size="small" title={definition.outputTitle ?? 'Phát hành'}>
+          <Card size="small" title={definition.outputTitle ?? 'Ban hành văn bản'}>
             <Form
               key={JSON.stringify(step.output)}
               name="step-output"
@@ -795,7 +795,7 @@ function NewTermCard({
         <b>
           {decisionDate
             ? formatVietnameseDate(decisionDate)
-            : 'chưa ghi ngày quyết định ở mục Phát hành'}
+            : 'chưa ghi ngày quyết định ở mục Ban hành văn bản'}
         </b>
         .
       </Typography.Paragraph>
@@ -872,7 +872,7 @@ function DecisionModal({
         <Alert
           type="error"
           showIcon
-          title="Cần ghi số, ngày quyết định (mục Phát hành) và nhập nhiệm kỳ mới trước khi hoàn thành bước."
+          title="Cần ghi số, ngày quyết định (mục Ban hành văn bản) và nhập nhiệm kỳ mới trước khi hoàn thành bước."
         />
       ) : (
         <>

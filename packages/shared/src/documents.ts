@@ -230,17 +230,17 @@ export const FIELD_NOTES: Record<KnownField, { group: string; source: string; ex
   },
   so_van_ban: {
     group: 'Văn bản đi của bước',
-    source: 'Ô Phát hành của bước; tạo ngoài quy trình thì nhập tay',
+    source: 'Ô Ban hành văn bản của bước; tạo ngoài quy trình thì nhập tay',
     example: '67',
   },
   ky_hieu_van_ban: {
     group: 'Văn bản đi của bước',
-    source: 'Ô Phát hành của bước; tạo ngoài quy trình thì nhập tay',
+    source: 'Ô Ban hành văn bản của bước; tạo ngoài quy trình thì nhập tay',
     example: 'KH-TCHC',
   },
   ngay_ky: {
     group: 'Văn bản đi của bước',
-    source: 'Ô Phát hành của bước; tạo ngoài quy trình thì nhập tay',
+    source: 'Ô Ban hành văn bản của bước; tạo ngoài quy trình thì nhập tay',
     example: '01/12/2026',
   },
   nam: {
