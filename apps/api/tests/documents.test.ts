@@ -7,9 +7,9 @@ import { renderDocx, scanDocx } from '../src/documents/docx.js';
 import { assertListsSupported, describeFields } from '../src/documents/placeholders.js';
 import { formatValues } from '../src/documents/values.js';
 import { renderXlsx, scanXlsx, shiftFormula } from '../src/documents/xlsx.js';
-import { makeDocx, textOf } from './helpers/office.js';
+import { makeCv01, makeDocx, textOf } from './helpers/office.js';
 
-const CV01 = readFileSync(fileURLToPath(new URL('../../../samples/CV01.docx', import.meta.url)));
+const CV01 = makeCv01();
 
 describe('Word', () => {
   it('nhận trường bị Word tách thành nhiều đoạn, giữ định dạng, không còn placeholder', () => {
@@ -42,7 +42,7 @@ describe('Word', () => {
     expect(() => scanDocx(macro.generate({ type: 'nodebuffer' }))).toThrow(/macro/);
   });
 
-  it('CV01 thật: đủ 8 trường, xuất ra không còn placeholder', () => {
+  it('mẫu CV01 giả: đủ 8 trường, xuất ra không còn placeholder', () => {
     const scan = scanDocx(CV01);
     expect([...scan.scalars].sort()).toEqual([
       'chuc_vu',

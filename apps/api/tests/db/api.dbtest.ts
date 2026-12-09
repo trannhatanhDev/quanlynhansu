@@ -1,9 +1,7 @@
 import { suggestRetirementDate } from '@qlns/shared';
-import { readFileSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import argon2 from 'argon2';
 import ExcelJS from 'exceljs';
 import PizZip from 'pizzip';
@@ -13,7 +11,7 @@ import { createApp } from '../../src/app.js';
 import type { MailMessage } from '../../src/mailer/mailer.js';
 import { enqueueAutoReports, processQueue } from '../../src/mailer/queue.js';
 import { createPrismaClient } from '../../src/lib/prisma.js';
-import { makeDocx, textOf } from '../helpers/office.js';
+import { makeCv01, makeDocx, textOf } from '../helpers/office.js';
 import { testDatabaseUrl } from './database.js';
 
 const PASSWORD = 'MatKhauTest123';
@@ -710,9 +708,7 @@ describe('Excel', () => {
 });
 
 describe('mẫu và văn bản', () => {
-  const cv01 = readFileSync(
-    fileURLToPath(new URL('../../../../samples/CV01.docx', import.meta.url)),
-  );
+  const cv01 = makeCv01();
   const custom = makeDocx(
     '<w:p><w:r><w:t>{ho_ten} - {noi_dung_them} - {so_van_ban}</w:t></w:r></w:p>',
   );

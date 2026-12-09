@@ -29,3 +29,19 @@ export function textOf(docx: Buffer): string {
     .replaceAll('&gt;', '>')
     .replaceAll('&amp;', '&');
 }
+
+/**
+ * Mẫu CV01 giả tự dựng, đủ 8 trường như bản đầu tiên. Test không đọc samples/CV01.docx
+ * vì người dùng sửa file đó theo mẫu thật của trường (đổi bộ trường), làm test lệch theo.
+ */
+export function makeCv01(): Buffer {
+  const p = (text: string) => `<w:p><w:r><w:t xml:space="preserve">${text}</w:t></w:r></w:p>`;
+  return makeDocx(
+    [
+      p('Kính gửi: {trinh_do} {ho_ten}'),
+      p('Chức vụ: {chuc_vu}, {don_vi}'),
+      p('Theo Quyết định số {so_qd_cu} ngày {ngay_qd_cu}'),
+      p('Nhiệm kỳ {thoi_han} năm. Đến hết ngày {den_ngay}'),
+    ].join(''),
+  );
+}
