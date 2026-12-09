@@ -75,6 +75,8 @@ services:
     volumes:
       - onlyoffice_lib:/var/lib/onlyoffice
       - onlyoffice_db:/var/lib/postgresql
+      # Font Times New Roman của văn bản hành chính (cùng thư mục với API); Document Server quét lại khi khởi động.
+      - ./docker/fonts:/usr/share/fonts/truetype/custom:ro
 
   web:
     build:
