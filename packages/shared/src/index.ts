@@ -13,3 +13,4 @@ export * from './retirement.js';
 export * from './deadlines.js';
 export * from './years.js';
 export * from './lookup.js';
+export * from './email-report.js';

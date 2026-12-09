@@ -30,6 +30,7 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { api } from '../api/client';
 import { useCan, useSave, usePositions } from '../api/hooks';
+import { EmailReportButtons } from './dashboard/EmailReport';
 import { UnitSelect } from '../components/fields';
 import { BarList, ColumnChart, DonutChart, TrendChart } from './dashboard/Charts';
 import {
@@ -307,14 +308,17 @@ export function DashboardPage() {
             })}
           </span>
         </div>
-        {can('person:write') && (
-          <Button
-            type="primary"
-            onClick={() => void navigate('/ho-so', { state: { create: true } })}
-          >
-            + Thêm hồ sơ
-          </Button>
-        )}
+        <Flex gap={8} wrap>
+          <EmailReportButtons />
+          {can('person:write') && (
+            <Button
+              type="primary"
+              onClick={() => void navigate('/ho-so', { state: { create: true } })}
+            >
+              + Thêm hồ sơ
+            </Button>
+          )}
+        </Flex>
       </div>
       <Tabs
         activeKey={tab}

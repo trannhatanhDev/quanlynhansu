@@ -2,6 +2,7 @@ import type { RoleCode } from '@qlns/shared';
 import type { Request } from 'express';
 import type { PrismaClient } from '../generated/prisma/client.js';
 import type { PdfConverter } from '../documents/pdf.js';
+import type { Mailer } from '../mailer/mailer.js';
 import { AppError } from './app-error.js';
 
 export interface AppContext {
@@ -10,6 +11,10 @@ export interface AppContext {
   cookieSecure: boolean;
   /** Chuyển Word, Excel sang PDF/A; thay được khi thử. */
   pdfConverter?: PdfConverter;
+  /** Gửi email; không có thì chưa cấu hình máy chủ thư. */
+  mailer?: Mailer;
+  /** Địa chỉ web đặt vào link trong email. */
+  appUrl?: string;
 }
 
 /** Người đang đăng nhập; đọc lại từ CSDL ở mỗi request nên đổi quyền có tác dụng ngay. */

@@ -20,6 +20,20 @@ const envSchema = z.object({
     .enum(['true', 'false'])
     .default('false')
     .transform((v) => v === 'true'),
+  /** Máy chủ thư SMTP; bỏ trống thì chưa gửi được email. */
+  SMTP_HOST: z.string().default(''),
+  SMTP_PORT: z.coerce.number().int().positive().default(587),
+  /** true = TLS ngay khi kết nối (cổng 465); false = STARTTLS nếu máy chủ hỗ trợ. */
+  SMTP_SECURE: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((v) => v === 'true'),
+  SMTP_USER: z.string().default(''),
+  SMTP_PASSWORD: z.string().default(''),
+  /** Địa chỉ người gửi, ví dụ: Quản lý bổ nhiệm <no-reply@truong.edu.vn>. */
+  MAIL_FROM: z.string().default(''),
+  /** Địa chỉ web để đặt link trong email, ví dụ https://appv9.com. */
+  APP_URL: z.string().default(''),
 });
 
 export type Env = z.infer<typeof envSchema>;

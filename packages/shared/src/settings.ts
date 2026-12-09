@@ -50,6 +50,16 @@ export const DEFAULT_SETTINGS = [
     description: 'Chặn gửi lặp email báo cáo (phút)',
   },
   {
+    key: 'email_report.auto_enabled',
+    value: false,
+    description: 'Tự động gửi email cảnh báo cho Lãnh đạo',
+  },
+  {
+    key: 'email_report.auto_frequency',
+    value: 'DAILY',
+    description: 'Tần suất gửi tự động: DAILY hoặc WEEKLY (thứ Hai)',
+  },
+  {
     key: 'document.signer',
     value: { name: '', title: '' },
     description: 'Người ký mặc định của văn bản',

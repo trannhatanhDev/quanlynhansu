@@ -10,6 +10,8 @@ import PizZip from 'pizzip';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from '../../src/app.js';
+import type { MailMessage } from '../../src/mailer/mailer.js';
+import { enqueueAutoReports, processQueue } from '../../src/mailer/queue.js';
 import { createPrismaClient } from '../../src/lib/prisma.js';
 import { makeDocx, textOf } from '../helpers/office.js';
 import { testDatabaseUrl } from './database.js';
@@ -18,6 +20,17 @@ const PASSWORD = 'MatKhauTest123';
 const prisma = createPrismaClient(testDatabaseUrl());
 let storageDir: string;
 let app: ReturnType<typeof createApp>;
+/** Thư giả lập: ghi lại thư đã gửi, có thể ép lỗi lần kế tiếp. */
+const mail = { sent: [] as MailMessage[], failNext: false };
+const fakeMailer = {
+  async send(message: MailMessage) {
+    if (mail.failNext) {
+      mail.failNext = false;
+      throw new Error('SMTP từ chối');
+    }
+    mail.sent.push(message);
+  },
+};
 
 type Agent = ReturnType<typeof request.agent>;
 let admin: Agent;
@@ -73,6 +86,8 @@ beforeAll(async () => {
       prisma,
       storageDir,
       cookieSecure: false,
+      mailer: fakeMailer,
+      appUrl: 'https://qlns.example.test',
       // Không cần cài LibreOffice khi chạy test.
       pdfConverter: async (input, format) =>
         Buffer.from(`%PDF-1.7 pdfaid:part ${format} ${input.length}`),
@@ -2412,5 +2427,131 @@ describe('danh sách người giữ chức vụ', () => {
     );
     expect(ends.length).toBeGreaterThan(3);
     expect(ends).toEqual([...ends].sort());
+  });
+});
+
+describe('email cảnh báo thời hạn bổ nhiệm', () => {
+  let deps: Parameters<typeof processQueue>[0];
+  const setBlock = (autoEnabled: boolean, resendBlockMinutes: number, autoFrequency = 'DAILY') =>
+    admin
+      .put('/api/email-reports/settings')
+      .send({ autoEnabled, autoFrequency, resendBlockMinutes })
+      .expect(200);
+
+  beforeAll(async () => {
+    deps = { prisma, mailer: fakeMailer, appUrl: 'https://qlns.example.test' };
+    await specialist
+      .post('/api/persons')
+      .send(personBody('001090000001', ids.faculty, 'Sắp Hết Nhiệm Kỳ'))
+      .expect(201);
+  });
+
+  it('xem trước: người nhận là Lãnh đạo trong phạm vi, có số liệu cảnh báo; Lãnh đạo không gửi được', async () => {
+    const res = await specialist.get('/api/email-reports/preview').expect(200);
+    expect(res.body.mailerReady).toBe(true);
+    expect(res.body.recipients.map((r: { email: string }) => r.email)).toContain(
+      'quanly@example.test',
+    );
+    expect(res.body.data.alerts.length).toBeGreaterThan(0);
+    await manager.get('/api/email-reports/preview').expect(403);
+    await manager
+      .post('/api/email-reports')
+      .send({ recipientIds: [1] })
+      .expect(403);
+  });
+
+  it('gửi: xếp hàng, gửi kèm Excel, ghi lịch sử, chặn gửi lặp và người nhận ngoài danh sách', async () => {
+    mail.sent.length = 0;
+    const preview = (await specialist.get('/api/email-reports/preview').expect(200)).body;
+    const to = preview.recipients.map((r: { id: number }) => r.id);
+    await specialist
+      .post('/api/email-reports')
+      .send({ recipientIds: [specialistId] })
+      .expect(400);
+    await specialist
+      .post('/api/email-reports')
+      .send({ recipientIds: to, note: 'Nhờ anh chị xem giúp' })
+      .expect(201);
+    await specialist.post('/api/email-reports').send({ recipientIds: to }).expect(409);
+
+    // Request đã kích hoạt việc gửi nền; đợi đến khi xong.
+    for (let i = 0; i < 50; i++) {
+      await processQueue(deps);
+      const last = await prisma.emailLog.findFirst({ orderBy: { id: 'desc' } });
+      if (last?.status === 'SENT') break;
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    const history = (await manager.get('/api/email-reports').expect(200)).body;
+    expect(history[0]).toMatchObject({ status: 'SENT', auto: false, attempts: 1 });
+    expect(history[0].alertCount).toBeGreaterThan(0);
+    expect(mail.sent).toHaveLength(1);
+    const message = mail.sent[0]!;
+    expect(message.to).toContain('quanly@example.test');
+    expect(message.subject).toContain('Cảnh báo thời hạn bổ nhiệm');
+    expect(message.html).toContain('Nhờ anh chị xem giúp');
+    expect(message.html).toContain('Sắp Hết Nhiệm Kỳ');
+    expect(message.attachments?.[0]?.filename).toMatch(/\.xlsx$/);
+    const book = new ExcelJS.Workbook();
+    await book.xlsx.load(message.attachments![0]!.content as never);
+    expect(book.getWorksheet('Cảnh báo')!.rowCount).toBeGreaterThan(1);
+  });
+
+  it('lỗi gửi: hẹn thử lại rồi gửi được; quá số lần thì thất bại', async () => {
+    await setBlock(false, 0);
+    const to = (await specialist.get('/api/email-reports/preview').expect(200)).body.recipients.map(
+      (r: { id: number }) => r.id,
+    );
+    mail.sent.length = 0;
+    mail.failNext = true;
+    const { id } = (
+      await specialist.post('/api/email-reports').send({ recipientIds: to }).expect(201)
+    ).body;
+    // Lần gửi ngay trong request có thể chưa chạy xong: đợi hàng đợi rảnh rồi xét.
+    await new Promise((r) => setTimeout(r, 300));
+    await processQueue(deps);
+    let log = await prisma.emailLog.findUniqueOrThrow({ where: { id } });
+    expect(log).toMatchObject({ status: 'QUEUED', attempts: 1, error: 'SMTP từ chối' });
+    await processQueue(deps, new Date(Date.now() + 3 * 60_000));
+    log = await prisma.emailLog.findUniqueOrThrow({ where: { id } });
+    expect(log).toMatchObject({ status: 'SENT', attempts: 2, error: null });
+
+    await prisma.emailLog.update({
+      where: { id },
+      data: { status: 'QUEUED', attempts: 2, nextAttemptAt: null, sentAt: null },
+    });
+    mail.failNext = true;
+    await processQueue(deps);
+    expect(await prisma.emailLog.findUniqueOrThrow({ where: { id } }).then((l) => l.status)).toBe(
+      'FAILED',
+    );
+  });
+
+  it('tự động: mỗi Lãnh đạo một thư mỗi ngày, chỉ khi bật; thứ Hai nếu chọn hằng tuần', async () => {
+    await setBlock(false, 5);
+    expect(await enqueueAutoReports(prisma, '2026-12-09')).toBe(0);
+    await setBlock(true, 5);
+    expect(await enqueueAutoReports(prisma, '2026-12-09')).toBe(1);
+    expect(await enqueueAutoReports(prisma, '2026-12-09')).toBe(0);
+    const auto = (await manager.get('/api/email-reports').expect(200)).body.find(
+      (l: { auto: boolean }) => l.auto,
+    );
+    expect(auto.recipients).toHaveLength(1);
+    expect(auto.subject).toContain('[Tự động]');
+    await setBlock(true, 5, 'WEEKLY');
+    expect(await enqueueAutoReports(prisma, '2026-12-10')).toBe(0);
+    expect(await enqueueAutoReports(prisma, '2026-12-14')).toBe(1);
+    await setBlock(false, 5);
+  });
+
+  it('cấu hình và gửi thử chỉ dành cho quản trị', async () => {
+    await specialist.get('/api/email-reports/settings').expect(403);
+    await specialist.post('/api/email-reports/test').expect(403);
+    mail.sent.length = 0;
+    const res = await admin.post('/api/email-reports/test').expect(200);
+    expect(res.body.to).toBeTruthy();
+    expect(mail.sent).toHaveLength(1);
+    mail.failNext = true;
+    const failed = await admin.post('/api/email-reports/test').expect(502);
+    expect(failed.body.error.message).toContain('SMTP từ chối');
   });
 });

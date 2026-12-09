@@ -41,6 +41,14 @@ services:
       STORAGE_DIR: /app/storage
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
       TZ: Asia/Ho_Chi_Minh
+      # Email báo cáo: bỏ trống SMTP_HOST thì chưa gửi được. Dev: SMTP_HOST=mailpit, SMTP_PORT=1025.
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_SECURE: ${SMTP_SECURE:-false}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      MAIL_FROM: ${MAIL_FROM:-}
+      APP_URL: ${APP_URL:-}
     volumes:
       - storage_data:/app/storage
     depends_on:

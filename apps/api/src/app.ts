@@ -24,6 +24,7 @@ import { meetingRoutes, meetingTypeRoutes } from './modules/meetings/meetings.ro
 import { planningRoutes, planningTermRoutes } from './modules/planning/planning.routes.js';
 import { personRoutes } from './modules/persons/persons.routes.js';
 import { reappointmentRoutes } from './modules/reappointments/reappointments.routes.js';
+import { emailReportRoutes } from './mailer/email.routes.js';
 import { userRoutes } from './modules/users/users.routes.js';
 
 export interface AppDependencies {
@@ -55,6 +56,7 @@ function apiRoutes(context: AppContext): Router {
   router.use('/meeting-types', requireLogin, meetingTypeRoutes(context));
   router.use('/meetings', requireLogin, meetingRoutes(context));
   router.use('/reappointments', requireLogin, reappointmentRoutes(context));
+  router.use('/email-reports', requireLogin, emailReportRoutes(context));
   router.use('/settings/alerts', requireLogin, alertSettingsRoutes(context));
   router.use('/settings/signer', requireLogin, signerRoutes(context));
   return router;

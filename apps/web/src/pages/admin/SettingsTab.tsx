@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Alert, Button, Divider, Form, Input, InputNumber, Select, Spin, Typography } from 'antd';
 import { api } from '../../api/client';
 import { useSave } from '../../api/hooks';
+import { EmailSettingsForm } from './EmailSettings';
 
 function AlertSettingsForm() {
   const { data, error } = useQuery({
@@ -103,6 +104,8 @@ export function SettingsTab() {
       </Form>
       <Divider />
       <AlertSettingsForm />
+      <Divider />
+      <EmailSettingsForm />
     </div>
   );
 }

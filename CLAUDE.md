@@ -115,7 +115,7 @@ Tham chiếu Nghị định 259/2026/NĐ-CP, Điều 34–40 (viên chức quả
 - Cảnh báo sớm **ít nhất 90 ngày** trước ngày hết nhiệm kỳ. Mặc định 3 mức: 180 ngày (chuẩn bị), 120 ngày (sắp đến hạn thông báo), 90 ngày (khẩn). Cấu hình được, mức khẩn không nhỏ hơn 90.
 - Quá mốc 90 ngày mà chưa phát hành `CV01`: gắn cờ "Trễ hạn thông báo". Quá ngày hết nhiệm kỳ chưa có quyết định: "Quá hạn".
 - Bảng cảnh báo: họ tên, chức vụ, đơn vị, ngày hết nhiệm kỳ, số ngày còn lại, bước hiện tại, màu mức cảnh báo; có nút mở quy trình bổ nhiệm lại.
-- Job chạy hằng ngày, hiển thị thông báo trong app (không tự gửi email; email báo cáo gửi thủ công theo mục 4.6).
+- Job chạy hằng ngày, hiển thị thông báo trong app. Email: gửi thủ công bằng nút (mục 4.6), và có thể bật **gửi tự động** (Quản trị → Cấu hình → Email cảnh báo): mỗi Lãnh đạo một thư riêng trong phạm vi mình phụ trách, chỉ khi có hồ sơ cần cảnh báo, tối đa một thư mỗi ngày, hằng ngày hoặc mỗi thứ Hai, gửi sau 7 giờ sáng.
 
 **C. Timeline cá nhân**
 - Chọn một người, xem các giai đoạn bổ nhiệm, bổ nhiệm lại, giữ chức vụ theo trục thời gian.
@@ -141,6 +141,7 @@ Mọi mục lọc được theo đơn vị, chức vụ, năm/nhiệm kỳ; bấ
 - Đính kèm Excel chi tiết. Không kèm file minh chứng, phiếu chi tiết và dữ liệu quy hoạch.
 - Gửi qua hàng đợi, thử lại khi lỗi; hiển thị trạng thái đã gửi/thất bại. "Đã gửi" nghĩa là máy chủ thư đã nhận.
 - Chặn bấm đúp và gửi lặp trong 5 phút (cấu hình được). Lưu lịch sử: người gửi, người nhận, thời điểm, bản chụp số liệu, kết quả.
+- Triển khai: SMTP (`SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD`, `MAIL_FROM`, `APP_URL` trong `.env`; bỏ trống `SMTP_HOST` thì nút gửi báo "chưa cấu hình"). Hàng đợi quét mỗi phút, thử tối đa 3 lần (chờ 2 rồi 10 phút). Nút "Lịch sử gửi email" ở Dashboard; nút "Gửi thử cho tôi" ở Quản trị → Cấu hình. Nội dung gồm số liệu tổng quan, tiến độ theo bước và bảng hồ sơ cần cảnh báo (chưa có mục "bước vừa hoàn thành, ai tick").
 - Email gửi qua lớp `mailer` có thể thay thế: SMTP (`nodemailer`) hoặc Microsoft Graph. Cấu hình và secrets trong `.env`; có nút gửi thử cho ADMIN. Môi trường phát triển dùng máy chủ thư giả (Mailpit).
 
 ## 5. Mô hình dữ liệu

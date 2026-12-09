@@ -4,12 +4,17 @@ import { parseEnv } from './config/env.js';
 import { createLibreOfficeConverter } from './documents/pdf.js';
 import { startAlertScheduler } from './modules/notifications/notifications.service.js';
 import { createPrismaClient } from './lib/prisma.js';
+import { createSmtpMailer } from './mailer/mailer.js';
+import { startEmailWorker } from './mailer/queue.js';
 
 const env = parseEnv(process.env);
 const prisma = createPrismaClient(env.DATABASE_URL);
 
+const mailer = createSmtpMailer(env);
 const app = createApp({
   context: {
+    mailer,
+    appUrl: env.APP_URL,
     prisma,
     storageDir: env.STORAGE_DIR,
     cookieSecure: env.COOKIE_SECURE,
@@ -21,6 +26,7 @@ const app = createApp({
 });
 
 startAlertScheduler(prisma);
+startEmailWorker({ prisma, mailer, appUrl: env.APP_URL });
 
 const server = app.listen(env.API_PORT, () => {
   console.log(`API đang chạy tại cổng ${env.API_PORT}`);
