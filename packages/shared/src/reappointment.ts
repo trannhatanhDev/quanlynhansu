@@ -34,7 +34,10 @@ export const REAPPOINT_STEPS: readonly StepDefinition[] = [
   step(5, 'Hội nghị, kiểm phiếu', 'Báo cáo tự đánh giá', 'Đủ kết quả các hội nghị'),
   step(6, 'Xin ý kiến Đảng ủy Trường', null, 'Có ý kiến đồng ý (upload)'),
   step(7, 'Đề nghị ĐHĐN phê duyệt', 'Ý kiến Đảng ủy', 'Đã trình', true),
-  step(8, 'Quyết định', 'Công văn phản hồi của ĐHĐN', 'Đã ban hành', true),
+  {
+    ...step(8, 'Quyết định', 'Công văn phản hồi của ĐHĐN', 'Đã ban hành', true),
+    defaultSymbol: 'ĐHĐN-TCCB',
+  },
 ];
 
 /** Bước đã xây dựng. */
