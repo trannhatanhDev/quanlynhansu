@@ -297,10 +297,15 @@ export function PersonsPage() {
                 {
                   title: 'Chức vụ đang giữ',
                   dataIndex: 'positions',
-                  render: (list: PersonListItem['positions']) =>
+                  render: (list: PersonListItem['positions'], row: PersonListItem) =>
                     list.map((p, i) => (
                       <div key={i}>
-                        {p.positionName} – {p.unitName}{' '}
+                        {/* Đơn vị đã có ở cột bên; chỉ gợi ý khi chức vụ thuộc đơn vị khác. */}
+                        <Tooltip
+                          title={p.unitName === row.unitName ? undefined : `Đơn vị: ${p.unitName}`}
+                        >
+                          <span>{p.positionName}</span>
+                        </Tooltip>{' '}
                         <Typography.Text type="secondary">
                           (đến {formatVietnameseDate(p.endDate)})
                         </Typography.Text>
