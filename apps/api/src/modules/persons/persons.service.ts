@@ -258,6 +258,7 @@ export async function listPersons(
         positionName: a.position.name,
         unitName: a.unit.name,
         endDate: toIso(a.endDate),
+        statusLabel: appointmentStatusLabel({ ...a, processing: a.cases.length > 0 }),
       }))
       .sort((a, b) => a.endDate.localeCompare(b.endDate)),
     deactivated: !!p.deactivatedAt,

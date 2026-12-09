@@ -87,7 +87,7 @@ export interface PersonListItem {
   nationalId: string;
   fullName: string;
   unitName: string;
-  positions: { positionName: string; unitName: string; endDate: string }[];
+  positions: { positionName: string; unitName: string; endDate: string; statusLabel: string }[];
   qualifications: string | null;
   partyMember: boolean;
   politicalTheory: PoliticalTheoryCode | null;

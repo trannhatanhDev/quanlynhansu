@@ -312,6 +312,16 @@ export function PersonsPage() {
                       </div>
                     )),
                 },
+                {
+                  title: 'Trạng thái',
+                  key: 'statusLabel',
+                  render: (_: unknown, row: PersonListItem) =>
+                    row.positions.map((p, i) => (
+                      <div key={i}>
+                        <Tag color="green">{p.statusLabel}</Tag>
+                      </div>
+                    )),
+                },
               ]
             : [
                 {
