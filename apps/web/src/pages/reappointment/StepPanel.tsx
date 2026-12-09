@@ -44,6 +44,34 @@ import { MeetingsCard } from './MeetingsCard';
 import { ReasonModal } from './ReasonModal';
 import { DataTable } from '../../components/DataTable';
 
+/** Một phần việc của bước: số thứ tự ở cột trái nối với phần kế tiếp bằng đường dọc. */
+function Section({ n, last, children }: { n: number; last?: boolean; children: React.ReactNode }) {
+  return (
+    <div style={{ display: 'flex', gap: 14 }}>
+      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+        <span
+          style={{
+            width: 28,
+            height: 28,
+            borderRadius: '50%',
+            background: '#316aff',
+            color: '#fff',
+            fontWeight: 600,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            flex: 'none',
+          }}
+        >
+          {n}
+        </span>
+        {!last && <span style={{ flex: 1, width: 2, background: '#dfe3ec', margin: '4px 0' }} />}
+      </div>
+      <div style={{ flex: 1, minWidth: 0, paddingBottom: last ? 0 : 20 }}>{children}</div>
+    </div>
+  );
+}
+
 /** Ô có giá trị điền sẵn: mờ, không sửa được cho đến khi bấm biểu tượng sửa ngay tại ô. */
 function LockedInput({
   value,
@@ -240,6 +268,9 @@ export function StepPanel({
     else complete.mutate({ confirm: false, note: '' });
   };
 
+  let sectionNo = 0;
+  const next = () => ++sectionNo;
+
   return (
     <Flex vertical gap={16}>
       <Flex gap={8} align="center" wrap>
@@ -263,342 +294,365 @@ export function StepPanel({
       )}
       {step.note && <Alert type="warning" showIcon title={step.note} />}
 
-      {definition.input && (
-        <Card size="small" title={`Văn bản đầu vào: ${definition.input}`}>
-          <Form
-            form={inputForm}
-            key={inputKey}
-            name="step-input"
-            layout="inline"
-            initialValues={{
-              ...(defaultSymbol && { symbol: defaultSymbol }),
-              // Mặc định Đồng ý; chuyên viên đổi nếu cấp trên không đồng ý.
-              ...(definition.hasResult && { result: 'AGREE' }),
-            }}
-            disabled={!editable}
-            onFinish={(values) => {
-              // Ký hiệu và kết quả điền sẵn không tính là đã nhập.
-              const filled = Object.entries(values).some(
-                ([k, v]) =>
-                  v !== undefined &&
-                  v !== null &&
-                  v !== '' &&
-                  !(k === 'symbol' && v === defaultSymbol) &&
-                  !(k === 'result' && v === 'AGREE'),
-              );
-              if (filled) saveInput.mutate(values);
-            }}
-            style={{ rowGap: 8 }}
-          >
-            <Form.Item name="number" label="Số văn bản đến">
-              <Input maxLength={64} />
-            </Form.Item>
-            <Form.Item name="symbol" label="Ký hiệu văn bản">
-              {defaultSymbol ? (
-                <LockedInput disabled={!editable} key={inputKey} defaultValue={defaultSymbol} />
-              ) : (
-                <Input maxLength={64} />
-              )}
-            </Form.Item>
-            <Form.Item name="date" label="Ngày văn bản đến">
-              <DateField />
-            </Form.Item>
-            {definition.hasResult && (
-              <Form.Item name="result" label="Kết quả">
-                <Radio.Group
-                  options={[
-                    { value: 'AGREE', label: 'Đồng ý' },
-                    { value: 'DISAGREE', label: 'Không đồng ý' },
+      <div>
+        {definition.input && (
+          <Section n={next()}>
+            <Card size="small" title={`Văn bản đầu vào: ${definition.input}`}>
+              <Form
+                form={inputForm}
+                key={inputKey}
+                name="step-input"
+                layout="inline"
+                initialValues={{
+                  ...(defaultSymbol && { symbol: defaultSymbol }),
+                  // Mặc định Đồng ý; chuyên viên đổi nếu cấp trên không đồng ý.
+                  ...(definition.hasResult && { result: 'AGREE' }),
+                }}
+                disabled={!editable}
+                onFinish={(values) => {
+                  // Ký hiệu và kết quả điền sẵn không tính là đã nhập.
+                  const filled = Object.entries(values).some(
+                    ([k, v]) =>
+                      v !== undefined &&
+                      v !== null &&
+                      v !== '' &&
+                      !(k === 'symbol' && v === defaultSymbol) &&
+                      !(k === 'result' && v === 'AGREE'),
+                  );
+                  if (filled) saveInput.mutate(values);
+                }}
+                style={{ rowGap: 8 }}
+              >
+                <Form.Item name="number" label="Số văn bản đến">
+                  <Input maxLength={64} />
+                </Form.Item>
+                <Form.Item name="symbol" label="Ký hiệu văn bản">
+                  {defaultSymbol ? (
+                    <LockedInput disabled={!editable} key={inputKey} defaultValue={defaultSymbol} />
+                  ) : (
+                    <Input maxLength={64} />
+                  )}
+                </Form.Item>
+                <Form.Item name="date" label="Ngày văn bản đến">
+                  <DateField />
+                </Form.Item>
+                {definition.hasResult && (
+                  <Form.Item name="result" label="Kết quả">
+                    <Radio.Group
+                      options={[
+                        { value: 'AGREE', label: 'Đồng ý' },
+                        { value: 'DISAGREE', label: 'Không đồng ý' },
+                      ]}
+                    />
+                  </Form.Item>
+                )}
+                {editable && (
+                  <Button htmlType="submit" loading={saveInput.isPending}>
+                    Lưu
+                  </Button>
+                )}
+              </Form>
+              {(step.input.number || step.input.date) && (
+                <Table
+                  size="small"
+                  style={{ marginTop: 12 }}
+                  rowKey="key"
+                  pagination={false}
+                  scroll={{ x: true }}
+                  dataSource={[{ key: 'input' }]}
+                  columns={[
+                    { title: 'Văn bản', render: () => definition.input },
+                    { title: 'Số', render: () => step.input.number },
+                    { title: 'Ký hiệu', render: () => step.input.symbol },
+                    {
+                      title: 'Ngày',
+                      render: () => step.input.date && formatVietnameseDate(step.input.date),
+                    },
+                    ...(definition.hasResult
+                      ? [
+                          {
+                            title: 'Kết quả',
+                            render: () =>
+                              step.input.result === 'AGREE'
+                                ? 'Đồng ý'
+                                : step.input.result === 'DISAGREE'
+                                  ? 'Không đồng ý'
+                                  : '',
+                          },
+                        ]
+                      : []),
+                    {
+                      title: 'Bản đã ký',
+                      render: () =>
+                        step.inputFile ? (
+                          <Flex gap={4} align="center" wrap>
+                            <span>{step.inputFile.originalName}</span>
+                            {can('file:export') && (
+                              <Button
+                                type="link"
+                                size="small"
+                                onClick={() =>
+                                  api.download(`${base}/input/file`, step.inputFile!.originalName)
+                                }
+                              >
+                                Tải về
+                              </Button>
+                            )}
+                            {editable && (
+                              <Popconfirm
+                                title="Xoá file này?"
+                                onConfirm={() => removeInput.mutate()}
+                              >
+                                <Button type="link" size="small" danger>
+                                  Xoá
+                                </Button>
+                              </Popconfirm>
+                            )}
+                          </Flex>
+                        ) : (
+                          <Typography.Text type="secondary">Chưa tải lên</Typography.Text>
+                        ),
+                    },
+                    {
+                      title: '',
+                      render: () =>
+                        editable && (
+                          <Flex gap={4} wrap>
+                            <Upload
+                              showUploadList={false}
+                              accept={UPLOAD_EXTENSIONS.map((e) => `.${e}`).join(',')}
+                              beforeUpload={(file) => {
+                                uploadInput.mutate(file);
+                                return false;
+                              }}
+                            >
+                              <Button type="primary" size="small" loading={uploadInput.isPending}>
+                                {step.inputFile ? 'Thay file đã ký' : 'Tải file đã ký lên'}
+                              </Button>
+                            </Upload>
+                            <Button
+                              size="small"
+                              onClick={() =>
+                                inputForm.setFieldsValue({
+                                  ...step.input,
+                                  date: step.input.date ?? undefined,
+                                })
+                              }
+                            >
+                              Sửa
+                            </Button>
+                            <Popconfirm
+                              title="Xoá văn bản đầu vào này?"
+                              onConfirm={() => deleteInput.mutate()}
+                            >
+                              <Button size="small" danger>
+                                Xoá
+                              </Button>
+                            </Popconfirm>
+                          </Flex>
+                        ),
+                    },
                   ]}
                 />
+              )}
+              {step.input.result === 'DISAGREE' && (
+                <Alert
+                  type="error"
+                  showIcon
+                  style={{ marginTop: 12 }}
+                  title="Cấp trên không đồng ý. Người có quyền dừng hồ sơ chọn tạm dừng hoặc kết thúc."
+                />
+              )}
+            </Card>
+          </Section>
+        )}
+
+        {step.stepNo === 5 && (
+          <Section n={next()}>
+            <MeetingsCard
+              caseId={caseData.id}
+              editable={editable}
+              canExport={can('file:export')}
+              onCreateDocument={(id) => {
+                setMeetingId(id);
+                setCreating(true);
+              }}
+            />
+          </Section>
+        )}
+
+        {(editable || (documents.data?.length ?? 0) > 0) && (
+          <Section n={next()}>
+            <Card size="small" title="Soạn văn bản của bước">
+              {editable && (
+                <Button
+                  onClick={() => {
+                    setMeetingId(undefined);
+                    setCreating(true);
+                  }}
+                >
+                  Tạo văn bản của bước
+                </Button>
+              )}
+              {(documents.data?.length ?? 0) > 0 && (
+                <div style={{ marginTop: editable ? 12 : 0 }}>
+                  <Typography.Text type="secondary">
+                    Văn bản đã tạo (tải về, chuyển PDF/A để trình ký số)
+                  </Typography.Text>
+                  <DocumentTable
+                    documents={documents.data}
+                    loading={documents.isLoading}
+                    canConvert={open && detail.inEditScope}
+                  />
+                </div>
+              )}
+            </Card>
+          </Section>
+        )}
+
+        {step.stepNo === DECISION_STEP && (
+          <Section n={next()}>
+            <NewTermCard
+              base={`/reappointments/cases/${caseData.id}`}
+              caseData={caseData}
+              step={step}
+              editable={editable}
+            />
+          </Section>
+        )}
+
+        <Section n={next()}>
+          <Card size="small" title={definition.outputTitle ?? 'Phát hành'}>
+            <Form
+              key={JSON.stringify(step.output)}
+              name="step-output"
+              layout="inline"
+              disabled={!editable}
+              initialValues={
+                definition.defaultOutputSymbol
+                  ? { ...step.output, symbol: step.output.symbol || definition.defaultOutputSymbol }
+                  : step.output
+              }
+              onFinish={(values) => issue.mutate(values)}
+              style={{ rowGap: 8 }}
+            >
+              <Form.Item
+                name="number"
+                label="Số văn bản"
+                rules={[{ required: true, message: 'Bắt buộc nhập' }]}
+              >
+                <Input maxLength={64} />
               </Form.Item>
+              <Form.Item name="symbol" label="Ký hiệu văn bản">
+                {definition.defaultOutputSymbol ? (
+                  <LockedInput disabled={!editable} defaultValue={definition.defaultOutputSymbol} />
+                ) : (
+                  <Input maxLength={64} />
+                )}
+              </Form.Item>
+              <Form.Item
+                name="date"
+                label="Ngày văn bản"
+                rules={[{ required: true, message: 'Bắt buộc nhập' }]}
+              >
+                <DateField />
+              </Form.Item>
+              {editable && (
+                <Button htmlType="submit" loading={issue.isPending}>
+                  Đánh dấu đã phát hành
+                </Button>
+              )}
+            </Form>
+          </Card>
+        </Section>
+
+        <Section n={next()}>
+          <Card size="small" title="Minh chứng (gồm bản đã ký)">
+            {attachable && (
+              <Flex gap={8} align="center" wrap style={{ marginBottom: 12 }}>
+                <Upload
+                  multiple
+                  showUploadList={false}
+                  accept={UPLOAD_EXTENSIONS.map((e) => `.${e}`).join(',')}
+                  beforeUpload={(file, list) => {
+                    if (file === list[0]) upload.mutate(list);
+                    return false;
+                  }}
+                >
+                  <Button loading={upload.isPending}>Tải file lên</Button>
+                </Upload>
+                <Typography.Text type="secondary">
+                  PDF, DOCX, JPG, PNG; mỗi file tối đa {MAX_UPLOAD_BYTES / 1024 / 1024} MB.
+                </Typography.Text>
+              </Flex>
             )}
-            {editable && (
-              <Button htmlType="submit" loading={saveInput.isPending}>
-                Lưu
-              </Button>
-            )}
-          </Form>
-          {(step.input.number || step.input.date) && (
-            <Table
+            <DataTable<StepFileDto>
               size="small"
-              style={{ marginTop: 12 }}
-              rowKey="key"
+              rowKey="id"
+              dataSource={step.files}
               pagination={false}
               scroll={{ x: true }}
-              dataSource={[{ key: 'input' }]}
               columns={[
-                { title: 'Văn bản', render: () => definition.input },
-                { title: 'Số', render: () => step.input.number },
-                { title: 'Ký hiệu', render: () => step.input.symbol },
+                { title: 'Tên file', dataIndex: 'originalName' },
+                { title: 'Người tải lên', dataIndex: 'uploadedBy' },
                 {
-                  title: 'Ngày',
-                  render: () => step.input.date && formatVietnameseDate(step.input.date),
-                },
-                ...(definition.hasResult
-                  ? [
-                      {
-                        title: 'Kết quả',
-                        render: () =>
-                          step.input.result === 'AGREE'
-                            ? 'Đồng ý'
-                            : step.input.result === 'DISAGREE'
-                              ? 'Không đồng ý'
-                              : '',
-                      },
-                    ]
-                  : []),
-                {
-                  title: 'Bản đã ký',
-                  render: () =>
-                    step.inputFile ? (
-                      <Flex gap={4} align="center" wrap>
-                        <span>{step.inputFile.originalName}</span>
-                        {can('file:export') && (
-                          <Button
-                            type="link"
-                            size="small"
-                            onClick={() =>
-                              api.download(`${base}/input/file`, step.inputFile!.originalName)
-                            }
-                          >
-                            Tải về
-                          </Button>
-                        )}
-                        {editable && (
-                          <Popconfirm title="Xoá file này?" onConfirm={() => removeInput.mutate()}>
-                            <Button type="link" size="small" danger>
-                              Xoá
-                            </Button>
-                          </Popconfirm>
-                        )}
-                      </Flex>
-                    ) : (
-                      <Typography.Text type="secondary">Chưa tải lên</Typography.Text>
-                    ),
+                  title: 'Thời điểm',
+                  dataIndex: 'createdAt',
+                  render: (value: string) => new Date(value).toLocaleString('vi-VN'),
                 },
                 {
                   title: '',
-                  render: () =>
-                    editable && (
-                      <Flex gap={4} wrap>
-                        <Upload
-                          showUploadList={false}
-                          accept={UPLOAD_EXTENSIONS.map((e) => `.${e}`).join(',')}
-                          beforeUpload={(file) => {
-                            uploadInput.mutate(file);
-                            return false;
-                          }}
-                        >
-                          <Button type="primary" size="small" loading={uploadInput.isPending}>
-                            {step.inputFile ? 'Thay file đã ký' : 'Tải file đã ký lên'}
-                          </Button>
-                        </Upload>
-                        <Button
-                          size="small"
-                          onClick={() =>
-                            inputForm.setFieldsValue({
-                              ...step.input,
-                              date: step.input.date ?? undefined,
-                            })
-                          }
-                        >
-                          Sửa
+                  render: (_, file) => (
+                    <Flex gap={4}>
+                      {can('file:export') && (
+                        <Button type="link" size="small" onClick={() => download.mutate(file)}>
+                          Tải về
                         </Button>
-                        <Popconfirm
-                          title="Xoá văn bản đầu vào này?"
-                          onConfirm={() => deleteInput.mutate()}
-                        >
-                          <Button size="small" danger>
+                      )}
+                      {editable && (
+                        <Popconfirm title="Xoá file này?" onConfirm={() => remove.mutate(file.id)}>
+                          <Button type="link" size="small" danger>
                             Xoá
                           </Button>
                         </Popconfirm>
-                      </Flex>
-                    ),
+                      )}
+                    </Flex>
+                  ),
                 },
               ]}
             />
-          )}
-          {step.input.result === 'DISAGREE' && (
-            <Alert
-              type="error"
-              showIcon
-              style={{ marginTop: 12 }}
-              title="Cấp trên không đồng ý. Người có quyền dừng hồ sơ chọn tạm dừng hoặc kết thúc."
-            />
-          )}
-        </Card>
-      )}
+          </Card>
+        </Section>
 
-      {step.stepNo === 5 && (
-        <MeetingsCard
-          caseId={caseData.id}
-          editable={editable}
-          canExport={can('file:export')}
-          onCreateDocument={(id) => {
-            setMeetingId(id);
-            setCreating(true);
-          }}
-        />
-      )}
-
-      {editable && (
-        <div>
-          <Button
-            onClick={() => {
-              setMeetingId(undefined);
-              setCreating(true);
-            }}
-          >
-            Tạo văn bản của bước
-          </Button>
-        </div>
-      )}
-
-      {(documents.data?.length ?? 0) > 0 && (
-        <Card size="small" title="Văn bản đã tạo (tải về, chuyển PDF/A để trình ký số)">
-          <DocumentTable
-            documents={documents.data}
-            loading={documents.isLoading}
-            canConvert={open && detail.inEditScope}
-          />
-        </Card>
-      )}
-
-      {step.stepNo === DECISION_STEP && (
-        <NewTermCard
-          base={`/reappointments/cases/${caseData.id}`}
-          caseData={caseData}
-          step={step}
-          editable={editable}
-        />
-      )}
-
-      <Card size="small" title={definition.outputTitle ?? 'Phát hành'}>
-        <Form
-          key={JSON.stringify(step.output)}
-          name="step-output"
-          layout="inline"
-          disabled={!editable}
-          initialValues={
-            definition.defaultOutputSymbol
-              ? { ...step.output, symbol: step.output.symbol || definition.defaultOutputSymbol }
-              : step.output
-          }
-          onFinish={(values) => issue.mutate(values)}
-          style={{ rowGap: 8 }}
-        >
-          <Form.Item
-            name="number"
-            label="Số văn bản"
-            rules={[{ required: true, message: 'Bắt buộc nhập' }]}
-          >
-            <Input maxLength={64} />
-          </Form.Item>
-          <Form.Item name="symbol" label="Ký hiệu văn bản">
-            {definition.defaultOutputSymbol ? (
-              <LockedInput disabled={!editable} defaultValue={definition.defaultOutputSymbol} />
-            ) : (
-              <Input maxLength={64} />
-            )}
-          </Form.Item>
-          <Form.Item
-            name="date"
-            label="Ngày văn bản"
-            rules={[{ required: true, message: 'Bắt buộc nhập' }]}
-          >
-            <DateField />
-          </Form.Item>
-          {editable && (
-            <Button htmlType="submit" loading={issue.isPending}>
-              Đánh dấu đã phát hành
-            </Button>
-          )}
-        </Form>
-      </Card>
-
-      <Card size="small" title="Minh chứng (gồm bản đã ký)">
-        {attachable && (
-          <Flex gap={8} align="center" wrap style={{ marginBottom: 12 }}>
-            <Upload
-              multiple
-              showUploadList={false}
-              accept={UPLOAD_EXTENSIONS.map((e) => `.${e}`).join(',')}
-              beforeUpload={(file, list) => {
-                if (file === list[0]) upload.mutate(list);
-                return false;
+        <Section n={next()} last>
+          <Flex gap={12} align="center" wrap>
+            <Checkbox
+              checked={step.status === 'COMPLETED'}
+              disabled={!editable || step.input.result === 'DISAGREE'}
+              onChange={() => {
+                goNext.current = false;
+                tick();
               }}
             >
-              <Button loading={upload.isPending}>Tải file lên</Button>
-            </Upload>
-            <Typography.Text type="secondary">
-              PDF, DOCX, JPG, PNG; mỗi file tối đa {MAX_UPLOAD_BYTES / 1024 / 1024} MB.
-            </Typography.Text>
+              Hoàn thành
+            </Checkbox>
+            <Typography.Text type="secondary">Căn cứ để tick: {definition.basis}.</Typography.Text>
+            {attachable && step.files.length === 0 && (
+              <Typography.Text type="warning">
+                Chưa có file minh chứng, có thể bổ sung sau.
+              </Typography.Text>
+            )}
+            {canReopen && (
+              <Button danger onClick={() => setReopening(true)}>
+                Mở lại bước
+              </Button>
+            )}
+            {open && !closed && step.needsReview && completed && (
+              <Button onClick={() => reviewed.mutate(undefined)}>Đã rà soát</Button>
+            )}
           </Flex>
-        )}
-        <DataTable<StepFileDto>
-          size="small"
-          rowKey="id"
-          dataSource={step.files}
-          pagination={false}
-          scroll={{ x: true }}
-          columns={[
-            { title: 'Tên file', dataIndex: 'originalName' },
-            { title: 'Người tải lên', dataIndex: 'uploadedBy' },
-            {
-              title: 'Thời điểm',
-              dataIndex: 'createdAt',
-              render: (value: string) => new Date(value).toLocaleString('vi-VN'),
-            },
-            {
-              title: '',
-              render: (_, file) => (
-                <Flex gap={4}>
-                  {can('file:export') && (
-                    <Button type="link" size="small" onClick={() => download.mutate(file)}>
-                      Tải về
-                    </Button>
-                  )}
-                  {editable && (
-                    <Popconfirm title="Xoá file này?" onConfirm={() => remove.mutate(file.id)}>
-                      <Button type="link" size="small" danger>
-                        Xoá
-                      </Button>
-                    </Popconfirm>
-                  )}
-                </Flex>
-              ),
-            },
-          ]}
-        />
-      </Card>
-
-      <Flex gap={12} align="center" wrap>
-        <Checkbox
-          checked={step.status === 'COMPLETED'}
-          disabled={!editable || step.input.result === 'DISAGREE'}
-          onChange={() => {
-            goNext.current = false;
-            tick();
-          }}
-        >
-          Hoàn thành
-        </Checkbox>
-        <Typography.Text type="secondary">Căn cứ để tick: {definition.basis}.</Typography.Text>
-        {attachable && step.files.length === 0 && (
-          <Typography.Text type="warning">
-            Chưa có file minh chứng, có thể bổ sung sau.
-          </Typography.Text>
-        )}
-        {canReopen && (
-          <Button danger onClick={() => setReopening(true)}>
-            Mở lại bước
-          </Button>
-        )}
-        {open && !closed && step.needsReview && completed && (
-          <Button onClick={() => reviewed.mutate(undefined)}>Đã rà soát</Button>
-        )}
-      </Flex>
+        </Section>
+      </div>
 
       {confirming && step.stepNo === DECISION_STEP && (
         <DecisionModal
