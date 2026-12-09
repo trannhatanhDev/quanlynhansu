@@ -100,20 +100,34 @@ export const APPOINTMENT_STATUS_DETAIL_LABELS = {
   OTHER: 'Khác (tự nhập)',
 } as const;
 
+/** Ngày hôm nay theo giờ Việt Nam (UTC+7), dạng YYYY-MM-DD. */
+const vietnamToday = () => new Date(Date.now() + 7 * 3_600_000).toISOString().slice(0, 10);
+
 /**
- * Trạng thái hiển thị. Đang giữ mà chưa ghi mô tả, đang có quy trình bổ nhiệm lại thì
- * tự hiện "Đang thực hiện quy trình".
+ * Trạng thái hiển thị. Đang giữ mà chưa ghi mô tả: đã quá hạn nhiệm kỳ (chưa có quyết định mới)
+ * thì tự hiện "Tiếp tục thực hiện nhiệm vụ"; chưa quá hạn mà đang có quy trình bổ nhiệm lại thì
+ * tự hiện "Đang thực hiện quy trình". Trạng thái chuyên viên đã chọn luôn được giữ nguyên.
  */
 export function appointmentStatusLabel(a: {
   status: (typeof APPOINTMENT_STATUSES)[number];
   statusDetail: (typeof APPOINTMENT_STATUS_DETAILS)[number] | null;
   statusText: string | null;
   processing: boolean;
+  /** Ngày hết nhiệm kỳ; có thì dùng để nhận ra người đã quá hạn. */
+  endDate?: string | Date | null;
+  /** Ngày để so sánh, mặc định là hôm nay (giờ Việt Nam). */
+  today?: string;
 }): string {
   if (a.statusDetail === 'OTHER' && a.statusText) return a.statusText;
   if (a.status === 'ENDED') return APPOINTMENT_STATUS_LABELS.ENDED;
   if (a.statusDetail && a.statusDetail !== 'OTHER') {
     return APPOINTMENT_STATUS_DETAIL_LABELS[a.statusDetail];
+  }
+  if (a.endDate) {
+    const end = typeof a.endDate === 'string' ? a.endDate : a.endDate.toISOString();
+    if (end.slice(0, 10) < (a.today ?? vietnamToday())) {
+      return APPOINTMENT_STATUS_DETAIL_LABELS.CONTINUING;
+    }
   }
   return a.processing
     ? APPOINTMENT_STATUS_DETAIL_LABELS.IN_PROCESS
