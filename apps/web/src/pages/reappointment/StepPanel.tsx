@@ -45,7 +45,18 @@ import { ReasonModal } from './ReasonModal';
 import { DataTable } from '../../components/DataTable';
 
 /** Một phần việc của bước: số thứ tự ở cột trái nối với phần kế tiếp bằng đường dọc. */
-function Section({ n, last, children }: { n: number; last?: boolean; children: React.ReactNode }) {
+function Section({
+  n,
+  done,
+  last,
+  children,
+}: {
+  n: number;
+  /** Đã thực hiện: hiện dấu tick xanh thay cho số. */
+  done?: boolean;
+  last?: boolean;
+  children: React.ReactNode;
+}) {
   return (
     <div style={{ display: 'flex', gap: 14 }}>
       <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
@@ -54,7 +65,7 @@ function Section({ n, last, children }: { n: number; last?: boolean; children: R
             width: 28,
             height: 28,
             borderRadius: '50%',
-            background: '#316aff',
+            background: done ? '#17a679' : '#316aff',
             color: '#fff',
             fontWeight: 600,
             display: 'flex',
@@ -63,7 +74,7 @@ function Section({ n, last, children }: { n: number; last?: boolean; children: R
             flex: 'none',
           }}
         >
-          {n}
+          {done ? <Icon name="check" size={18} /> : n}
         </span>
         {!last && <span style={{ flex: 1, width: 2, background: '#dfe3ec', margin: '4px 0' }} />}
       </div>
@@ -296,7 +307,7 @@ export function StepPanel({
 
       <div>
         {definition.input && (
-          <Section n={next()}>
+          <Section n={next()} done={!!(step.input.number || step.input.date)}>
             <Card size="small" title={`Văn bản đầu vào: ${definition.input}`}>
               <Form
                 form={inputForm}
@@ -468,7 +479,7 @@ export function StepPanel({
         )}
 
         {step.stepNo === 5 && (
-          <Section n={next()}>
+          <Section n={next()} done={step.status === 'ISSUED' || completed}>
             <MeetingsCard
               caseId={caseData.id}
               editable={editable}
@@ -482,7 +493,7 @@ export function StepPanel({
         )}
 
         {(editable || (documents.data?.length ?? 0) > 0) && (
-          <Section n={next()}>
+          <Section n={next()} done={(documents.data?.length ?? 0) > 0}>
             <Card size="small" title="Soạn văn bản của bước">
               {editable && (
                 <Button
@@ -496,9 +507,6 @@ export function StepPanel({
               )}
               {(documents.data?.length ?? 0) > 0 && (
                 <div style={{ marginTop: editable ? 12 : 0 }}>
-                  <Typography.Text type="secondary">
-                    Văn bản đã tạo (tải về, chuyển PDF/A để trình ký số)
-                  </Typography.Text>
                   <DocumentTable
                     documents={documents.data}
                     loading={documents.isLoading}
@@ -511,7 +519,7 @@ export function StepPanel({
         )}
 
         {step.stepNo === DECISION_STEP && (
-          <Section n={next()}>
+          <Section n={next()} done={!!caseData.newTerm}>
             <NewTermCard
               base={`/reappointments/cases/${caseData.id}`}
               caseData={caseData}
@@ -521,7 +529,7 @@ export function StepPanel({
           </Section>
         )}
 
-        <Section n={next()}>
+        <Section n={next()} done={!!step.output.date}>
           <Card size="small" title={definition.outputTitle ?? 'Phát hành'}>
             <Form
               key={JSON.stringify(step.output)}
@@ -566,7 +574,7 @@ export function StepPanel({
           </Card>
         </Section>
 
-        <Section n={next()}>
+        <Section n={next()} done={step.files.length > 0}>
           <Card size="small" title="Minh chứng (gồm bản đã ký)">
             {attachable && (
               <Flex gap={8} align="center" wrap style={{ marginBottom: 12 }}>
@@ -624,7 +632,7 @@ export function StepPanel({
           </Card>
         </Section>
 
-        <Section n={next()} last>
+        <Section n={next()} done={completed} last>
           <Flex gap={12} align="center" wrap>
             <Checkbox
               checked={step.status === 'COMPLETED'}
