@@ -222,7 +222,7 @@ export function fileRoutes({ prisma, storageDir }: AppContext): Router {
   router.get('/:id', requirePermission('person:view', 'file:export'), async (req, res, next) => {
     const actor = actorOf(req);
     const file = await findFile(actor, idParam(req.params.id), false);
-    await log(actor, 'download', file.id, file.personId);
+    await log(actor, req.query.inline === '1' ? 'preview' : 'download', file.id, file.personId);
     res.download(
       join(storageDir, file.path),
       file.originalName,

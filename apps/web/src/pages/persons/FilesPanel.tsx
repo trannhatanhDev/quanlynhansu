@@ -5,10 +5,12 @@ import { useState } from 'react';
 import { api } from '../../api/client';
 import { useCan, useSave } from '../../api/hooks';
 import { DataTable } from '../../components/DataTable';
+import { FileViewer, canView } from '../../components/FileViewer';
 
 export function FilesPanel({ personId, editable }: { personId: number; editable: boolean }) {
   const can = useCan();
   const [selected, setSelected] = useState<File[]>([]);
+  const [viewing, setViewing] = useState<FileDto>();
   const { data, isLoading } = useQuery({
     queryKey: ['files', personId],
     queryFn: () => api.get<FileDto[]>(`/persons/${personId}/files`),
@@ -85,6 +87,11 @@ export function FilesPanel({ personId, editable }: { personId: number; editable:
             title: '',
             render: (_, file) => (
               <Flex gap={8}>
+                {can('file:export') && canView(file.originalName) && (
+                  <Button type="link" size="small" onClick={() => setViewing(file)}>
+                    Xem
+                  </Button>
+                )}
                 {can('file:export') && (
                   <Button type="link" size="small" onClick={() => download.mutate(file)}>
                     Tải về
@@ -102,6 +109,13 @@ export function FilesPanel({ personId, editable }: { personId: number; editable:
           },
         ]}
       />
+      {viewing && (
+        <FileViewer
+          url={`/files/${viewing.id}`}
+          name={viewing.originalName}
+          onClose={() => setViewing(undefined)}
+        />
+      )}
     </>
   );
 }

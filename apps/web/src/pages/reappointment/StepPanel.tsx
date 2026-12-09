@@ -35,6 +35,7 @@ import {
   Upload,
 } from 'antd';
 import { useRef, useState } from 'react';
+import { FileViewer, canView } from '../../components/FileViewer';
 import { api } from '../../api/client';
 import { useCan, useMe, useSave } from '../../api/hooks';
 import { DateField } from '../../components/fields';
@@ -216,6 +217,7 @@ export function StepPanel({
     success: 'Đã xoá file.',
     invalidate: INVALIDATE,
   });
+  const [viewing, setViewing] = useState<{ url: string; name: string }>();
   const download = useSave((f: StepFileDto) =>
     api.download(`/reappointments/files/${f.id}`, f.originalName),
   );
@@ -398,6 +400,20 @@ export function StepPanel({
                         step.inputFile ? (
                           <Flex gap={4} align="center" wrap>
                             <span>{step.inputFile.originalName}</span>
+                            {can('file:export') && canView(step.inputFile.originalName) && (
+                              <Button
+                                type="link"
+                                size="small"
+                                onClick={() =>
+                                  setViewing({
+                                    url: `${base}/input/file`,
+                                    name: step.inputFile!.originalName,
+                                  })
+                                }
+                              >
+                                Xem
+                              </Button>
+                            )}
                             {can('file:export') && (
                               <Button
                                 type="link"
@@ -612,6 +628,20 @@ export function StepPanel({
                   title: '',
                   render: (_, file) => (
                     <Flex gap={4}>
+                      {can('file:export') && canView(file.originalName) && (
+                        <Button
+                          type="link"
+                          size="small"
+                          onClick={() =>
+                            setViewing({
+                              url: `/reappointments/files/${file.id}`,
+                              name: file.originalName,
+                            })
+                          }
+                        >
+                          Xem
+                        </Button>
+                      )}
                       {can('file:export') && (
                         <Button type="link" size="small" onClick={() => download.mutate(file)}>
                           Tải về
@@ -692,6 +722,9 @@ export function StepPanel({
           onCancel={() => setReopening(false)}
           onSubmit={(reason) => reopen.mutate(reason)}
         />
+      )}
+      {viewing && (
+        <FileViewer url={viewing.url} name={viewing.name} onClose={() => setViewing(undefined)} />
       )}
       {creating && person.data && (
         <CreateDocumentModal

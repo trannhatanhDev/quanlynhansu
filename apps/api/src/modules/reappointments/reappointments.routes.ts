@@ -292,7 +292,7 @@ export function reappointmentRoutes({ prisma, storageDir }: AppContext): Router 
       const { file } = await inputFileOf(actor, caseId, stepNo);
       await audit(prisma, {
         userId: actor.userId,
-        action: 'download',
+        action: req.query.inline === '1' ? 'preview' : 'download',
         resource: 'file',
         resourceId: file.id,
         detail: { caseId, stepNo },
@@ -344,7 +344,7 @@ export function reappointmentRoutes({ prisma, storageDir }: AppContext): Router 
     const { file, step } = await findStepFile(actor, idParam(req.params.id));
     await audit(prisma, {
       userId: actor.userId,
-      action: 'download',
+      action: req.query.inline === '1' ? 'preview' : 'download',
       resource: 'file',
       resourceId: file.id,
       detail: { caseId: step.caseId },
