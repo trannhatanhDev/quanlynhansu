@@ -68,7 +68,7 @@ rm -rf "$RELEASE"
 grep -q '^COMPOSE_FILE=' .env || printf '\nCOMPOSE_FILE=docker-compose.yml:docker-compose.prod.yml\n' >> .env
 
 echo "Dựng lại (có thể mất vài phút)..."
-if ! docker compose up -d --build mysql api web caddy >"$LOG" 2>&1 </dev/null; then
+if ! docker compose up -d --build mysql api web caddy onlyoffice >"$LOG" 2>&1 </dev/null; then
   tail -n 40 "$LOG" >&2
   echo "Dựng lại thất bại. Nhật ký đầy đủ: $LOG" >&2
   exit 1

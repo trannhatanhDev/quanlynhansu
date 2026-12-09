@@ -1,5 +1,5 @@
 # Ghi đè cho máy chủ thật: thêm Caddy (HTTPS) phía trước web.
-# Chạy: docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build mysql api web caddy
+# Chạy: docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build mysql api web caddy onlyoffice
 # (không chạy mailpit, đó là máy chủ thư giả để phát triển). Xem docs/TRIEN-KHAI.md.
 services:
   web:

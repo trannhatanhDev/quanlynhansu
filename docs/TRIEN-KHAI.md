@@ -56,7 +56,7 @@ Container `web` chỉ phục vụ HTTP. Máy chủ Linux có tên miền công k
    COMPOSE_FILE=docker-compose.yml:docker-compose.prod.yml
    ```
    `COMPOSE_FILE` làm cho mọi lệnh `docker compose` trong thư mục này (kể cả `restore.sh`) đều gồm cấu hình máy chủ thật.
-3. Dựng: `docker compose up -d --build mysql api web caddy`.
+3. Dựng: `docker compose up -d --build mysql api web caddy onlyoffice`. Trước đó thêm vào `.env` khóa `ONLYOFFICE_JWT_SECRET` (chuỗi ngẫu nhiên, vd. `openssl rand -hex 32`); thiếu khóa thì không dựng được. Máy chủ cần thêm khoảng 1 GB RAM và 3 GB ổ đĩa cho trình soạn thảo Word.
 4. Kiểm tra: `https://<tên miền>/api/health`. Nếu chưa có chứng chỉ, xem `docker compose logs caddy`.
 
 Chứng chỉ nằm ở volume `caddy_data`. Mạng nội bộ không có tên miền công khai thì dùng reverse proxy khác (nginx, IIS…) chuyển tiếp tới `http://127.0.0.1:<WEB_PORT>`, giữ các header `Host`, `X-Forwarded-For`, `X-Forwarded-Proto`, cho phép tải lên tới 205 MB, và đặt `COOKIE_SECURE=true`.
