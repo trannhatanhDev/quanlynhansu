@@ -30,6 +30,7 @@ import { useCan, useSave } from '../../api/hooks';
 import { DateField, QualificationInput } from '../../components/fields';
 import { useMeetings } from '../reappointment/MeetingsCard';
 import { DataTable } from '../../components/DataTable';
+import { DocumentEditor } from './DocumentEditor';
 
 type Values = Record<string, string | number | null | undefined>;
 
@@ -361,6 +362,7 @@ export function DocumentTable({
 }) {
   const can = useCan();
   const [previewing, setPreviewing] = useState<DocumentDto>();
+  const [editing, setEditing] = useState<DocumentDto>();
   const download = useSave((d: DocumentDto) => api.download(`/documents/${d.id}/file`, d.fileName));
   const downloadPdf = useSave((d: DocumentDto) =>
     api.download(`/documents/${d.id}/pdf`, d.fileName.replace(/\.[^.]+$/, '.pdf')),
@@ -393,17 +395,25 @@ export function DocumentTable({
           },
           {
             title: 'Bản Word, Excel',
-            render: (_, d) =>
-              can('file:export') && (
-                <Button
-                  type="link"
-                  size="small"
-                  loading={download.isPending && download.variables?.id === d.id}
-                  onClick={() => download.mutate(d)}
-                >
-                  Tải về
-                </Button>
-              ),
+            render: (_, d) => (
+              <Flex gap={4}>
+                {canConvert && can('reappointment:process') && d.fileName.endsWith('.docx') && (
+                  <Button type="link" size="small" onClick={() => setEditing(d)}>
+                    Soạn thảo
+                  </Button>
+                )}
+                {can('file:export') && (
+                  <Button
+                    type="link"
+                    size="small"
+                    loading={download.isPending && download.variables?.id === d.id}
+                    onClick={() => download.mutate(d)}
+                  >
+                    Tải về
+                  </Button>
+                )}
+              </Flex>
+            ),
           },
           {
             title: 'PDF/A (trình ký số)',
@@ -439,6 +449,7 @@ export function DocumentTable({
           },
         ]}
       />
+      {editing && <DocumentEditor doc={editing} onClose={() => setEditing(undefined)} />}
       {previewing && <PdfPreview doc={previewing} onClose={() => setPreviewing(undefined)} />}
     </>
   );

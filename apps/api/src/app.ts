@@ -12,6 +12,7 @@ import { auditRoutes } from './modules/audit/audit.routes.js';
 import { alertSettingsRoutes, dashboardRoutes } from './modules/dashboard/dashboard.routes.js';
 import { notificationRoutes } from './modules/notifications/notifications.routes.js';
 import { documentRoutes, signerRoutes } from './modules/documents/documents.routes.js';
+import { wopiRoutes } from './modules/documents/wopi.js';
 import { templateRoutes } from './modules/templates/templates.routes.js';
 import {
   appointmentFileRoutes,
@@ -73,6 +74,8 @@ export function createApp({ pingDatabase, context }: AppDependencies): Express {
   });
   app.use(express.json({ limit: '1mb' }));
   app.use('/api/health', healthRoutes(pingDatabase));
+  // Trình soạn thảo Word gọi vào đây bằng mã truy cập ngắn hạn, không có cookie đăng nhập.
+  if (context?.wopiBaseUrl) app.use('/wopi', wopiRoutes(context));
   if (context) app.use('/api', apiRoutes(context));
   app.use(notFoundHandler);
   app.use(errorHandler);

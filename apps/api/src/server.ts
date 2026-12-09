@@ -15,6 +15,7 @@ const app = createApp({
   context: {
     mailer,
     appUrl: env.APP_URL,
+    wopiBaseUrl: env.WOPI_BASE_URL || undefined,
     prisma,
     storageDir: env.STORAGE_DIR,
     cookieSecure: env.COOKIE_SECURE,

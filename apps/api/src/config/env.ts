@@ -32,6 +32,8 @@ const envSchema = z.object({
   SMTP_PASSWORD: z.string().default(''),
   /** Địa chỉ người gửi, ví dụ: Quản lý bổ nhiệm <no-reply@truong.edu.vn>. */
   MAIL_FROM: z.string().default(''),
+  /** Địa chỉ web nội bộ để Collabora gọi lại API (trong Docker: http://web); bỏ trống = tắt soạn thảo Word. */
+  WOPI_BASE_URL: z.string().default(''),
   /** Địa chỉ web để đặt link trong email, ví dụ https://appv9.com. */
   APP_URL: z.string().default(''),
 });

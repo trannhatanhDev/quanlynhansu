@@ -86,6 +86,7 @@ beforeAll(async () => {
       cookieSecure: false,
       mailer: fakeMailer,
       appUrl: 'https://qlns.example.test',
+      wopiBaseUrl: 'http://web',
       // Không cần cài LibreOffice khi chạy test.
       pdfConverter: async (input, format) =>
         Buffer.from(`%PDF-1.7 pdfaid:part ${format} ${input.length}`),
@@ -818,6 +819,53 @@ describe('mẫu và văn bản', () => {
       .post('/api/documents')
       .send({ appointmentId, templateId: customId, values })
       .expect(404);
+  });
+
+  it('soạn thảo trên web: mã truy cập đúng văn bản, ghi đè file, xoá PDF/A cũ', async () => {
+    const url = `/api/documents/${documentId}/edit-session`;
+    const origin = 'https://qlns.example.test';
+    await manager.post(url).send({ origin }).expect(403);
+    await outsider.post(url).send({ origin }).expect(404);
+    await specialist.post(url).send({}).expect(400);
+    const session = (await specialist.post(url).send({ origin }).expect(200)).body;
+    expect(session.editorUrl).toContain(encodeURIComponent(`http://web/wopi/files/${documentId}`));
+    const wopi = (path: string) => `/wopi/files/${documentId}${path}?access_token=${session.token}`;
+
+    // Trình soạn thảo không có cookie, chỉ có mã truy cập.
+    const info = await request(app).get(wopi('')).expect(200);
+    expect(info.body).toMatchObject({ UserCanWrite: true, PostMessageOrigin: origin });
+    await request(app).get(wopi('/contents')).expect(200);
+    await request(app).get(`/wopi/files/${documentId}?access_token=sai`).expect(401);
+    await request(app)
+      .get(`/wopi/files/${documentId + 1}?access_token=${session.token}`)
+      .expect(401);
+    // Sửa một ký tự của mã thì không còn hợp lệ.
+    const forged = `${session.token.slice(0, -2)}xx`;
+    await request(app).get(`/wopi/files/${documentId}?access_token=${forged}`).expect(401);
+
+    // Chuyển PDF/A trước, sau khi sửa phải bị xoá để xuất lại từ nội dung mới.
+    await specialist.post(`/api/documents/${documentId}/pdf`).expect(204);
+    await request(app).post(wopi('/contents')).send(Buffer.from('không phải zip')).expect(400);
+    await request(app)
+      .post(wopi('/contents'))
+      .set('Content-Type', 'application/octet-stream')
+      .send(makeDocx('<w:p><w:r><w:t>Đã sửa trong ứng dụng</w:t></w:r></w:p>'))
+      .expect(200);
+    const download = await manager
+      .get(`/api/documents/${documentId}/file`)
+      .buffer(true)
+      .parse((response, done) => {
+        const chunks: Buffer[] = [];
+        response.on('data', (chunk: Buffer) => chunks.push(chunk));
+        response.on('end', () => done(null, Buffer.concat(chunks)));
+      })
+      .expect(200);
+    expect(textOf(download.body)).toContain('Đã sửa trong ứng dụng');
+    const list = await manager.get(`/api/documents?personId=${personId}`).expect(200);
+    expect(list.body[0].hasPdf).toBe(false);
+    expect(
+      await prisma.storedFile.count({ where: { ownerType: 'DOCUMENT', mime: 'application/pdf' } }),
+    ).toBe(0);
   });
 
   it('chức danh, xếp loại: lưu, sửa theo năm, xoá khi để trống, tự điền vào văn bản', async () => {

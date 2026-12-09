@@ -15,6 +15,8 @@ export interface AppContext {
   mailer?: Mailer;
   /** Địa chỉ web đặt vào link trong email. */
   appUrl?: string;
+  /** Địa chỉ mà trình soạn thảo Word (Collabora) dùng để gọi lại API; bỏ trống = tắt soạn thảo. */
+  wopiBaseUrl?: string;
 }
 
 /** Người đang đăng nhập; đọc lại từ CSDL ở mỗi request nên đổi quyền có tác dụng ngay. */

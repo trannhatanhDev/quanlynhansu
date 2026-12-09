@@ -49,11 +49,36 @@ services:
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
       MAIL_FROM: ${MAIL_FROM:-}
       APP_URL: ${APP_URL:-}
+      # Soạn thảo Word ngay trên web (Collabora gọi lại API qua nginx của web). Đặt rỗng để tắt.
+      WOPI_BASE_URL: ${WOPI_BASE_URL-http://web}
     volumes:
       - storage_data:/app/storage
     depends_on:
       mysql:
         condition: service_healthy
+
+  # Trình soạn thảo Word nhúng trong web (Collabora Online, bản CODE). Chỉ nginx của web gọi tới;
+  # không mở cổng ra ngoài. Chỉ cho phép đọc, ghi file qua địa chỉ http://web.
+  collabora:
+    image: collabora/code:latest
+    restart: unless-stopped
+    cap_add:
+      - MKNOD
+    environment:
+      aliasgroup1: http://web:80
+      dictionaries: vi_VN en_US
+      # COLLABORA_SSL_TERMINATION=true khi web chạy sau HTTPS; FRAME_ANCESTORS là địa chỉ web của bạn.
+      extra_params: >-
+        --o:ssl.enable=false
+        --o:ssl.termination=${COLLABORA_SSL_TERMINATION:-false}
+        --o:net.service_root=/collabora
+        --o:net.frame_ancestors=${COLLABORA_FRAME_ANCESTORS:-http://localhost:8080}
+        # Tắt cửa sổ giới thiệu, hỏi ý kiến; đổi lại giới hạn 20 kết nối, 10 văn bản (đủ cho một người soạn).
+        --o:home_mode.enable=true
+    deploy:
+      resources:
+        limits:
+          memory: 1536M
 
   web:
     build:

@@ -18,6 +18,7 @@ import {
 import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Router } from 'express';
+import { z } from 'zod';
 import { createLibreOfficeConverter } from '../../documents/pdf.js';
 import { renderDocx, type RenderData } from '../../documents/docx.js';
 import { formatValues } from '../../documents/values.js';
@@ -35,6 +36,7 @@ import { loadMeetings } from '../meetings/meetings.data.js';
 import { meetingRows, meetingValues, memberRows } from '../meetings/meetings.render.js';
 import { loadCase, touchStep } from '../reappointments/reappointments.service.js';
 import { OFFICE_MIME, fieldsOf } from '../templates/templates.routes.js';
+import { WOPI_TOKEN_TTL_MS, issueWopiToken } from './wopi.js';
 
 /** Nhiệm kỳ mới của bước 8: từ ngày = ngày quyết định; chưa nhập thì suy từ nhiệm kỳ hiện tại. */
 function newTermValues(
@@ -56,7 +58,12 @@ function newTermValues(
 
 export const SIGNER_KEY = 'document.signer';
 
-export function documentRoutes({ prisma, storageDir, pdfConverter }: AppContext): Router {
+export function documentRoutes({
+  prisma,
+  storageDir,
+  pdfConverter,
+  wopiBaseUrl,
+}: AppContext): Router {
   const router = Router();
   const create = requirePermission('reappointment:process');
   const view = requirePermission('reappointment:view', 'person:view');
@@ -479,6 +486,50 @@ export function documentRoutes({ prisma, storageDir, pdfConverter }: AppContext)
       }
     }
     res.status(204).end();
+  });
+
+  /** Mở file Word trong trình soạn thảo nhúng: trả địa chỉ khung soạn thảo và mã truy cập ngắn hạn. */
+  router.post('/:id/edit-session', create, async (req, res) => {
+    const actor = actorOf(req);
+    const id = idParam(req.params.id);
+    if (!wopiBaseUrl) {
+      throw new AppError(503, 'EDITOR_DISABLED', 'Máy chủ chưa bật trình soạn thảo Word.');
+    }
+    const { origin } = z.object({ origin: z.url() }).parse(req.body);
+    const document = await prisma.document.findFirst({
+      where: { id, deletedAt: null },
+      include: { appointment: true },
+    });
+    if (!document) throw new AppError(404, 'NOT_FOUND', 'Không tìm thấy văn bản.');
+    await findEditable(prisma, actor, document.appointment.personId);
+    // Bước đã khóa thì không sửa văn bản của bước đó.
+    if (document.caseId && document.stepNo) {
+      await prisma.$transaction((tx) =>
+        caseContext(tx, actor, {
+          caseId: document.caseId!,
+          stepNo: document.stepNo!,
+          appointmentId: document.appointmentId,
+          templateStep: null,
+        }),
+      );
+    }
+    await audit(prisma, {
+      userId: actor.userId,
+      action: 'open_editor',
+      resource: 'document',
+      resourceId: id,
+      ip: actor.ip,
+    });
+    const source = encodeURIComponent(`${wopiBaseUrl.replace(/\/$/, '')}/wopi/files/${id}`);
+    res.json({
+      editorUrl: `/collabora/browser/dist/cool.html?WOPISrc=${source}&lang=vi`,
+      token: issueWopiToken({
+        documentId: id,
+        userId: actor.userId,
+        origin: new URL(origin).origin,
+      }),
+      ttl: Date.now() + WOPI_TOKEN_TTL_MS,
+    });
   });
 
   router.get('/:id/pdf', view, requirePermission('file:export'), async (req, res) => {
