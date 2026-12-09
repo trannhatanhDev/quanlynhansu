@@ -13,6 +13,10 @@ export interface StepDefinition {
   basis: string;
   /** Ký hiệu văn bản đến điền sẵn (khóa mờ, bấm biểu tượng sửa để đổi). */
   defaultSymbol?: string;
+  /** Tên mục phát hành thay cho "Phát hành", ví dụ "Ban hành Kế hoạch". */
+  outputTitle?: string;
+  /** Ký hiệu văn bản phát hành điền sẵn (khóa mờ, bấm biểu tượng sửa để đổi). */
+  defaultOutputSymbol?: string;
 }
 
 const step = (
@@ -30,6 +34,8 @@ export const REAPPOINT_STEPS: readonly StepDefinition[] = [
   {
     ...step(4, 'Kế hoạch', 'Công văn phản hồi của ĐHĐN', 'ĐHĐN đồng ý', true),
     defaultSymbol: 'ĐHĐN-TCCB',
+    outputTitle: 'Ban hành Kế hoạch',
+    defaultOutputSymbol: 'KH-ĐHSPKT',
   },
   step(5, 'Hội nghị, kiểm phiếu', 'Báo cáo tự đánh giá', 'Đủ kết quả các hội nghị'),
   step(6, 'Xin ý kiến Đảng ủy Trường', null, 'Có ý kiến đồng ý (upload)'),

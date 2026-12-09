@@ -469,13 +469,17 @@ export function StepPanel({
         />
       )}
 
-      <Card size="small" title="Phát hành">
+      <Card size="small" title={definition.outputTitle ?? 'Phát hành'}>
         <Form
           key={JSON.stringify(step.output)}
           name="step-output"
           layout="inline"
           disabled={!editable}
-          initialValues={step.output}
+          initialValues={
+            definition.defaultOutputSymbol
+              ? { ...step.output, symbol: step.output.symbol || definition.defaultOutputSymbol }
+              : step.output
+          }
           onFinish={(values) => issue.mutate(values)}
           style={{ rowGap: 8 }}
         >
@@ -487,7 +491,11 @@ export function StepPanel({
             <Input maxLength={64} />
           </Form.Item>
           <Form.Item name="symbol" label="Ký hiệu văn bản">
-            <Input maxLength={64} />
+            {definition.defaultOutputSymbol ? (
+              <LockedInput disabled={!editable} defaultValue={definition.defaultOutputSymbol} />
+            ) : (
+              <Input maxLength={64} />
+            )}
           </Form.Item>
           <Form.Item
             name="date"
