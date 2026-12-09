@@ -291,7 +291,6 @@ export function PersonsPage() {
               </>
             ),
           },
-          { title: 'Số CCCD', dataIndex: 'nationalId' },
           { title: 'Đơn vị công tác', dataIndex: 'unitName' },
           ...(group === 'leaders'
             ? [
