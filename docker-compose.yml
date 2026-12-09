@@ -49,36 +49,32 @@ services:
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
       MAIL_FROM: ${MAIL_FROM:-}
       APP_URL: ${APP_URL:-}
-      # Soạn thảo Word ngay trên web (Collabora gọi lại API qua nginx của web). Đặt rỗng để tắt.
-      WOPI_BASE_URL: ${WOPI_BASE_URL-http://web}
+      # Soạn thảo Word ngay trên web (ONLYOFFICE): cần ONLYOFFICE_JWT_SECRET; bỏ trống thì tắt.
+      ONLYOFFICE_JWT_SECRET: ${ONLYOFFICE_JWT_SECRET:-}
+      ONLYOFFICE_URL: http://onlyoffice
+      EDITOR_BASE_URL: http://web
     volumes:
       - storage_data:/app/storage
     depends_on:
       mysql:
         condition: service_healthy
 
-  # Trình soạn thảo Word nhúng trong web (Collabora Online, bản CODE). Chỉ nginx của web gọi tới;
-  # không mở cổng ra ngoài. Chỉ cho phép đọc, ghi file qua địa chỉ http://web.
-  collabora:
-    image: collabora/code:latest
+  # Trình soạn thảo Word nhúng trong web (ONLYOFFICE Document Server). Chỉ nginx của web gọi tới;
+  # không mở cổng ra ngoài. Cần khoảng 2 GB RAM. JWT bắt buộc: API và Document Server dùng chung một khóa.
+  onlyoffice:
+    image: onlyoffice/documentserver:latest
     restart: unless-stopped
-    cap_add:
-      - MKNOD
     environment:
-      aliasgroup1: http://web:80
-      dictionaries: vi_VN en_US
-      # COLLABORA_SSL_TERMINATION=true khi web chạy sau HTTPS; FRAME_ANCESTORS là địa chỉ web của bạn.
-      extra_params: >-
-        --o:ssl.enable=false
-        --o:ssl.termination=${COLLABORA_SSL_TERMINATION:-false}
-        --o:net.service_root=/collabora
-        --o:net.frame_ancestors=${COLLABORA_FRAME_ANCESTORS:-http://localhost:8080}
-        # Tắt cửa sổ giới thiệu, hỏi ý kiến; đổi lại giới hạn 20 kết nối, 10 văn bản (đủ cho một người soạn).
-        --o:home_mode.enable=true
-    deploy:
-      resources:
-        limits:
-          memory: 1536M
+      JWT_ENABLED: 'true'
+      JWT_SECRET: ${ONLYOFFICE_JWT_SECRET:?Thiếu ONLYOFFICE_JWT_SECRET trong .env}
+      JWT_HEADER: Authorization
+      JWT_IN_BODY: 'true'
+      # Document Server gọi API qua địa chỉ nội bộ http://web (IP riêng) nên phải cho phép.
+      ALLOW_PRIVATE_IP_ADDRESS: 'true'
+      ALLOW_META_IP_ADDRESS: 'true'
+    volumes:
+      - onlyoffice_lib:/var/lib/onlyoffice
+      - onlyoffice_db:/var/lib/postgresql
 
   web:
     build:
@@ -94,3 +90,5 @@ services:
 volumes:
   mysql_data:
   storage_data:
+  onlyoffice_lib:
+  onlyoffice_db:

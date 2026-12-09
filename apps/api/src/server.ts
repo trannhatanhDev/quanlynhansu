@@ -15,7 +15,13 @@ const app = createApp({
   context: {
     mailer,
     appUrl: env.APP_URL,
-    wopiBaseUrl: env.WOPI_BASE_URL || undefined,
+    editor: env.ONLYOFFICE_JWT_SECRET
+      ? {
+          baseUrl: env.EDITOR_BASE_URL.replace(/\/$/, ''),
+          internalUrl: env.ONLYOFFICE_URL.replace(/\/$/, ''),
+          jwtSecret: env.ONLYOFFICE_JWT_SECRET,
+        }
+      : undefined,
     prisma,
     storageDir: env.STORAGE_DIR,
     cookieSecure: env.COOKIE_SECURE,

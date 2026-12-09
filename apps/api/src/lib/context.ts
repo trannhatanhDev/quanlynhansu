@@ -2,6 +2,7 @@ import type { RoleCode } from '@qlns/shared';
 import type { Request } from 'express';
 import type { PrismaClient } from '../generated/prisma/client.js';
 import type { PdfConverter } from '../documents/pdf.js';
+import type { EditorSettings } from '../modules/documents/editor.js';
 import type { Mailer } from '../mailer/mailer.js';
 import { AppError } from './app-error.js';
 
@@ -15,8 +16,8 @@ export interface AppContext {
   mailer?: Mailer;
   /** Địa chỉ web đặt vào link trong email. */
   appUrl?: string;
-  /** Địa chỉ mà trình soạn thảo Word (Collabora) dùng để gọi lại API; bỏ trống = tắt soạn thảo. */
-  wopiBaseUrl?: string;
+  /** Soạn thảo Word trên web (ONLYOFFICE); không có = tắt. */
+  editor?: EditorSettings;
 }
 
 /** Người đang đăng nhập; đọc lại từ CSDL ở mỗi request nên đổi quyền có tác dụng ngay. */

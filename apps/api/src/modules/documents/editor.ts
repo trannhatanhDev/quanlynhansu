@@ -1,0 +1,252 @@
+/**
+ * Soạn thảo file Word ngay trên web bằng ONLYOFFICE Document Server (chạy trong Docker).
+ *
+ * - Trình soạn thảo đọc file và gửi bản đã sửa về API bằng các địa chỉ có mã truy cập ngắn hạn
+ *   (ký HMAC bằng khóa ngẫu nhiên của tiến trình, gắn với một văn bản và một người dùng).
+ * - Mọi cấu hình, lệnh và callback giữa API và Document Server đều ký JWT (HS256) bằng khóa
+ *   chung trong `.env`; callback không có chữ ký hợp lệ bị từ chối.
+ */
+import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import { rm } from 'node:fs/promises';
+import { join } from 'node:path';
+import { Router } from 'express';
+import { AppError } from '../../lib/app-error.js';
+import { audit } from '../../lib/audit.js';
+import { idParam, type AppContext } from '../../lib/context.js';
+import { loadFile, saveFile } from '../../storage/files.js';
+
+export interface EditorSettings {
+  /** Địa chỉ API (qua nginx của web) mà Document Server dùng để lấy file, gửi callback. */
+  baseUrl: string;
+  /** Địa chỉ nội bộ của Document Server, API dùng để tải file đã sửa và gửi lệnh. */
+  internalUrl: string;
+  jwtSecret: string;
+}
+
+export const ACCESS_TOKEN_TTL_MS = 8 * 60 * 60 * 1000;
+/** Tối đa chờ Document Server lưu xong khi bấm Lưu. */
+const SAVE_WAIT_MS = 30_000;
+const MAX_FILE_BYTES = 25 * 1024 * 1024;
+
+const b64 = (value: string | Buffer) => Buffer.from(value).toString('base64url');
+const safeEqual = (a: string, b: string) =>
+  a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
+
+/* ---------- JWT HS256 (chữ ký với Document Server) ---------- */
+
+export function signJwt(payload: object, secret: string): string {
+  const head = b64(JSON.stringify({ alg: 'HS256', typ: 'JWT' }));
+  const body = b64(JSON.stringify(payload));
+  const sig = createHmac('sha256', secret).update(`${head}.${body}`).digest('base64url');
+  return `${head}.${body}.${sig}`;
+}
+
+export function verifyJwt(token: unknown, secret: string): Record<string, unknown> | null {
+  if (typeof token !== 'string') return null;
+  const [head, body, sig] = token.split('.');
+  if (!head || !body || !sig) return null;
+  const expected = createHmac('sha256', secret).update(`${head}.${body}`).digest('base64url');
+  if (!safeEqual(sig, expected)) return null;
+  try {
+    const header = JSON.parse(Buffer.from(head, 'base64url').toString('utf8')) as { alg?: string };
+    if (header.alg !== 'HS256') return null;
+    return JSON.parse(Buffer.from(body, 'base64url').toString('utf8')) as Record<string, unknown>;
+  } catch {
+    return null;
+  }
+}
+
+/* ---------- Mã truy cập ngắn hạn trong địa chỉ file, callback ---------- */
+
+const ACCESS_SECRET = randomBytes(32);
+
+interface AccessClaims {
+  documentId: number;
+  userId: number;
+  exp: number;
+}
+
+export function issueAccessToken(claims: Omit<AccessClaims, 'exp'>, now = Date.now()): string {
+  return signJwt({ ...claims, exp: now + ACCESS_TOKEN_TTL_MS }, ACCESS_SECRET.toString('hex'));
+}
+
+function readAccessToken(token: unknown, documentId: number, now = Date.now()): AccessClaims {
+  const payload = verifyJwt(token, ACCESS_SECRET.toString('hex')) as AccessClaims | null;
+  if (!payload || payload.documentId !== documentId || payload.exp < now) {
+    throw new AppError(401, 'INVALID_TOKEN', 'Mã truy cập trình soạn thảo không hợp lệ.');
+  }
+  return payload;
+}
+
+/* ---------- Phiên soạn thảo đang mở ---------- */
+
+/** Khóa phiên của văn bản đang mở; giữ nguyên đến khi Document Server báo đã lưu và đóng. */
+const sessionKeys = new Map<number, string>();
+const waiters = new Map<number, Set<() => void>>();
+
+export function sessionKey(documentId: number): string {
+  let key = sessionKeys.get(documentId);
+  if (!key) {
+    key = `${documentId}-${randomBytes(8).toString('hex')}`;
+    sessionKeys.set(documentId, key);
+  }
+  return key;
+}
+
+const wake = (documentId: number) => {
+  for (const resolve of waiters.get(documentId) ?? []) resolve();
+  waiters.delete(documentId);
+};
+
+/** Chờ callback lưu của Document Server; trả false nếu quá hạn. */
+function waitForSave(documentId: number): Promise<boolean> {
+  return new Promise((resolve) => {
+    const set = waiters.get(documentId) ?? new Set();
+    waiters.set(documentId, set);
+    const done = () => {
+      clearTimeout(timer);
+      resolve(true);
+    };
+    const timer = setTimeout(() => {
+      set.delete(done);
+      resolve(false);
+    }, SAVE_WAIT_MS);
+    set.add(done);
+  });
+}
+
+/** Bảo Document Server lưu ngay bản đang sửa (không đóng phiên) và chờ ghi xong. */
+export async function forceSave(editor: EditorSettings, documentId: number): Promise<void> {
+  const key = sessionKeys.get(documentId);
+  if (!key) return; // chưa có phiên soạn thảo nào để lưu
+  const command = { c: 'forcesave', key };
+  const pending = waitForSave(documentId);
+  let result: { error?: number };
+  try {
+    const response = await fetch(`${editor.internalUrl}/coauthoring/CommandService.ashx`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${signJwt({ payload: command }, editor.jwtSecret)}`,
+      },
+      body: JSON.stringify({ ...command, token: signJwt(command, editor.jwtSecret) }),
+      signal: AbortSignal.timeout(15_000),
+    });
+    result = (await response.json()) as { error?: number };
+  } catch (error) {
+    console.error('Gửi lệnh lưu tới Document Server thất bại:', error);
+    throw new AppError(502, 'EDITOR_UNREACHABLE', 'Không liên lạc được trình soạn thảo.');
+  }
+  // 4: không có thay đổi nào cần lưu; 1: phiên đã đóng và đã được lưu.
+  if (result.error === 4 || result.error === 1) {
+    waiters.delete(documentId);
+    return;
+  }
+  if (result.error !== 0) {
+    throw new AppError(502, 'EDITOR_SAVE_FAILED', 'Trình soạn thảo không lưu được văn bản.');
+  }
+  if (!(await pending)) {
+    throw new AppError(504, 'EDITOR_SAVE_TIMEOUT', 'Trình soạn thảo lưu quá lâu. Hãy thử lại.');
+  }
+}
+
+/* ---------- Đường dẫn cho Document Server ---------- */
+
+export function editorRoutes({ prisma, storageDir, editor }: AppContext): Router {
+  const router = Router();
+
+  const load = async (documentId: number, token: unknown) => {
+    const claims = readAccessToken(token, documentId);
+    const document = await prisma.document.findFirst({
+      where: { id: documentId, deletedAt: null },
+      include: { file: true, pdfFile: true },
+    });
+    if (!document) throw new AppError(404, 'NOT_FOUND', 'Không tìm thấy văn bản.');
+    return { claims, document };
+  };
+
+  router.get('/files/:id/contents', async (req, res) => {
+    const { document } = await load(idParam(req.params.id), req.query.token);
+    res.type('application/octet-stream').send(await loadFile(storageDir, document.file.path));
+  });
+
+  /** Tải bản đã sửa từ Document Server (địa chỉ chỉ dùng phần đường dẫn, máy chủ cố định). */
+  async function download(url: unknown): Promise<Buffer> {
+    if (typeof url !== 'string' || !editor) throw new Error('Thiếu địa chỉ file');
+    const target = new URL(url);
+    const path = target.pathname.replace(/^\/onlyoffice(?=\/)/, '') + target.search;
+    const response = await fetch(`${editor.internalUrl}${path}`, {
+      signal: AbortSignal.timeout(30_000),
+    });
+    if (!response.ok) throw new Error(`Tải file thất bại: ${response.status}`);
+    const content = Buffer.from(await response.arrayBuffer());
+    if (content.length > MAX_FILE_BYTES) throw new Error('File quá lớn');
+    // File Word, Excel là gói zip (PK).
+    if (content.length < 4 || content.subarray(0, 2).toString() !== 'PK') {
+      throw new Error('Nội dung không phải file Word, Excel');
+    }
+    return content;
+  }
+
+  /** Ghi đè file của văn bản bằng bản vừa sửa; bản PDF/A cũ không còn khớp nên bị xoá. */
+  async function replaceContent(
+    document: NonNullable<Awaited<ReturnType<typeof load>>['document']>,
+    userId: number,
+    content: Buffer,
+    ip: string | undefined,
+  ) {
+    const extension = document.file.path.endsWith('.xlsx') ? 'xlsx' : 'docx';
+    const path = await saveFile(storageDir, 'generated', extension, content);
+    try {
+      await prisma.$transaction(async (tx) => {
+        await tx.storedFile.update({
+          where: { id: document.fileId },
+          data: { path, size: content.length },
+        });
+        await tx.document.update({ where: { id: document.id }, data: { pdfFileId: null } });
+        if (document.pdfFileId) {
+          await tx.storedFile.delete({ where: { id: document.pdfFileId } });
+        }
+        await audit(tx, {
+          userId,
+          action: 'edit_content',
+          resource: 'document',
+          resourceId: document.id,
+          ip,
+        });
+      });
+    } catch (error) {
+      await rm(join(storageDir, path), { force: true });
+      throw error;
+    }
+    await rm(join(storageDir, document.file.path), { force: true });
+    if (document.pdfFile) await rm(join(storageDir, document.pdfFile.path), { force: true });
+  }
+
+  router.post('/files/:id/callback', async (req, res) => {
+    const id = idParam(req.params.id);
+    const { claims, document } = await load(id, req.query.token);
+    if (!editor) throw new AppError(503, 'EDITOR_DISABLED', 'Chưa bật trình soạn thảo Word.');
+    // Document Server ký callback: trong thân (token) hoặc ở tiêu đề Authorization.
+    const header = req.get('authorization')?.replace(/^Bearer\s+/i, '');
+    const signed = verifyJwt((req.body as { token?: unknown })?.token ?? header, editor.jwtSecret);
+    if (!signed) throw new AppError(403, 'INVALID_SIGNATURE', 'Chữ ký callback không hợp lệ.');
+    const data = (signed.payload ?? signed) as { status?: number; url?: unknown };
+    try {
+      // 2: mọi người đã đóng, có bản cần lưu; 6: lưu theo yêu cầu (phiên vẫn mở).
+      if (data.status === 2 || data.status === 6) {
+        await replaceContent(document, claims.userId, await download(data.url), req.ip);
+      }
+    } catch (error) {
+      console.error('Lưu văn bản từ trình soạn thảo thất bại:', error);
+      res.json({ error: 1 });
+      return;
+    }
+    // 2, 4: phiên đã đóng (có hoặc không có thay đổi); lần mở sau dùng khóa mới.
+    if (data.status === 2 || data.status === 4) sessionKeys.delete(id);
+    if (data.status === 2 || data.status === 4 || data.status === 6) wake(id);
+    res.json({ error: 0 });
+  });
+
+  return router;
+}

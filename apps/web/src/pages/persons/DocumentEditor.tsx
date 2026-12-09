@@ -1,116 +1,105 @@
 import type { DocumentDto } from '@qlns/shared';
 import { useQueryClient } from '@tanstack/react-query';
 import { Alert, App, Button, Flex, Modal, Spin } from 'antd';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api } from '../../api/client';
 
 interface EditSession {
-  editorUrl: string;
-  token: string;
-  ttl: number;
+  scriptUrl: string;
+  config: Record<string, unknown>;
 }
 
-const FRAME = 'qlns-word-editor';
+interface DocEditor {
+  destroyEditor: () => void;
+}
+
+declare global {
+  interface Window {
+    DocsAPI?: {
+      DocEditor: new (id: string, config: Record<string, unknown>) => DocEditor;
+    };
+  }
+}
+
+const HOLDER = 'qlns-word-editor';
+
+/** Nạp script của trình soạn thảo một lần cho cả trang. */
+function loadScript(src: string): Promise<void> {
+  if (window.DocsAPI) return Promise.resolve();
+  return new Promise((resolve, reject) => {
+    const script = document.createElement('script');
+    script.src = src;
+    script.onload = () => resolve();
+    script.onerror = () => reject(new Error('Không tải được trình soạn thảo. Hãy thử lại sau.'));
+    document.head.append(script);
+  });
+}
 
 /**
- * Sửa file Word ngay trong ứng dụng bằng Collabora Online. Lưu ghi đè file của văn bản;
+ * Sửa file Word ngay trong ứng dụng bằng ONLYOFFICE Document Server. Lưu ghi đè file của văn bản;
  * "Lưu và xuất PDF/A" lưu rồi chuyển lại PDF/A từ nội dung vừa sửa.
  */
 export function DocumentEditor({ doc, onClose }: { doc: DocumentDto; onClose: () => void }) {
   const { message, modal } = App.useApp();
   const client = useQueryClient();
-  const [session, setSession] = useState<EditSession>();
   const [error, setError] = useState<string>();
   const [ready, setReady] = useState(false);
   const [modified, setModified] = useState(false);
   const [busy, setBusy] = useState<'save' | 'pdf'>();
-  const frame = useRef<HTMLIFrameElement>(null);
-  const form = useRef<HTMLFormElement>(null);
-  const waiting = useRef<((ok: boolean) => void) | null>(null);
+  const editor = useRef<DocEditor>(null);
 
   useEffect(() => {
-    api
-      .post<EditSession>(`/documents/${doc.id}/edit-session`, { origin: window.location.origin })
-      .then(setSession)
-      .catch((e: Error) => setError(e.message));
-  }, [doc.id]);
-
-  // Mã truy cập gửi bằng form POST vào khung, không đưa lên địa chỉ.
-  useEffect(() => {
-    if (session) form.current?.submit();
-  }, [session]);
-
-  const post = useCallback((messageId: string, values?: unknown) => {
-    frame.current?.contentWindow?.postMessage(
-      JSON.stringify({ MessageId: messageId, SendTime: Date.now(), Values: values }),
-      window.location.origin,
-    );
-  }, []);
-
-  useEffect(() => {
-    const listener = (event: MessageEvent) => {
-      if (
-        event.origin !== window.location.origin ||
-        event.source !== frame.current?.contentWindow
-      ) {
-        return;
-      }
-      let data: { MessageId?: string; Values?: Record<string, unknown> };
+    let cancelled = false;
+    void (async () => {
       try {
-        data = typeof event.data === 'string' ? JSON.parse(event.data) : event.data;
-      } catch {
-        return;
+        const session = await api.post<EditSession>(`/documents/${doc.id}/edit-session`);
+        await loadScript(session.scriptUrl);
+        if (cancelled || !window.DocsAPI) return;
+        editor.current = new window.DocsAPI.DocEditor(HOLDER, {
+          ...session.config,
+          width: '100%',
+          height: '100%',
+          events: {
+            onAppReady: () => setReady(true),
+            onDocumentStateChange: (event: { data: boolean }) => setModified(event.data),
+            onError: (event: { data?: { errorDescription?: string } }) =>
+              setError(event.data?.errorDescription ?? 'Trình soạn thảo gặp lỗi.'),
+          },
+        });
+      } catch (e) {
+        if (!cancelled) setError((e as Error).message);
       }
-      switch (data.MessageId) {
-        case 'App_LoadingStatus':
-          if (data.Values?.Status === 'Frame_Ready') post('Host_PostmessageReady');
-          if (data.Values?.Status === 'Document_Loaded') setReady(true);
-          break;
-        case 'Doc_ModifiedStatus':
-          setModified(data.Values?.Modified === true);
-          break;
-        case 'Action_Save_Resp':
-          waiting.current?.(data.Values?.success !== false);
-          break;
-      }
+    })();
+    return () => {
+      cancelled = true;
+      editor.current?.destroyEditor();
+      editor.current = null;
     };
-    window.addEventListener('message', listener);
-    return () => window.removeEventListener('message', listener);
-  }, [post]);
-
-  /** Bảo Collabora lưu rồi chờ kết quả (tối đa 30 giây). */
-  const save = useCallback(
-    () =>
-      new Promise<boolean>((resolve) => {
-        const timer = setTimeout(() => finish(false), 30_000);
-        function finish(ok: boolean) {
-          clearTimeout(timer);
-          waiting.current = null;
-          resolve(ok);
-        }
-        waiting.current = finish;
-        post('Action_Save', { DontTerminateEdit: true, DontSaveIfUnmodified: false, Notify: true });
-      }),
-    [post],
-  );
+  }, [doc.id]);
 
   const refresh = () => void client.invalidateQueries({ queryKey: ['documents'] });
 
+  /** Lưu ngay bản đang sửa; chờ máy chủ ghi xong. */
+  const save = () => api.post(`/documents/${doc.id}/force-save`);
+
   const onSave = async () => {
     setBusy('save');
-    const ok = await save();
-    setBusy(undefined);
-    if (ok) {
+    try {
+      await save();
       setModified(false);
       refresh();
       void message.success('Đã lưu văn bản.');
-    } else void message.error('Không lưu được văn bản. Hãy thử lại.');
+    } catch (e) {
+      void message.error((e as Error).message);
+    } finally {
+      setBusy(undefined);
+    }
   };
 
   const onSavePdf = async () => {
     setBusy('pdf');
     try {
-      if (!(await save())) throw new Error('Không lưu được văn bản. Hãy thử lại.');
+      await save();
       setModified(false);
       await api.post(`/documents/${doc.id}/pdf`);
       refresh();
@@ -123,21 +112,18 @@ export function DocumentEditor({ doc, onClose }: { doc: DocumentDto; onClose: ()
   };
 
   const close = () => {
-    if (!modified) {
+    const finish = () => {
       refresh();
       onClose();
-      return;
-    }
+    };
+    if (!modified) return finish();
     modal.confirm({
       title: 'Văn bản có thay đổi chưa lưu',
-      content: 'Đóng bây giờ sẽ mất các thay đổi chưa lưu.',
-      okText: 'Đóng, bỏ thay đổi',
+      content:
+        'Bấm "Lưu" trước khi đóng. Nếu đóng bây giờ, hệ thống vẫn giữ các thay đổi gần nhất mà trình soạn thảo kịp tự lưu.',
+      okText: 'Đóng',
       cancelText: 'Quay lại soạn thảo',
-      okButtonProps: { danger: true },
-      onOk: () => {
-        refresh();
-        onClose();
-      },
+      onOk: finish,
     });
   };
 
@@ -180,21 +166,7 @@ export function DocumentEditor({ doc, onClose }: { doc: DocumentDto; onClose: ()
               <Spin tip="Đang mở trình soạn thảo…" />
             </Flex>
           )}
-          {session && (
-            <>
-              <form ref={form} method="post" action={session.editorUrl} target={FRAME}>
-                <input type="hidden" name="access_token" value={session.token} />
-                <input type="hidden" name="access_token_ttl" value={session.ttl} />
-              </form>
-              <iframe
-                ref={frame}
-                name={FRAME}
-                title="Soạn thảo văn bản"
-                allow="clipboard-read; clipboard-write"
-                style={{ width: '100%', height: '100%', border: 0 }}
-              />
-            </>
-          )}
+          <div id={HOLDER} style={{ height: '100%' }} />
         </div>
       )}
     </Modal>

@@ -18,7 +18,6 @@ import {
 import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Router } from 'express';
-import { z } from 'zod';
 import { createLibreOfficeConverter } from '../../documents/pdf.js';
 import { renderDocx, type RenderData } from '../../documents/docx.js';
 import { formatValues } from '../../documents/values.js';
@@ -36,7 +35,7 @@ import { loadMeetings } from '../meetings/meetings.data.js';
 import { meetingRows, meetingValues, memberRows } from '../meetings/meetings.render.js';
 import { loadCase, touchStep } from '../reappointments/reappointments.service.js';
 import { OFFICE_MIME, fieldsOf } from '../templates/templates.routes.js';
-import { WOPI_TOKEN_TTL_MS, issueWopiToken } from './wopi.js';
+import { forceSave, issueAccessToken, sessionKey, signJwt } from './editor.js';
 
 /** Nhiệm kỳ mới của bước 8: từ ngày = ngày quyết định; chưa nhập thì suy từ nhiệm kỳ hiện tại. */
 function newTermValues(
@@ -58,12 +57,7 @@ function newTermValues(
 
 export const SIGNER_KEY = 'document.signer';
 
-export function documentRoutes({
-  prisma,
-  storageDir,
-  pdfConverter,
-  wopiBaseUrl,
-}: AppContext): Router {
+export function documentRoutes({ prisma, storageDir, pdfConverter, editor }: AppContext): Router {
   const router = Router();
   const create = requirePermission('reappointment:process');
   const view = requirePermission('reappointment:view', 'person:view');
@@ -488,17 +482,11 @@ export function documentRoutes({
     res.status(204).end();
   });
 
-  /** Mở file Word trong trình soạn thảo nhúng: trả địa chỉ khung soạn thảo và mã truy cập ngắn hạn. */
-  router.post('/:id/edit-session', create, async (req, res) => {
-    const actor = actorOf(req);
-    const id = idParam(req.params.id);
-    if (!wopiBaseUrl) {
-      throw new AppError(503, 'EDITOR_DISABLED', 'Máy chủ chưa bật trình soạn thảo Word.');
-    }
-    const { origin } = z.object({ origin: z.url() }).parse(req.body);
+  /** Văn bản mà người dùng được sửa nội dung: đúng quyền hồ sơ và bước chưa khóa. */
+  async function editableDocument(actor: Actor, id: number) {
     const document = await prisma.document.findFirst({
       where: { id, deletedAt: null },
-      include: { appointment: true },
+      include: { appointment: true, file: true },
     });
     if (!document) throw new AppError(404, 'NOT_FOUND', 'Không tìm thấy văn bản.');
     await findEditable(prisma, actor, document.appointment.personId);
@@ -513,6 +501,22 @@ export function documentRoutes({
         }),
       );
     }
+    return document;
+  }
+
+  const needEditor = () => {
+    if (!editor) {
+      throw new AppError(503, 'EDITOR_DISABLED', 'Máy chủ chưa bật trình soạn thảo Word.');
+    }
+    return editor;
+  };
+
+  /** Mở file Word trong trình soạn thảo nhúng: trả cấu hình đã ký cho ONLYOFFICE. */
+  router.post('/:id/edit-session', create, async (req, res) => {
+    const actor = actorOf(req);
+    const id = idParam(req.params.id);
+    const settings = needEditor();
+    const document = await editableDocument(actor, id);
     await audit(prisma, {
       userId: actor.userId,
       action: 'open_editor',
@@ -520,16 +524,39 @@ export function documentRoutes({
       resourceId: id,
       ip: actor.ip,
     });
-    const source = encodeURIComponent(`${wopiBaseUrl.replace(/\/$/, '')}/wopi/files/${id}`);
+    const access = issueAccessToken({ documentId: id, userId: actor.userId });
+    const fileType = document.file.path.endsWith('.xlsx') ? 'xlsx' : 'docx';
+    const config = {
+      document: {
+        fileType,
+        key: sessionKey(id),
+        title: document.file.originalName,
+        url: `${settings.baseUrl}/editor/files/${id}/contents?token=${access}`,
+        permissions: { edit: true, download: false, print: true },
+      },
+      documentType: fileType === 'xlsx' ? 'cell' : 'word',
+      editorConfig: {
+        mode: 'edit',
+        lang: 'vi',
+        callbackUrl: `${settings.baseUrl}/editor/files/${id}/callback?token=${access}`,
+        user: { id: String(actor.userId), name: actor.fullName },
+        customization: { forcesave: true, autosave: true, compactHeader: true },
+      },
+    };
     res.json({
-      editorUrl: `/collabora/browser/dist/cool.html?WOPISrc=${source}&lang=vi`,
-      token: issueWopiToken({
-        documentId: id,
-        userId: actor.userId,
-        origin: new URL(origin).origin,
-      }),
-      ttl: Date.now() + WOPI_TOKEN_TTL_MS,
+      scriptUrl: '/onlyoffice/web-apps/apps/api/documents/api.js',
+      config: { ...config, token: signJwt(config, settings.jwtSecret) },
     });
+  });
+
+  /** Lưu ngay bản đang sửa trong trình soạn thảo (phiên vẫn mở). */
+  router.post('/:id/force-save', create, async (req, res) => {
+    const actor = actorOf(req);
+    const id = idParam(req.params.id);
+    const settings = needEditor();
+    await editableDocument(actor, id);
+    await forceSave(settings, id);
+    res.status(204).end();
   });
 
   router.get('/:id/pdf', view, requirePermission('file:export'), async (req, res) => {

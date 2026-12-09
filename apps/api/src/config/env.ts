@@ -32,8 +32,12 @@ const envSchema = z.object({
   SMTP_PASSWORD: z.string().default(''),
   /** Địa chỉ người gửi, ví dụ: Quản lý bổ nhiệm <no-reply@truong.edu.vn>. */
   MAIL_FROM: z.string().default(''),
-  /** Địa chỉ web nội bộ để Collabora gọi lại API (trong Docker: http://web); bỏ trống = tắt soạn thảo Word. */
-  WOPI_BASE_URL: z.string().default(''),
+  /** Soạn thảo Word trên web (ONLYOFFICE): khóa JWT dùng chung với Document Server; bỏ trống = tắt. */
+  ONLYOFFICE_JWT_SECRET: z.string().default(''),
+  /** Địa chỉ nội bộ của Document Server (trong Docker: http://onlyoffice). */
+  ONLYOFFICE_URL: z.string().default('http://onlyoffice'),
+  /** Địa chỉ API mà Document Server dùng lấy file, gửi callback (trong Docker: http://web). */
+  EDITOR_BASE_URL: z.string().default('http://web'),
   /** Địa chỉ web để đặt link trong email, ví dụ https://appv9.com. */
   APP_URL: z.string().default(''),
 });
