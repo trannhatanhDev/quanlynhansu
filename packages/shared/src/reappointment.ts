@@ -11,6 +11,8 @@ export interface StepDefinition {
   hasResult: boolean;
   /** Căn cứ để người xử lý tự đối chiếu trước khi tick. */
   basis: string;
+  /** Ký hiệu văn bản đến điền sẵn (khóa mờ, bấm biểu tượng sửa để đổi). */
+  defaultSymbol?: string;
 }
 
 const step = (
@@ -25,7 +27,10 @@ export const REAPPOINT_STEPS: readonly StepDefinition[] = [
   step(1, 'Thông báo', null, 'Đã phát hành'),
   step(2, 'Xin chủ trương Đảng ủy Trường', 'Tờ trình phản hồi của đơn vị', 'Đã trình'),
   step(3, 'Xin chủ trương ĐHĐN', 'Biên bản họp Đảng ủy', 'Đảng ủy đồng ý', true),
-  step(4, 'Kế hoạch', 'Công văn phản hồi của ĐHĐN', 'ĐHĐN đồng ý', true),
+  {
+    ...step(4, 'Kế hoạch', 'Công văn phản hồi của ĐHĐN', 'ĐHĐN đồng ý', true),
+    defaultSymbol: 'ĐHĐN-TCCB',
+  },
   step(5, 'Hội nghị, kiểm phiếu', 'Báo cáo tự đánh giá', 'Đủ kết quả các hội nghị'),
   step(6, 'Xin ý kiến Đảng ủy Trường', null, 'Có ý kiến đồng ý (upload)'),
   step(7, 'Đề nghị ĐHĐN phê duyệt', 'Ý kiến Đảng ủy', 'Đã trình', true),

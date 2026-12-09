@@ -38,10 +38,52 @@ import { useRef, useState } from 'react';
 import { api } from '../../api/client';
 import { useCan, useMe, useSave } from '../../api/hooks';
 import { DateField } from '../../components/fields';
+import { Icon } from '../../layout/icons';
 import { CreateDocumentModal, DocumentTable } from '../persons/DocumentsPanel';
 import { MeetingsCard } from './MeetingsCard';
 import { ReasonModal } from './ReasonModal';
 import { DataTable } from '../../components/DataTable';
+
+/** Ô có giá trị điền sẵn: mờ, không sửa được cho đến khi bấm biểu tượng sửa ngay tại ô. */
+function LockedInput({
+  value,
+  onChange,
+  disabled,
+  defaultValue,
+}: {
+  value?: string;
+  defaultValue: string;
+  onChange?: (v: string) => void;
+  disabled?: boolean;
+}) {
+  const [clicked, setClicked] = useState(false);
+  // Đã có ký hiệu khác mặc định (bấm Sửa dòng đã lưu) thì mở sẵn.
+  const unlocked = clicked || (!!value && value !== defaultValue);
+  return (
+    <Input
+      maxLength={64}
+      value={value}
+      onChange={(e) => onChange?.(e.target.value)}
+      readOnly={!unlocked}
+      disabled={disabled}
+      style={unlocked ? undefined : { color: '#8c94a8', background: '#f5f6fa' }}
+      autoFocus={unlocked}
+      suffix={
+        !unlocked && !disabled ? (
+          <Tooltip title="Sửa ký hiệu">
+            <Button
+              type="text"
+              size="small"
+              aria-label="Sửa ký hiệu"
+              icon={<Icon name="edit" size={16} />}
+              onClick={() => setClicked(true)}
+            />
+          </Tooltip>
+        ) : undefined
+      }
+    />
+  );
+}
 
 const INVALIDATE = ['reappointment', 'reappointments', 'documents'];
 
@@ -91,11 +133,17 @@ export function StepPanel({
   const goNext = useRef(false);
 
   const [inputForm] = Form.useForm();
+  // Đổi khóa sau khi lưu để ô ký hiệu điền sẵn khóa lại.
+  const [inputKey, setInputKey] = useState(0);
+  const defaultSymbol = definition.defaultSymbol;
   const saveInput = useSave((values: object) => api.put(`${base}/input`, values), {
     success: 'Đã lưu văn bản đầu vào.',
     invalidate: INVALIDATE,
     // Dữ liệu đã lưu hiện ở dòng bên dưới nên xoá các ô để nhập tiếp.
-    onDone: () => inputForm.resetFields(),
+    onDone: () => {
+      inputForm.resetFields();
+      setInputKey((k) => k + 1);
+    },
   });
   const issue = useSave((values: object) => api.put(`${base}/output`, values), {
     success: 'Đã ghi nhận phát hành.',
@@ -219,12 +267,19 @@ export function StepPanel({
         <Card size="small" title={`Văn bản đầu vào: ${definition.input}`}>
           <Form
             form={inputForm}
+            key={inputKey}
             name="step-input"
             layout="inline"
+            initialValues={defaultSymbol ? { symbol: defaultSymbol } : undefined}
             disabled={!editable}
             onFinish={(values) => {
-              const filled = Object.values(values).some(
-                (v) => v !== undefined && v !== null && v !== '',
+              // Ký hiệu điền sẵn không tính là đã nhập.
+              const filled = Object.entries(values).some(
+                ([k, v]) =>
+                  v !== undefined &&
+                  v !== null &&
+                  v !== '' &&
+                  !(k === 'symbol' && v === defaultSymbol),
               );
               if (filled) saveInput.mutate(values);
             }}
@@ -234,7 +289,11 @@ export function StepPanel({
               <Input maxLength={64} />
             </Form.Item>
             <Form.Item name="symbol" label="Ký hiệu văn bản">
-              <Input maxLength={64} />
+              {defaultSymbol ? (
+                <LockedInput disabled={!editable} key={inputKey} defaultValue={defaultSymbol} />
+              ) : (
+                <Input maxLength={64} />
+              )}
             </Form.Item>
             <Form.Item name="date" label="Ngày văn bản đến">
               <DateField />
