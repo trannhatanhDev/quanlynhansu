@@ -139,6 +139,8 @@ function CreateModal({
   );
 }
 
+const DEFAULT_PAGE_SIZE = 50;
+
 export function PersonsPage() {
   const can = useCan();
   const location = useLocation();
@@ -154,6 +156,8 @@ export function PersonsPage() {
   const group = params.get('group') === 'staff' ? 'staff' : 'leaders';
   const apiParams = new URLSearchParams(params);
   apiParams.set('group', group);
+  const pageSize = Number(params.get('pageSize')) || DEFAULT_PAGE_SIZE;
+  apiParams.set('pageSize', String(pageSize));
   const query = apiParams.toString();
   const { data, isFetching, error } = useQuery({
     queryKey: ['persons', query],
@@ -273,7 +277,7 @@ export function PersonsPage() {
         pagination={{
           total: data?.total,
           current: numberParam('page') ?? 1,
-          pageSize: numberParam('pageSize') ?? 20,
+          pageSize,
           showSizeChanger: true,
           showTotal: (total) => `Tổng ${total} hồ sơ`,
           onChange: (page, pageSize) => setFilter({ page, pageSize }),
