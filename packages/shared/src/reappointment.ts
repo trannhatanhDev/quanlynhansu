@@ -17,6 +17,8 @@ export interface StepDefinition {
   outputTitle?: string;
   /** Ký hiệu văn bản phát hành điền sẵn (khóa mờ, bấm biểu tượng sửa để đổi). */
   defaultOutputSymbol?: string;
+  /** Ký hiệu văn bản điền sẵn vào form tạo văn bản của bước (chuyên viên vẫn sửa được). */
+  defaultFormSymbol?: string;
 }
 
 const step = (
@@ -28,7 +30,7 @@ const step = (
 ): StepDefinition => ({ no, name, input, basis, hasResult });
 
 export const REAPPOINT_STEPS: readonly StepDefinition[] = [
-  step(1, 'Thông báo', null, 'Đã phát hành'),
+  { ...step(1, 'Thông báo', null, 'Đã phát hành'), defaultFormSymbol: 'ĐHSPKT-TCHC' },
   step(2, 'Xin chủ trương Đảng ủy Trường', 'Tờ trình phản hồi của đơn vị', 'Đã trình'),
   step(3, 'Xin chủ trương ĐHĐN', 'Biên bản họp Đảng ủy', 'Đảng ủy đồng ý', true),
   {

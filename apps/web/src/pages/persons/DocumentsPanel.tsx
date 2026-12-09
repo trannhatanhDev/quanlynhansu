@@ -168,6 +168,8 @@ export function CreateDocumentModal({
       title={review ? 'Xem lại trước khi xuất' : 'Tạo văn bản'}
       open
       width={760}
+      // Form dài: đặt sát mép trên (cách 10px) để thấy được nhiều ô hơn.
+      style={{ top: 10 }}
       onCancel={onClose}
       footer={
         review

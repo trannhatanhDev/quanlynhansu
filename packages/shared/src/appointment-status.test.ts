@@ -41,3 +41,11 @@ describe('appointmentStatusLabel: quá hạn nhiệm kỳ', () => {
     expect(appointmentStatusLabel({ ...past, status: 'ENDED' })).toBe('Đã kết thúc');
   });
 });
+
+describe('ký hiệu điền sẵn của các bước', () => {
+  it('bước 1 điền sẵn ĐHSPKT-TCHC vào form tạo văn bản; bước khác không', async () => {
+    const { REAPPOINT_STEPS } = await import('./reappointment.js');
+    expect(REAPPOINT_STEPS.find((s) => s.no === 1)?.defaultFormSymbol).toBe('ĐHSPKT-TCHC');
+    expect(REAPPOINT_STEPS.filter((s) => s.no !== 1).some((s) => s.defaultFormSymbol)).toBe(false);
+  });
+});

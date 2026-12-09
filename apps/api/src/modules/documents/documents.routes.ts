@@ -13,6 +13,7 @@ import {
   type SignerSetting,
   type TemplateField,
   RATING_SLOTS,
+  REAPPOINT_STEPS,
   isKnownField,
 } from '@qlns/shared';
 import { rm } from 'node:fs/promises';
@@ -187,7 +188,11 @@ export function documentRoutes({ prisma, storageDir, pdfConverter, editor }: App
         ky_hieu_van_ban_den: state.input.symbol ?? '',
         ngay_van_ban_den: state.input.date ?? '',
         so_van_ban: state.output.number ?? '',
-        ky_hieu_van_ban: state.output.symbol ?? '',
+        // Chưa ghi ký hiệu ở mục phát hành thì điền sẵn ký hiệu mặc định của bước.
+        ky_hieu_van_ban:
+          state.output.symbol ||
+          REAPPOINT_STEPS.find((s) => s.no === Number(req.query.stepNo))?.defaultFormSymbol ||
+          '',
         ngay_ky: state.output.date ?? '',
         ngay_thang_ky: state.output.date ?? '',
       };
