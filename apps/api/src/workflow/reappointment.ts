@@ -5,6 +5,7 @@ import {
   OUTPUT_MISSING_WARNING,
   REAPPOINT_STEPS,
   type CaseStatusCode,
+  type StepPartCode,
   type StepResult,
   type StepStatusCode,
 } from '@qlns/shared';
@@ -22,6 +23,8 @@ export interface StepState {
     result: StepResult | null;
   };
   output: { number: string | null; symbol: string | null; date: string | null };
+  /** Các mục con đã được chuyên viên tick Bỏ qua: không tính vào cảnh báo thiếu dữ liệu. */
+  skipped?: StepPartCode[];
   /** Chỉ có ở bước 5: tình trạng các hội nghị. */
   meetings?: MeetingCounts;
 }
@@ -102,14 +105,15 @@ export function completionWarnings(step: StepState, steps: StepState[] = []): st
       warnings.push(`Các bước chưa hoàn thành: ${pending.map((s) => s.stepNo).join(', ')}.`);
     }
   }
-  if (step.evidenceCount === 0) warnings.push('Chưa có file minh chứng.');
-  if (definition.input && (!step.input.number || !step.input.date)) {
+  const skipped = (part: StepPartCode) => step.skipped?.includes(part) === true;
+  if (step.evidenceCount === 0 && !skipped('EVIDENCE')) warnings.push('Chưa có file minh chứng.');
+  if (definition.input && !skipped('INPUT') && (!step.input.number || !step.input.date)) {
     warnings.push(`Chưa ghi đủ số và ngày của văn bản đầu vào "${definition.input}".`);
   }
-  if (definition.hasResult && !step.input.result) {
+  if (definition.hasResult && !skipped('INPUT') && !step.input.result) {
     warnings.push('Chưa ghi kết quả đồng ý hay không đồng ý.');
   }
-  if (!step.output.number || !step.output.date) {
+  if (!skipped('OUTPUT') && (!step.output.number || !step.output.date)) {
     warnings.push(OUTPUT_MISSING_WARNING);
   }
   const meetings = step.meetings;

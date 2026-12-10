@@ -7,6 +7,9 @@ import {
   type ReappointmentDetail,
   type ReappointmentQuery,
   type ReappointmentRow,
+  type StepPartCode,
+  type StepPartDto,
+  type StepPartInput,
   type StepResult,
   type SuspensionInput,
 } from '@qlns/shared';
@@ -168,6 +171,7 @@ const caseInclude = {
     orderBy: { stepNo: 'asc' },
     include: {
       doneBy: { select: { fullName: true } },
+      parts: { include: { doneBy: { select: { fullName: true } } } },
       externalDocs: {
         where: { deletedAt: null, kind: 'INPUT' },
         take: 1,
@@ -197,6 +201,7 @@ function toState(
     status: step.status,
     needsReview: step.needsReview,
     evidenceCount,
+    skipped: step.parts.filter((p) => p.state === 'SKIPPED').map((p) => p.part as StepPartCode),
     ...(meetings && { meetings }),
     input: {
       number: input?.number ?? null,
@@ -263,6 +268,17 @@ async function toCaseDto(db: Db, row: CaseRow): Promise<CaseDto> {
         doneAt: s.doneAt?.toISOString() ?? null,
         input: state.input,
         output: state.output,
+        parts: Object.fromEntries(
+          s.parts.map((p): [string, StepPartDto] => [
+            p.part,
+            {
+              state: p.state as StepPartDto['state'],
+              note: p.note,
+              by: p.doneBy?.fullName ?? null,
+              at: p.updatedAt.toISOString(),
+            },
+          ]),
+        ),
         inputFile: inputFileOf(s.externalDocs[0]?.file),
         files: files
           .filter((f) => f.ownerId === s.id)
@@ -541,6 +557,46 @@ export async function deleteStepInput(
     }
     await tx.externalDoc.update({ where: { id: doc.id }, data: { deletedAt: now, fileId: null } });
     await log(tx, actor, 'step_input_delete', caseId, { stepNo });
+  });
+}
+
+/**
+ * Tick Hoàn thành / Bỏ qua một mục con của bước, hoặc bỏ tick (state null).
+ * Mọi lần đổi đều ghi nhật ký kèm trạng thái trước và sau, lý do, người thực hiện.
+ */
+export async function setStepPart(
+  prisma: PrismaClient,
+  actor: Actor,
+  caseId: number,
+  stepNo: number,
+  part: StepPartCode,
+  input: StepPartInput,
+) {
+  await prisma.$transaction(async (tx) => {
+    const { row, states, stepId } = await loadCase(tx, actor, caseId);
+    const state = assertEditable(row.status, states, stepNo);
+    const caseStepId = stepId(stepNo);
+    const existing = await tx.caseStepPart.findUnique({
+      where: { caseStepId_part: { caseStepId, part } },
+    });
+    if (input.state === null) {
+      if (existing) await tx.caseStepPart.delete({ where: { id: existing.id } });
+    } else {
+      const data = { state: input.state, note: input.note || null, doneById: actor.userId };
+      await tx.caseStepPart.upsert({
+        where: { caseStepId_part: { caseStepId, part } },
+        create: { caseStepId, part, ...data },
+        update: data,
+      });
+      await touchStep(tx, caseStepId, state);
+    }
+    await log(tx, actor, 'step_part', caseId, {
+      stepNo,
+      part,
+      from: existing?.state ?? null,
+      to: input.state,
+      note: input.note,
+    });
   });
 }
 

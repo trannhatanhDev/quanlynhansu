@@ -11,6 +11,7 @@ import {
   type CaseStepDto,
   type DocumentDto,
   type PersonDetail,
+  type StepPartCode,
   type ReappointmentDetail,
   type StepFileDto,
 } from '@qlns/shared';
@@ -122,6 +123,64 @@ function LockedInput({
         ) : undefined
       }
     />
+  );
+}
+
+/** Checkbox Hoàn thành / Bỏ qua của một mục con; bỏ qua bắt buộc ghi lý do, mọi thay đổi đều vào nhật ký. */
+function PartToggle({
+  base,
+  step,
+  part,
+  disabled,
+}: {
+  base: string;
+  step: CaseStepDto;
+  part: StepPartCode;
+  disabled: boolean;
+}) {
+  const current = step.parts[part];
+  const [skipping, setSkipping] = useState(false);
+  const save = useSave(
+    (body: { state: 'DONE' | 'SKIPPED' | null; note?: string }) =>
+      api.put(`${base}/parts/${part}`, body),
+    { success: 'Đã ghi nhận.', invalidate: INVALIDATE, onDone: () => setSkipping(false) },
+  );
+  return (
+    <Flex gap={12} align="center" wrap>
+      {current && (
+        <Tooltip
+          title={`${current.by ?? ''} lúc ${new Date(current.at).toLocaleString('vi-VN')}${
+            current.note ? `. Lý do: ${current.note}` : ''
+          }`}
+        >
+          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+            {current.by}
+          </Typography.Text>
+        </Tooltip>
+      )}
+      <Checkbox
+        checked={current?.state === 'DONE'}
+        disabled={disabled || save.isPending}
+        onChange={(e) => save.mutate({ state: e.target.checked ? 'DONE' : null })}
+      >
+        Hoàn thành
+      </Checkbox>
+      <Checkbox
+        checked={current?.state === 'SKIPPED'}
+        disabled={disabled || save.isPending}
+        onChange={(e) => (e.target.checked ? setSkipping(true) : save.mutate({ state: null }))}
+      >
+        Bỏ qua
+      </Checkbox>
+      {skipping && (
+        <ReasonModal
+          title="Bỏ qua, không xử lý mục này"
+          loading={save.isPending}
+          onCancel={() => setSkipping(false)}
+          onSubmit={(note) => save.mutate({ state: 'SKIPPED', note })}
+        />
+      )}
+    </Flex>
   );
 }
 
@@ -309,8 +368,12 @@ export function StepPanel({
 
       <div>
         {definition.input && (
-          <Section n={next()} done={!!(step.input.number || step.input.date)}>
-            <Card size="small" title={`Văn bản đầu vào: ${definition.input}`}>
+          <Section n={next()} done={!!(step.input.number || step.input.date || step.parts.INPUT)}>
+            <Card
+              size="small"
+              title={`Văn bản đầu vào: ${definition.input}`}
+              extra={<PartToggle base={base} step={step} part="INPUT" disabled={!editable} />}
+            >
               <Form
                 form={inputForm}
                 key={inputKey}
@@ -509,8 +572,12 @@ export function StepPanel({
         )}
 
         {(editable || (documents.data?.length ?? 0) > 0) && (
-          <Section n={next()} done={(documents.data?.length ?? 0) > 0}>
-            <Card size="small" title="Soạn văn bản của bước">
+          <Section n={next()} done={(documents.data?.length ?? 0) > 0 || !!step.parts.DRAFT}>
+            <Card
+              size="small"
+              title="Soạn văn bản của bước"
+              extra={<PartToggle base={base} step={step} part="DRAFT" disabled={!editable} />}
+            >
               {editable && (
                 <Button
                   onClick={() => {
@@ -545,8 +612,12 @@ export function StepPanel({
           </Section>
         )}
 
-        <Section n={next()} done={!!step.output.date}>
-          <Card size="small" title={definition.outputTitle ?? 'Ban hành văn bản'}>
+        <Section n={next()} done={!!step.output.date || !!step.parts.OUTPUT}>
+          <Card
+            size="small"
+            title={definition.outputTitle ?? 'Ban hành văn bản'}
+            extra={<PartToggle base={base} step={step} part="OUTPUT" disabled={!editable} />}
+          >
             <Form
               key={JSON.stringify(step.output)}
               name="step-output"
@@ -590,8 +661,12 @@ export function StepPanel({
           </Card>
         </Section>
 
-        <Section n={next()} done={step.files.length > 0}>
-          <Card size="small" title="Minh chứng (gồm bản đã ký)">
+        <Section n={next()} done={step.files.length > 0 || !!step.parts.EVIDENCE}>
+          <Card
+            size="small"
+            title="Minh chứng (gồm bản đã ký)"
+            extra={<PartToggle base={base} step={step} part="EVIDENCE" disabled={!editable} />}
+          >
             {attachable && (
               <Flex gap={8} align="center" wrap style={{ marginBottom: 12 }}>
                 <Upload

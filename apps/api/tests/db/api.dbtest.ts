@@ -1127,6 +1127,47 @@ describe('quy trình bổ nhiệm lại', () => {
     expect(body.current.notifyDue).toBe('2026-12-01');
   });
 
+  it('mục con: tick Hoàn thành hoặc Bỏ qua (bắt buộc lý do), bỏ qua bớt cảnh báo, ghi nhật ký', async () => {
+    const part = (name: string, body: object, who = specialist) =>
+      who.put(`/api/reappointments/cases/${caseId}/steps/7/parts/${name}`).send(body);
+    const step7 = async () => (await detail()).current.steps[6];
+    expect(await step7()).toMatchObject({ parts: {} });
+    const before = (await step7()).warnings as string[];
+    expect(before.join(' ')).toContain('Chưa có file minh chứng');
+    // Bỏ qua phải có lý do; mục lạ bị từ chối; lãnh đạo không có quyền xử lý.
+    expect((await part('EVIDENCE', { state: 'SKIPPED' })).status).toBe(400);
+    expect((await part('KHAC', { state: 'DONE' })).status).toBe(400);
+    expect((await part('EVIDENCE', { state: 'DONE' }, manager)).status).toBe(403);
+    await part('EVIDENCE', { state: 'SKIPPED', note: 'Không có giấy tờ' }).expect(204);
+    await part('OUTPUT', { state: 'DONE' }).expect(204);
+    const after = await step7();
+    expect(after.parts.EVIDENCE).toMatchObject({
+      state: 'SKIPPED',
+      note: 'Không có giấy tờ',
+      by: 'chuyenvien',
+    });
+    expect(after.parts.OUTPUT.state).toBe('DONE');
+    expect(after.status).toBe('DRAFTING');
+    expect((after.warnings as string[]).join(' ')).not.toContain('minh chứng');
+    // Đổi sang Hoàn thành rồi bỏ tick.
+    await part('EVIDENCE', { state: 'DONE' }).expect(204);
+    expect((await step7()).warnings.join(' ')).toContain('Chưa có file minh chứng');
+    await part('EVIDENCE', { state: null }).expect(204);
+    await part('OUTPUT', { state: null }).expect(204);
+    expect((await step7()).parts).toEqual({});
+    const logs = await prisma.auditLog.findMany({
+      where: { action: 'step_part', resource: 'case', resourceId: String(caseId) },
+      orderBy: { id: 'asc' },
+    });
+    expect(logs.map((l) => l.detail)).toEqual([
+      { stepNo: 7, part: 'EVIDENCE', from: null, to: 'SKIPPED', note: 'Không có giấy tờ' },
+      { stepNo: 7, part: 'OUTPUT', from: null, to: 'DONE', note: '' },
+      { stepNo: 7, part: 'EVIDENCE', from: 'SKIPPED', to: 'DONE', note: '' },
+      { stepNo: 7, part: 'EVIDENCE', from: 'DONE', to: null, note: '' },
+      { stepNo: 7, part: 'OUTPUT', from: 'DONE', to: null, note: '' },
+    ]);
+  });
+
   it('tick khi thiếu minh chứng phải xác nhận; bước sau không bị khoá', async () => {
     expect((await complete(1)).body.error.message).toContain('Chưa có file minh chứng');
     expect((await upload(2)).status).toBe(201);
@@ -1293,6 +1334,7 @@ describe('quy trình bổ nhiệm lại', () => {
         'step_input',
         'step_input_delete',
         'step_issue',
+        'step_part',
         'step_complete',
         'step_reopen',
         'step_reviewed',

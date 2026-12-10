@@ -53,6 +53,8 @@ Danh sách CBVC (menu thay cho Hồ sơ cá nhân) quản lý toàn bộ viên c
 Mỗi đơn vị trong danh mục được phân loại "Đơn vị thuộc" (khoa, phòng…) hoặc "Đơn vị trực thuộc" (trung tâm, trường có con dấu riêng…), độc lập với đơn vị cấp trên; chỉ để phân loại.
 Một người có nhiều lần bổ nhiệm (lưu lịch sử). Danh sách có tìm kiếm, lọc, nhập/xuất Excel.
 Trạng thái lần bổ nhiệm: Đang giữ, Đang thực hiện quy trình, Tiếp tục thực hiện nhiệm vụ, Đã kết thúc, hoặc nội dung tự nhập (người nhập chọn còn giữ chức vụ hay không). Hai trạng thái giữa và nội dung tự nhập còn giữ chức vụ vẫn được tính là đang giữ và vẫn cảnh báo hạn nhiệm kỳ. Lần "Đang giữ" đang có quy trình bổ nhiệm lại (không tạm dừng) tự hiện "Đang thực hiện quy trình". Lần "Đang giữ" đã quá hạn nhiệm kỳ (ngày hết nhiệm kỳ đã qua, chưa có quyết định mới) tự hiện "Tiếp tục thực hiện nhiệm vụ", ưu tiên hơn "Đang thực hiện quy trình"; trạng thái chuyên viên đã chọn tay luôn được giữ nguyên.
+
+Mục con của bước (Văn bản đầu vào, Soạn văn bản, Ban hành văn bản, Minh chứng): chuyên viên tick **Hoàn thành** hoặc **Bỏ qua** (bắt buộc ghi lý do); bỏ qua một mục thì cảnh báo thiếu dữ liệu của mục đó không còn khi hoàn thành bước. Mọi lần tick, đổi, bỏ tick ghi nhật ký `step_part` (bước, mục, trạng thái trước và sau, lý do, người, IP, giờ). Bảng `case_step_parts`.
 Người kiêm nhiệm: phụ trách đơn vị của bất kỳ chức vụ đang giữ thì xem được toàn bộ hồ sơ; chỉ sửa được khi phụ trách đơn vị công tác chính. Phạm vi đơn vị gồm cả đơn vị con.
 Nhập Excel: người đã có (theo CCCD) không bị ghi đè, chỉ thêm lần bổ nhiệm mới.
 Danh mục chức vụ: cần quyền quản lý danh mục (mặc định chỉ ADMIN) để thêm, sửa, ngừng sử dụng (không xóa chức vụ đã dùng). Nhập Excel có chức vụ ngoài danh mục thì báo lỗi dòng đó.

@@ -6,10 +6,13 @@ import {
   reasonSchema,
   newTermSchema,
   stepInputSchema,
+  STEP_PART_CODES,
   stepOutputSchema,
+  stepPartSchema,
   stopCaseSchema,
   suspensionSchema,
 } from '@qlns/shared';
+import { z } from 'zod';
 import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Router, type Request } from 'express';
@@ -79,6 +82,14 @@ export function reappointmentRoutes({ prisma, storageDir }: AppContext): Router 
   router.put('/cases/:caseId/new-term', process, async (req, res) => {
     const input = newTermSchema.parse(req.body);
     await service.saveNewTerm(prisma, actorOf(req), idParam(req.params.caseId), input);
+    res.status(204).end();
+  });
+
+  router.put(`${stepPath}/parts/:part`, process, async (req, res) => {
+    const { caseId, stepNo } = ids(req);
+    const part = z.enum(STEP_PART_CODES).parse(req.params.part);
+    const input = stepPartSchema.parse(req.body);
+    await service.setStepPart(prisma, actorOf(req), caseId, stepNo, part, input);
     res.status(204).end();
   });
 

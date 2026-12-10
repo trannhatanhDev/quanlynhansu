@@ -126,6 +126,7 @@ model User {
   sessions       Session[]
   notifications  Notification[]
   completedSteps CaseStep[]
+  stepParts      CaseStepPart[]
   uploadedFiles  StoredFile[]
   documents      Document[]
   emailLogs      EmailLog[]
@@ -511,9 +512,28 @@ model CaseStep {
   case         Case          @relation(fields: [caseId], references: [id])
   doneBy       User?         @relation(fields: [doneById], references: [id])
   externalDocs ExternalDoc[]
+  parts        CaseStepPart[]
 
   @@unique([caseId, stepNo])
   @@map("case_steps")
+}
+
+/// Mục con của bước được chuyên viên tick Hoàn thành hoặc Bỏ qua. Lịch sử đầy đủ nằm ở nhật ký.
+model CaseStepPart {
+  id         Int      @id @default(autoincrement())
+  caseStepId Int      @map("case_step_id")
+  part       String   @db.VarChar(16)
+  state      String   @db.VarChar(16)
+  note       String?  @db.Text
+  doneById   Int?     @map("done_by")
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  caseStep CaseStep @relation(fields: [caseStepId], references: [id])
+  doneBy   User?    @relation(fields: [doneById], references: [id])
+
+  @@unique([caseStepId, part])
+  @@map("case_step_parts")
 }
 
 model ExternalDoc {

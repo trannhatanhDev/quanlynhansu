@@ -78,6 +78,42 @@ export const SUSPENSION_REASON_LABELS = {
 } as const;
 export type SuspensionReasonCode = keyof typeof SUSPENSION_REASON_LABELS;
 
+/** Các mục con trong một bước, chuyên viên tick Hoàn thành hoặc Bỏ qua từng mục. */
+export const STEP_PART_LABELS = {
+  INPUT: 'Văn bản đầu vào',
+  DRAFT: 'Soạn văn bản của bước',
+  OUTPUT: 'Ban hành văn bản',
+  EVIDENCE: 'Minh chứng',
+} as const;
+export type StepPartCode = keyof typeof STEP_PART_LABELS;
+export const STEP_PART_CODES = Object.keys(STEP_PART_LABELS) as [StepPartCode, ...StepPartCode[]];
+
+export const STEP_PART_STATES = ['DONE', 'SKIPPED'] as const;
+export type StepPartState = (typeof STEP_PART_STATES)[number];
+export const STEP_PART_STATE_LABELS: Record<StepPartState, string> = {
+  DONE: 'Hoàn thành',
+  SKIPPED: 'Bỏ qua, không xử lý',
+};
+
+/** state null = bỏ tick (đưa mục về chưa xử lý). Bỏ qua bắt buộc ghi lý do. */
+export const stepPartSchema = z
+  .object({
+    state: z.enum(STEP_PART_STATES).nullable(),
+    note: z.string().trim().max(2000).default(''),
+  })
+  .refine((v) => v.state !== 'SKIPPED' || v.note.length > 0, {
+    path: ['note'],
+    message: 'Bắt buộc ghi lý do bỏ qua',
+  });
+export type StepPartInput = z.infer<typeof stepPartSchema>;
+
+export interface StepPartDto {
+  state: StepPartState;
+  note: string | null;
+  by: string | null;
+  at: string;
+}
+
 export const STEP_RESULTS = ['AGREE', 'DISAGREE'] as const;
 export type StepResult = (typeof STEP_RESULTS)[number];
 
@@ -218,6 +254,8 @@ export interface CaseStepDto {
   /** Bản đã ký của văn bản đầu vào; null khi chưa tải lên. */
   inputFile: StepFileDto | null;
   files: StepFileDto[];
+  /** Mục con đã tick Hoàn thành hoặc Bỏ qua; mục chưa tick không có trong danh sách. */
+  parts: Partial<Record<StepPartCode, StepPartDto>>;
   /** Cảnh báo cần xác nhận khi tick Hoàn thành. */
   warnings: string[];
 }
