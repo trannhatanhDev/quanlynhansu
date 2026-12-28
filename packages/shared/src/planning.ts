@@ -86,11 +86,11 @@ export const ACTIVE_PLANNING_STATUSES: readonly PlanningStatusCode[] = ['PLANNED
  */
 export function lacksSuccessor(
   holders: number,
-  successors: readonly PlanningStatusCode[],
+  /** Số quy hoạch ở trạng thái ACTIVE_PLANNING_STATUSES. */
+  successors: number,
   min: number = DEFAULT_MIN_SUCCESSORS,
 ): boolean {
-  if (holders === 0) return false;
-  return successors.filter((s) => ACTIVE_PLANNING_STATUSES.includes(s)).length < min;
+  return holders > 0 && successors < min;
 }
 
 /** Nhiệm kỳ mặc định khi xem: nhiệm kỳ đang dùng chứa năm hiện tại, nếu không có thì nhiệm kỳ mới nhất. */
@@ -127,7 +127,9 @@ export interface PlanningPositionRow {
     decisionSymbol: string | null;
     decisionDate: string | null;
   }[];
-  /** Chưa có người kế cận. */
+  /** Số người kế cận người xem không được xem hồ sơ (công tác ngoài phạm vi): chỉ đếm, không nêu tên. */
+  hiddenSuccessors: number;
+  /** Chưa có người kế cận; tính trên toàn trường, không phụ thuộc phạm vi của người xem. */
   gap: boolean;
 }
 

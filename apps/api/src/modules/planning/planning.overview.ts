@@ -1,5 +1,6 @@
 /** Màn hình quản lý quy hoạch: xem theo chức vụ, theo người, tổng hợp, chức vụ thiếu người kế cận. */
 import {
+  ACTIVE_PLANNING_STATUSES,
   DEFAULT_MIN_SUCCESSORS,
   PLANNING_STATUS_LABELS,
   defaultTermId,
@@ -140,6 +141,17 @@ export async function listByPosition(
     ),
     include,
   });
+  // Người kế cận có thể công tác ở đơn vị khác: đếm trên toàn trường để không cảnh báo sai.
+  const activeCounts = await prisma.planning.groupBy({
+    by: ['positionId', 'unitId'],
+    where: {
+      deletedAt: null,
+      ...(termId && { termId }),
+      status: { in: [...ACTIVE_PLANNING_STATUSES] },
+      person: { deletedAt: null, deactivatedAt: null },
+    },
+    _count: true,
+  });
   const units = await unitIds(prisma, filters.unitId);
   const holders = await prisma.appointment.findMany({
     where: {
@@ -157,7 +169,16 @@ export async function listByPosition(
     const k = `${positionId}:${unitId}`;
     let row = rows.get(k);
     if (!row) {
-      row = { positionId, positionName, unitId, unitName, holders: [], successors: [], gap: false };
+      row = {
+        positionId,
+        positionName,
+        unitId,
+        unitName,
+        holders: [],
+        successors: [],
+        hiddenSuccessors: 0,
+        gap: false,
+      };
       rows.set(k, row);
     }
     return row;
@@ -182,11 +203,12 @@ export async function listByPosition(
   }
   const result = [...rows.values()];
   for (const row of result) {
-    row.gap = lacksSuccessor(
-      row.holders.length,
-      row.successors.map((s) => s.status),
-      min,
-    );
+    const visible = row.successors.filter((s) => ACTIVE_PLANNING_STATUSES.includes(s.status));
+    const total =
+      activeCounts.find((c) => c.positionId === row.positionId && c.unitId === row.unitId)
+        ?._count ?? 0;
+    row.hiddenSuccessors = Math.max(0, total - visible.length);
+    row.gap = lacksSuccessor(row.holders.length, total, min);
   }
   return result.sort(
     (a, b) =>

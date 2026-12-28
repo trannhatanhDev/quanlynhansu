@@ -2,18 +2,16 @@ import { describe, expect, it } from 'vitest';
 import { defaultTermId, lacksSuccessor } from './planning.js';
 
 describe('chức vụ chưa có người kế cận', () => {
-  it('có người giữ mà không có ai đang quy hoạch hoặc bổ sung thì thiếu', () => {
-    expect(lacksSuccessor(1, [])).toBe(true);
-    expect(lacksSuccessor(1, ['REMOVED', 'APPOINTED'])).toBe(true);
-    expect(lacksSuccessor(1, ['PLANNED'])).toBe(false);
-    expect(lacksSuccessor(2, ['ADDED'])).toBe(false);
+  it('có người giữ mà không có ai được quy hoạch thì thiếu', () => {
+    expect(lacksSuccessor(1, 0)).toBe(true);
+    expect(lacksSuccessor(2, 1)).toBe(false);
   });
 
   it('chức vụ không có người giữ không tính là thiếu; theo mức tối thiểu cấu hình', () => {
-    expect(lacksSuccessor(0, [])).toBe(false);
-    expect(lacksSuccessor(1, ['PLANNED'], 2)).toBe(true);
-    expect(lacksSuccessor(1, ['PLANNED', 'ADDED'], 2)).toBe(false);
-    expect(lacksSuccessor(1, [], 0)).toBe(false);
+    expect(lacksSuccessor(0, 0)).toBe(false);
+    expect(lacksSuccessor(1, 1, 2)).toBe(true);
+    expect(lacksSuccessor(1, 2, 2)).toBe(false);
+    expect(lacksSuccessor(1, 0, 0)).toBe(false);
   });
 });
 

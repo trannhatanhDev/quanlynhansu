@@ -1,4 +1,5 @@
 import {
+  ACTIVE_PLANNING_STATUSES,
   PLANNING_STATUS_LABELS,
   formatVietnameseDate,
   type PlanningPositionRow,
@@ -293,9 +294,18 @@ export function PlanningPage() {
                     },
                     {
                       title: 'Người kế cận',
-                      render: (_, r) =>
-                        r.successors.filter((x) => x.status === 'PLANNED' || x.status === 'ADDED')
-                          .length,
+                      render: (_, r) => (
+                        <>
+                          {r.successors.filter((x) => ACTIVE_PLANNING_STATUSES.includes(x.status))
+                            .length + r.hiddenSuccessors}
+                          {r.hiddenSuccessors > 0 && (
+                            <Typography.Text type="secondary">
+                              {' '}
+                              ({r.hiddenSuccessors} người ngoài phạm vi)
+                            </Typography.Text>
+                          )}
+                        </>
+                      ),
                     },
                     {
                       title: 'Cảnh báo',

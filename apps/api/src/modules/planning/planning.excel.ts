@@ -10,12 +10,12 @@ import {
   normalizeLabel,
 } from '@qlns/shared';
 import ExcelJS from 'exceljs';
-import type { PrismaClient } from '../../generated/prisma/client.js';
+import type { Prisma, PrismaClient } from '../../generated/prisma/client.js';
 import { AppError } from '../../lib/app-error.js';
 import { audit } from '../../lib/audit.js';
 import type { Actor } from '../../lib/context.js';
 import { toDate } from '../../lib/date.js';
-import { findEditable } from '../persons/persons.service.js';
+import { assertEditable, viewableWhere } from '../persons/persons.service.js';
 
 const MAX_ROWS = 2000;
 const SHEET = 'Quy hoạch';
@@ -112,6 +112,8 @@ async function readRows(buffer: Buffer) {
 
 class DryRun extends Error {}
 
+const IMPORT_TRANSACTION = { timeout: 60_000, maxWait: 10_000 };
+
 /** Xem trước và nhập thật chạy cùng một đoạn xử lý; xem trước thì huỷ transaction. */
 export async function importPlannings(
   prisma: PrismaClient,
@@ -147,8 +149,28 @@ export async function importPlannings(
   );
 
   const results: PlanningImportRow[] = [];
+  const created: Prisma.PlanningCreateManyInput[] = [];
+  const planningKey = (p: {
+    personId: number;
+    positionId: number;
+    unitId: number;
+    termId: number;
+  }) => [p.personId, p.positionId, p.unitId, p.termId].join(':');
   try {
     await prisma.$transaction(async (tx) => {
+      // Nạp một lần hồ sơ và quy hoạch đã có, không truy vấn từng dòng (tối đa 2.000 dòng).
+      const people = await tx.person.findMany({
+        where: {
+          AND: [viewableWhere(actor), { nationalId: { in: raw.map((r) => r.nationalId) } }],
+        },
+        select: { id: true, nationalId: true, unitId: true, deactivatedAt: true },
+      });
+      const personMap = new Map(people.map((p) => [p.nationalId, p]));
+      const existing = await tx.planning.findMany({
+        where: { personId: { in: people.map((p) => p.id) }, deletedAt: null },
+        select: { personId: true, positionId: true, unitId: true, termId: true },
+      });
+      const taken = new Set(existing.map(planningKey));
       for (const r of raw) {
         const base = { row: r.row, nationalId: r.nationalId };
         const errors: string[] = [];
@@ -170,27 +192,24 @@ export async function importPlannings(
           continue;
         }
         try {
-          const person = await tx.person.findFirst({
-            where: { nationalId: r.nationalId, deletedAt: null },
-          });
+          const person = personMap.get(r.nationalId);
           // Không có hoặc ngoài phạm vi thì cùng báo "không tìm thấy" (không lộ hồ sơ tồn tại).
           if (!person) throw new AppError(404, 'NOT_FOUND', 'Không tìm thấy hồ sơ có số CCCD này');
-          await findEditable(tx, actor, person.id);
-          const duplicate = await tx.planning.findFirst({
-            where: { personId: person.id, positionId, unitId, termId, deletedAt: null },
-          });
-          if (duplicate) throw new AppError(409, 'DUPLICATE', 'Đã có quy hoạch này trong hồ sơ');
-          await tx.planning.create({
-            data: {
-              personId: person.id,
-              positionId,
-              unitId,
-              termId,
-              decisionNo: r.decisionNo || null,
-              decisionSymbol: r.decisionSymbol || null,
-              decisionDate: date ? toDate(date) : null,
-              status,
-            },
+          assertEditable(actor, person);
+          const key = planningKey({ personId: person.id, positionId, unitId, termId });
+          if (taken.has(key)) {
+            throw new AppError(409, 'DUPLICATE', 'Đã có quy hoạch này trong hồ sơ');
+          }
+          taken.add(key);
+          created.push({
+            personId: person.id,
+            positionId,
+            unitId,
+            termId,
+            decisionNo: r.decisionNo || null,
+            decisionSymbol: r.decisionSymbol || null,
+            decisionDate: date ? toDate(date) : null,
+            status,
           });
           results.push({ ...base, action: 'CREATE', messages: [] });
         } catch (error) {
@@ -198,6 +217,7 @@ export async function importPlannings(
           results.push({ ...base, action: 'ERROR', messages: [error.message] });
         }
       }
+      await tx.planning.createMany({ data: created });
       if (!commit) throw new DryRun();
       await audit(tx, {
         userId: actor.userId,
@@ -209,7 +229,7 @@ export async function importPlannings(
         },
         ip: actor.ip,
       });
-    });
+    }, IMPORT_TRANSACTION);
   } catch (error) {
     if (!(error instanceof DryRun)) throw error;
   }
@@ -268,7 +288,10 @@ export async function exportPlannings(
       row.positionName,
       row.unitName,
       row.holders.map((h) => h.fullName).join('; '),
-      row.successors.map((s) => `${s.fullName} (${PLANNING_STATUS_LABELS[s.status]})`).join('; '),
+      [
+        ...row.successors.map((s) => `${s.fullName} (${PLANNING_STATUS_LABELS[s.status]})`),
+        ...(row.hiddenSuccessors ? [`${row.hiddenSuccessors} người ngoài phạm vi`] : []),
+      ].join('; '),
       row.gap ? 'Chưa có người kế cận' : '',
     ]);
   }

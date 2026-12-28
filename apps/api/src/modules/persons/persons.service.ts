@@ -17,6 +17,7 @@ import { AppError } from '../../lib/app-error.js';
 import { audit } from '../../lib/audit.js';
 import { inScope, type Actor } from '../../lib/context.js';
 import { toDate, toDateOrNull, toIso, toIsoOrNull } from '../../lib/date.js';
+import { addDays } from '../../rules/eligibility.js';
 import { createPlanning } from '../planning/planning.service.js';
 import { expandUnits } from '../auth/access.js';
 
@@ -70,6 +71,15 @@ export async function findViewable(prisma: Db, actor: Actor, id: number): Promis
 /** Chỉ sửa được khi phụ trách đơn vị công tác chính và hồ sơ còn sử dụng. */
 export async function findEditable(prisma: Db, actor: Actor, id: number): Promise<PersonRow> {
   const person = await findViewable(prisma, actor, id);
+  assertEditable(actor, person);
+  return person;
+}
+
+/** Hồ sơ người dùng đã được xem: có được sửa không. */
+export function assertEditable(
+  actor: Actor,
+  person: { unitId: number | null; deactivatedAt: Date | null },
+): void {
   if (!inScope(actor, person.unitId)) {
     throw new AppError(
       403,
@@ -80,7 +90,6 @@ export async function findEditable(prisma: Db, actor: Actor, id: number): Promis
   if (person.deactivatedAt) {
     throw new AppError(409, 'DEACTIVATED', 'Hồ sơ đã ngừng sử dụng.');
   }
-  return person;
 }
 
 const toAppointmentDto = (a: PersonRow['appointments'][number]): AppointmentDto => ({
@@ -385,6 +394,15 @@ const OPEN_CASE = {
   status: { in: ['IN_PROGRESS', 'SUSPENDED'] },
 } satisfies Prisma.CaseWhereInput;
 
+/** Hạn hoàn thành bước 1 theo ngày hết nhiệm kỳ. */
+export async function notifyDueDate(db: Db, endDate: string): Promise<Date> {
+  const row = await db.setting.findUnique({ where: { key: 'reappointment.notify_due_days' } });
+  if (!row) {
+    throw new AppError(500, 'MISSING_SETTING', 'Thiếu cấu hình reappointment.notify_due_days.');
+  }
+  return toDate(addDays(endDate, -Number(row.value)));
+}
+
 /** Không kết thúc tay một lần bổ nhiệm đang có quy trình: quy trình sẽ bị bỏ lơ lửng. */
 async function assertNoOpenCase(db: Db, appointmentIds: number[], exceptCaseId?: number) {
   const open = await db.case.findFirst({
@@ -417,8 +435,9 @@ export async function addAppointment(
   fromCaseId?: number,
 ): Promise<number> {
   await assertUnit(db, input.unitId);
+  // Quy trình mở từ khi chức vụ còn dùng thì vẫn ra được quyết định sau khi ngừng sử dụng.
   const position = await db.position.findFirst({
-    where: { id: input.positionId, deletedAt: null, active: true },
+    where: { id: input.positionId, deletedAt: null, ...(!fromCaseId && { active: true }) },
   });
   if (!position) {
     throw new AppError(400, 'UNKNOWN_POSITION', 'Chức vụ không có trong danh mục đang sử dụng.');
@@ -649,6 +668,12 @@ export async function updateAppointment(
         decisionDate: toDate(input.decisionDate),
       },
     });
+    if (input.endDate !== toIso(current.endDate)) {
+      await tx.case.updateMany({
+        where: { ...OPEN_CASE, appointmentId },
+        data: { notifyDue: await notifyDueDate(tx, input.endDate) },
+      });
+    }
     await syncHistory(tx, appointmentId);
     await log(tx, actor, 'update', appointmentId, 'appointment');
     return toDetail(actor, await findViewable(tx, actor, personId));

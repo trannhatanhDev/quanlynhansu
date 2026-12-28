@@ -133,7 +133,7 @@ async function planningGapNotifications(
   let created = 0;
   const positions = await listByPosition(prisma, actor, { termId });
   // Chưa có dữ liệu quy hoạch nào trong nhiệm kỳ thì chưa dùng tính năng này: không cảnh báo hàng loạt.
-  if (positions.every((r) => r.successors.length === 0)) return 0;
+  if (positions.every((r) => r.successors.length + r.hiddenSuccessors === 0)) return 0;
   for (const row of positions.filter((r) => r.gap)) {
     const dedupeKey = `planning-gap:${termId}:${row.positionId}:${row.unitId}`;
     const exists = await prisma.notification.findUnique({
