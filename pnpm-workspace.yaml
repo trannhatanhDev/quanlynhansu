@@ -6,3 +6,9 @@ onlyBuiltDependencies:
   - argon2
   - esbuild
   - prisma
+# Bản vá bảo mật cho gói gián tiếp (prisma, exceljs chưa cập nhật). Bỏ khi gói gốc đã dùng bản mới.
+overrides:
+  effect: ^3.22.1
+  mysql2: ^3.25.0
+  unzipper: ^0.12.5
+  exceljs>uuid: ^11.1.1
