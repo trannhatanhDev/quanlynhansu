@@ -1,8 +1,11 @@
 import {
   DECISION_STEP,
   REAPPOINT_STEPS,
+  alertLevel,
+  alertLevelRange,
   stepOffset,
   stepsOf,
+  vietnamDate,
   type NewCaseQuery,
   type NewCaseRow,
   type NewCaseTarget,
@@ -24,7 +27,7 @@ import { AppError } from '../../lib/app-error.js';
 import { audit } from '../../lib/audit.js';
 import { inScope, type Actor } from '../../lib/context.js';
 import { todayIso, toDate, toDateOrNull, toIso, toIsoOrNull } from '../../lib/date.js';
-import { addDays, checkEligibility, daysBetween } from '../../rules/eligibility.js';
+import { checkEligibility, daysBetween } from '../../rules/eligibility.js';
 import {
   afterActivity,
   assertCanComplete,
@@ -36,12 +39,14 @@ import {
   type StepState,
 } from '../../workflow/reappointment.js';
 import { expandUnits } from '../auth/access.js';
+import { loadDeadlineSettings } from '../dashboard/dashboard.service.js';
 import { meetingCounts } from '../meetings/meetings.data.js';
 import {
   addAppointment,
   findEditable,
   findViewable,
   lockPerson,
+  notifyDueDate,
   syncHistory,
   viewableWhere,
 } from '../persons/persons.service.js';
@@ -95,6 +100,12 @@ export async function listAppointments(
       endDate: { gte: toDate(`${query.year}-01-01`), lte: toDate(`${query.year}-12-31`) },
     }),
   };
+  const today = todayIso();
+  const { levels } = await loadDeadlineSettings(prisma);
+  if (query.level) {
+    const { from, to } = alertLevelRange(query.level, levels, today);
+    where.AND = [{ endDate: { ...(from && { gte: toDate(from) }), lte: toDate(to) } }];
+  }
   if (query.unitId) {
     const units = await prisma.unit.findMany({
       where: { deletedAt: null },
@@ -122,7 +133,6 @@ export async function listAppointments(
       take: query.pageSize,
     }),
   ]);
-  const today = todayIso();
   const missing = await missingEvidence(
     prisma,
     rows.map((a) => a.id),
@@ -137,6 +147,7 @@ export async function listAppointments(
     unitName: a.unit.name,
     endDate: toIso(a.endDate),
     daysLeft: daysBetween(today, toIso(a.endDate)),
+    level: alertLevel(daysBetween(today, toIso(a.endDate)), levels),
     caseStatus: a.cases[0]?.status ?? null,
     currentStep: a.cases[0]?.currentStep ?? null,
     currentStepStatus: stepOfCase(a.cases[0])?.status ?? null,
@@ -202,6 +213,7 @@ function toState(
   evidenceCount: number,
   meetings?: MeetingCounts,
   offset = 0,
+  openedAt?: Date,
 ): StepState {
   const input = step.externalDocs[0];
   return {
@@ -212,6 +224,10 @@ function toState(
     evidenceCount,
     skipped: step.parts.filter((p) => p.state === 'SKIPPED').map((p) => p.part as StepPartCode),
     ...(meetings && { meetings }),
+    ...(openedAt &&
+      step.stepNo === DECISION_STEP && {
+        dates: { today: todayIso(), openedOn: vietnamDate(openedAt) },
+      }),
     input: {
       number: input?.number ?? null,
       symbol: input?.symbol ?? null,
@@ -251,6 +267,7 @@ async function toCaseDto(db: Db, row: CaseRow): Promise<CaseDto> {
       files.filter((f) => f.ownerId === s.id).length,
       s.stepNo === 5 ? counts : undefined,
       stepOffset(row.type),
+      row.createdAt,
     ),
   );
   return {
@@ -442,11 +459,10 @@ export async function openCase(
     if (warnings.length && !note) {
       throw new AppError(409, 'NEEDS_CONFIRMATION', `${warnings.join(' ')} Cần ghi lý do.`);
     }
-    const notifyDays = await setting<number>(tx, 'reappointment.notify_due_days');
     const created = await tx.case.create({
       data: {
         appointmentId,
-        notifyDue: toDate(addDays(toIso(appointment.endDate), -notifyDays)),
+        notifyDue: await notifyDueDate(tx, toIso(appointment.endDate)),
         openNote: warnings.length ? note : null,
         steps: { create: REAPPOINT_STEPS.map((s) => ({ stepNo: s.no })) },
       },
@@ -567,6 +583,7 @@ export async function loadCase(
       files.filter((f) => f.ownerId === s.id).length,
       s.stepNo === 5 ? counts : undefined,
       stepOffset(row.type),
+      row.createdAt,
     ),
   );
   const stepId = (stepNo: number) => {

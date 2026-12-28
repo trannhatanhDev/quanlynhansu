@@ -1,7 +1,9 @@
 import {
+  ALERT_LEVEL_LABELS,
   CASE_STATUS_LABELS,
   REAPPOINT_STEPS,
   formatVietnameseDate,
+  type AlertLevel,
   type ReappointmentRow,
 } from '@qlns/shared';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
@@ -12,6 +14,7 @@ import { api } from '../../api/client';
 import { useCan, usePositions } from '../../api/hooks';
 import { UnitSelect } from '../../components/fields';
 import { DataTable } from '../../components/DataTable';
+import { LEVEL_COLORS } from '../../components/alert-level';
 import { OpenCaseButton } from './OpenCaseButton';
 import { StepNote } from './StepNote';
 
@@ -100,6 +103,16 @@ export function ReappointmentListPage() {
           onChange={(positionId) => setFilter({ positionId })}
           options={positions.map((p) => ({ value: p.id, label: p.name }))}
         />
+        <Select
+          allowClear
+          placeholder="Lọc theo mức cảnh báo"
+          style={{ width: 210 }}
+          value={params.get('level') ?? undefined}
+          onChange={(level) => setFilter({ level })}
+          options={(Object.keys(ALERT_LEVEL_LABELS) as AlertLevel[])
+            .reverse()
+            .map((level) => ({ value: level, label: ALERT_LEVEL_LABELS[level] }))}
+        />
         <DatePicker
           picker="year"
           placeholder="Năm hết nhiệm kỳ"
@@ -142,8 +155,13 @@ export function ReappointmentListPage() {
           {
             title: 'Số ngày còn lại',
             dataIndex: 'daysLeft',
-            render: (days: number) =>
-              days < 0 ? <Tag color="red">Đã hết {-days} ngày</Tag> : days,
+            render: (days: number) => (days < 0 ? `Đã hết ${-days} ngày` : days),
+          },
+          {
+            title: 'Mức cảnh báo',
+            dataIndex: 'level',
+            render: (level: AlertLevel | null) =>
+              level && <Tag color={LEVEL_COLORS[level]}>{ALERT_LEVEL_LABELS[level]}</Tag>,
           },
           {
             title: 'Bước hiện tại',

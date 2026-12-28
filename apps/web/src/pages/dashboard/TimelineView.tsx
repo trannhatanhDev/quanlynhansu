@@ -129,6 +129,9 @@ export function TimelineView({
                 <Typography.Text>
                   {formatVietnameseDate(item.startDate)} – {formatVietnameseDate(item.endDate)}
                   {item.termLabel ? ` (nhiệm kỳ ${item.termLabel})` : ''}
+                  {item.termEndDate
+                    ? `, kết thúc sớm do có quyết định mới (nhiệm kỳ đến ${formatVietnameseDate(item.termEndDate)})`
+                    : ''}
                 </Typography.Text>
                 <Typography.Text type="secondary">
                   Quyết định {[item.decisionNo, item.decisionSymbol].filter(Boolean).join('/')} ngày{' '}

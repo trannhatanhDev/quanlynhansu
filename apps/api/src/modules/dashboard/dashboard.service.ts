@@ -1,4 +1,5 @@
 import {
+  actualEndDate,
   ageGroupLabel,
   ageOn,
   evaluateDeadline,
@@ -15,7 +16,7 @@ import {
 } from '@qlns/shared';
 import type { Prisma, PrismaClient } from '../../generated/prisma/client.js';
 import { AppError } from '../../lib/app-error.js';
-import type { Actor } from '../../lib/context.js';
+import { MAX_ID, type Actor } from '../../lib/context.js';
 import { todayIso, toIso, toIsoOrNull } from '../../lib/date.js';
 import { addMonths } from '../../rules/eligibility.js';
 import { expandUnits } from '../auth/access.js';
@@ -312,12 +313,21 @@ export async function personTimeline(prisma: PrismaClient, actor: Actor, personI
     where: { ownerType: 'APPOINTMENT', ownerId: { in: rows.map((r) => r.id) }, deletedAt: null },
     select: { id: true, ownerId: true, originalName: true },
   });
-  const items: TimelineItem[] = rows.map((a) => ({
+  const terms = rows.map((a) => ({
+    positionId: a.positionId,
+    unitId: a.unitId,
+    status: a.status,
+    startDate: toIso(a.startDate),
+    endDate: toIso(a.endDate),
+  }));
+  const ends = terms.map((t) => actualEndDate(t, terms));
+  const items: TimelineItem[] = rows.map((a, i) => ({
     appointmentId: a.id,
     positionName: a.position.name,
     unitName: a.unit.name,
     startDate: toIso(a.startDate),
-    endDate: toIso(a.endDate),
+    endDate: ends[i]!,
+    termEndDate: ends[i] === toIso(a.endDate) ? null : toIso(a.endDate),
     status: a.status as HeldStatus,
     statusLabel: appointmentStatusLabel({
       ...a,
@@ -350,9 +360,12 @@ export function parseFilters(query: Record<string, unknown>): DashboardFilters {
     year: num(query.year),
   };
   for (const v of Object.values(filters)) {
-    if (v !== undefined && !Number.isInteger(v)) {
+    if (v !== undefined && !(Number.isInteger(v) && v > 0 && v <= MAX_ID)) {
       throw new AppError(400, 'VALIDATION_ERROR', 'Bộ lọc không hợp lệ.');
     }
+  }
+  if (filters.year && (filters.year < 1900 || filters.year > 2200)) {
+    throw new AppError(400, 'VALIDATION_ERROR', 'Năm không hợp lệ.');
   }
   return filters;
 }

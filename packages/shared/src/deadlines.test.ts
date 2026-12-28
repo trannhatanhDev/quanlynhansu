@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
+  actualEndDate,
   ageGroupLabel,
   ageOn,
   alertLevel,
+  alertLevelRange,
   evaluateDeadline,
   subtractWorkingDays,
   validLevels,
@@ -96,5 +98,46 @@ describe('khoảng trống trên timeline', () => {
       item('2025-03-01', '2030-02-28'),
     ]);
     expect(gaps).toEqual([{ from: '2020-01-10', to: '2020-02-29', days: 51 }]);
+  });
+});
+
+describe('khoảng ngày của mức cảnh báo', () => {
+  it('khớp với cách tính mức theo số ngày còn lại, kể cả hai đầu mốc', () => {
+    const today = '2026-12-28';
+    const names = ['OVERDUE', 'URGENT', 'NOTIFY', 'PREPARE'] as const;
+    for (let days = -400; days <= 400; days++) {
+      const end = new Date(Date.parse(today) + days * 86_400_000).toISOString().slice(0, 10);
+      const matched = names.filter((name) => {
+        const { from, to } = alertLevelRange(name, levels, today);
+        return (!from || end >= from) && end <= to;
+      });
+      const expected = alertLevel(days, levels);
+      expect(matched).toEqual(expected ? [expected] : []);
+    }
+  });
+});
+
+describe('ngày thôi giữ trên timeline', () => {
+  const term = (startDate: string, endDate: string, status = 'ENDED', positionId = 1) => ({
+    positionId,
+    unitId: 1,
+    status,
+    startDate,
+    endDate,
+  });
+  it('bổ nhiệm lại trước hạn: lần cũ kết thúc vào ngày bắt đầu lần sau', () => {
+    const old = term('2022-01-10', '2027-02-26');
+    const next = term('2026-12-28', '2031-12-28', 'ACTIVE');
+    expect(actualEndDate(old, [old, next])).toBe('2026-12-28');
+    expect(actualEndDate(next, [old, next])).toBe('2031-12-28');
+  });
+  it('không cắt khi lần sau là chức vụ khác, khi còn khoảng trống hoặc khi vẫn đang giữ', () => {
+    const old = term('2022-01-10', '2027-02-26');
+    expect(actualEndDate(old, [old, term('2026-01-01', '2031-01-01', 'ACTIVE', 2)])).toBe(
+      old.endDate,
+    );
+    expect(actualEndDate(old, [old, term('2027-06-01', '2032-06-01', 'ACTIVE')])).toBe(old.endDate);
+    const held = { ...old, status: 'ACTIVE' };
+    expect(actualEndDate(held, [held, term('2026-01-01', '2031-01-01')])).toBe(old.endDate);
   });
 });

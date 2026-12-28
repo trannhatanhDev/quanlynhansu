@@ -1,7 +1,6 @@
 import {
   ALERT_FLAG_LABELS,
   ALERT_LEVEL_LABELS,
-  type AlertLevel,
   PLANNING_STATUS_LABELS,
   type AlertRow,
   type PlanningSummary,
@@ -42,13 +41,7 @@ import {
 } from './dashboard/Overview';
 import { TimelineView } from './dashboard/TimelineView';
 import { DataTable } from '../components/DataTable';
-
-const LEVEL_COLORS: Record<AlertLevel, string> = {
-  PREPARE: 'blue',
-  NOTIFY: 'gold',
-  URGENT: 'orange',
-  OVERDUE: 'red',
-};
+import { LEVEL_COLORS } from '../components/alert-level';
 
 type CardFilter = KpiFilter;
 

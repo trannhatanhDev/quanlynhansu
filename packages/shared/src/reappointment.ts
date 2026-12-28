@@ -1,5 +1,7 @@
 /** Quy trình bổ nhiệm lại 8 bước (CLAUDE.md mục 4.2). */
 import { z } from 'zod';
+import { formatVietnameseDate } from './dates.js';
+import { ALERT_LEVEL_LABELS, type AlertLevel } from './deadlines.js';
 import { isoDate } from './schemas.js';
 
 export interface StepDefinition {
@@ -187,6 +189,18 @@ export type CompleteCaseInput = z.infer<typeof completeCaseSchema>;
 /** Cảnh báo khi bước chưa có số, ngày phát hành. */
 export const OUTPUT_MISSING_WARNING = 'Chưa ghi số và ngày văn bản đã phát hành.';
 
+/**
+ * Ngày quyết định dễ gõ nhầm năm mà nhiệm kỳ mới tính từ ngày này: ngày ở tương lai hoặc trước
+ * ngày mở quy trình thì cảnh báo, người xử lý xác nhận và ghi lý do.
+ */
+export function decisionDateWarnings(date: string, today: string, openedOn: string): string[] {
+  if (date > today) return ['Ngày quyết định sau ngày hôm nay.'];
+  if (date < openedOn) {
+    return [`Ngày quyết định trước ngày mở quy trình (${formatVietnameseDate(openedOn)}).`];
+  }
+  return [];
+}
+
 export const reasonSchema = z.object({ reason });
 export const stopCaseSchema = z.object({ mode: z.enum(['SUSPEND', 'TERMINATE']), reason });
 export const openCaseSchema = z.object({ note: z.string().trim().max(2000).default('') });
@@ -233,6 +247,8 @@ export const reappointmentQuerySchema = z.object({
   q: z.string().trim().max(191).optional(),
   unitId: z.coerce.number().int().positive().optional(),
   positionId: z.coerce.number().int().positive().optional(),
+  /** Mức cảnh báo theo số ngày còn lại của nhiệm kỳ. */
+  level: z.enum(Object.keys(ALERT_LEVEL_LABELS) as [AlertLevel, ...AlertLevel[]]).optional(),
   /** Năm hết nhiệm kỳ. */
   year: z.coerce.number().int().min(1900).max(2200).optional(),
   page: z.coerce.number().int().min(1).default(1),
@@ -249,6 +265,8 @@ export interface ReappointmentRow {
   unitName: string;
   endDate: string;
   daysLeft: number;
+  /** null khi còn xa ngày hết nhiệm kỳ. */
+  level: AlertLevel | null;
   caseStatus: CaseStatusCode | null;
   currentStep: number | null;
   /** Tình trạng của bước hiện tại; null khi chưa mở quy trình. */

@@ -51,6 +51,25 @@ export function alertLevel(daysLeft: number, levels: AlertLevelsDays): AlertLeve
   return null;
 }
 
+/** Khoảng ngày hết nhiệm kỳ ứng với một mức cảnh báo; khớp với `alertLevel`. */
+export function alertLevelRange(
+  level: AlertLevel,
+  levels: AlertLevelsDays,
+  today: string,
+): { from: string | null; to: string } {
+  const range = (min: number, max: number) => ({ from: shift(today, min), to: shift(today, max) });
+  switch (level) {
+    case 'OVERDUE':
+      return { from: null, to: shift(today, -1) };
+    case 'URGENT':
+      return range(0, levels.urgent);
+    case 'NOTIFY':
+      return range(levels.urgent + 1, levels.notify);
+    case 'PREPARE':
+      return range(levels.notify + 1, levels.prepare);
+  }
+}
+
 export const isWorkingDay = (iso: string, holidays: readonly string[] = []) => {
   const day = new Date(`${iso}T00:00:00Z`).getUTCDay();
   return day !== 0 && day !== 6 && !holidays.includes(iso);
@@ -191,7 +210,10 @@ export interface TimelineItem {
   positionName: string;
   unitName: string;
   startDate: string;
+  /** Ngày thôi giữ: lần đã kết thúc có quyết định sau thì là ngày bắt đầu của lần sau. */
   endDate: string;
+  /** Ngày hết nhiệm kỳ theo quyết định, chỉ có khi kết thúc sớm hơn ngày này. */
+  termEndDate: string | null;
   /** Đang giữ hoặc đã kết thúc. */
   status: 'ACTIVE' | 'ENDED';
   statusLabel: string;
@@ -203,7 +225,6 @@ export interface TimelineItem {
   /** Quy trình bổ nhiệm lại đang mở của lần bổ nhiệm này. */
   caseStatus: string | null;
   currentStep: number | null;
-  /** Thời điểm kết thúc thực tế: lần đã kết thúc có lần sau thì kết thúc ngày bắt đầu lần sau. */
   files: { id: number; originalName: string }[];
 }
 
@@ -211,6 +232,30 @@ export interface TimelineGap {
   from: string;
   to: string;
   days: number;
+}
+
+/**
+ * Ngày thôi giữ thực tế: lần đã kết thúc mà cùng chức vụ, đơn vị có quyết định mới trước ngày hết
+ * nhiệm kỳ thì thôi giữ từ ngày bắt đầu của lần sau. Chỉ để hiển thị, không đổi ngày đã lưu.
+ */
+export function actualEndDate<
+  T extends {
+    positionId: number;
+    unitId: number;
+    status: string;
+    startDate: string;
+    endDate: string;
+  },
+>(item: T, all: readonly T[]): string {
+  if (item.status !== 'ENDED') return item.endDate;
+  return all
+    .filter(
+      (o) =>
+        o.positionId === item.positionId &&
+        o.unitId === item.unitId &&
+        o.startDate > item.startDate,
+    )
+    .reduce((end, o) => (o.startDate < end ? o.startDate : end), item.endDate);
 }
 
 /**

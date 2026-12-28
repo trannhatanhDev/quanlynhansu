@@ -1005,8 +1005,9 @@ function DecisionModal({
             <HoldingPicker holdings={detail.holdings} value={endIds} onChange={setEndIds} />
           ) : (
             <Typography.Paragraph>
-              Hoàn thành bước này sẽ <b>kết thúc lần bổ nhiệm hiện tại</b> (đến{' '}
-              {formatVietnameseDate(detail.endDate)}) và <b>tạo lần bổ nhiệm mới</b> trong lịch sử:
+              Hoàn thành bước này sẽ <b>kết thúc lần bổ nhiệm hiện tại</b> (nhiệm kỳ đến{' '}
+              {formatVietnameseDate(detail.endDate)}) từ ngày quyết định và{' '}
+              <b>tạo lần bổ nhiệm mới</b> trong lịch sử:
             </Typography.Paragraph>
           )}
           <Descriptions

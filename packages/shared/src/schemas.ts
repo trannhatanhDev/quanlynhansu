@@ -102,7 +102,11 @@ export const APPOINTMENT_STATUS_DETAIL_LABELS = {
 } as const;
 
 /** Ngày hôm nay theo giờ Việt Nam (UTC+7), dạng YYYY-MM-DD. */
-const vietnamToday = () => new Date(Date.now() + 7 * 3_600_000).toISOString().slice(0, 10);
+export const vietnamToday = () => vietnamDate(new Date());
+
+/** Ngày theo giờ Việt Nam của một thời điểm, dạng YYYY-MM-DD. */
+export const vietnamDate = (at: Date) =>
+  new Date(at.getTime() + 7 * 3_600_000).toISOString().slice(0, 10);
 
 /**
  * Trạng thái hiển thị. Đang giữ mà chưa ghi mô tả: đã quá hạn nhiệm kỳ (chưa có quyết định mới)

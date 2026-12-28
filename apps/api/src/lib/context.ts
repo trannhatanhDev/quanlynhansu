@@ -53,9 +53,12 @@ export function inScope(actor: Actor, unitId: number | null | undefined): boolea
   return unitId != null && actor.unitScope.has(unitId);
 }
 
+/** Giá trị lớn nhất của cột INT dùng làm khoá. */
+export const MAX_ID = 2_147_483_647;
+
 export function idParam(value: unknown): number {
   const id = Number(value);
-  if (!Number.isInteger(id) || id <= 0) {
+  if (!Number.isInteger(id) || id <= 0 || id > MAX_ID) {
     throw new AppError(404, 'NOT_FOUND', 'Không tìm thấy dữ liệu.');
   }
   return id;

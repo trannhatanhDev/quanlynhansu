@@ -126,3 +126,24 @@ describe('máy trạng thái', () => {
     expect(() => planReopen('IN_PROGRESS', steps, 3)).toThrow(/chưa hoàn thành/);
   });
 });
+
+describe('bước Quyết định: ngày quyết định gõ nhầm', () => {
+  const warningsFor = (date: string) => {
+    const steps = make(Array.from({ length: 7 }, () => 'COMPLETED' as const));
+    const decision = {
+      ...steps[7]!,
+      output: { number: '9', symbol: 'QĐ', date },
+      dates: { today: '2026-12-28', openedOn: '2026-10-01' },
+    };
+    return completionWarnings(decision, steps);
+  };
+  it('trong khoảng từ ngày mở quy trình đến hôm nay thì không cảnh báo', () => {
+    expect(warningsFor('2026-10-01')).toEqual([]);
+    expect(warningsFor('2026-12-28')).toEqual([]);
+  });
+  it('sau hôm nay hoặc trước ngày mở quy trình thì cảnh báo', () => {
+    expect(warningsFor('2026-12-29')).toEqual([expect.stringContaining('sau ngày hôm nay')]);
+    expect(warningsFor('2026-09-30')).toEqual([expect.stringContaining('01/10/2026')]);
+    expect(warningsFor('2024-12-28')).toHaveLength(1);
+  });
+});
