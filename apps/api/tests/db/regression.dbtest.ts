@@ -9,8 +9,9 @@ import { join } from 'node:path';
 import argon2 from 'argon2';
 import ExcelJS from 'exceljs';
 import request from 'supertest';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../../src/app.js';
+import type { AppContext } from '../../src/lib/context.js';
 import { createPrismaClient } from '../../src/lib/prisma.js';
 import type { MailMessage } from '../../src/mailer/mailer.js';
 import { processQueue } from '../../src/mailer/queue.js';
@@ -27,6 +28,7 @@ const mailer = { send: async (m: MailMessage) => void sent.push(m) };
 
 type Agent = ReturnType<typeof request.agent>;
 let app: ReturnType<typeof createApp>;
+let context: AppContext;
 let storageDir: string;
 let documentServer: Server;
 let editedFile: Buffer = Buffer.alloc(0);
@@ -156,20 +158,14 @@ beforeAll(async () => {
   await new Promise<void>((done) => documentServer.listen(0, '127.0.0.1', done));
   const { port } = documentServer.address() as { port: number };
   storageDir = await mkdtemp(join(tmpdir(), 'qlns-regression-'));
-  app = createApp({
-    pingDatabase: async () => {},
-    context: {
-      prisma,
-      storageDir,
-      cookieSecure: false,
-      mailer,
-      editor: {
-        baseUrl: 'http://web',
-        internalUrl: `http://127.0.0.1:${port}`,
-        jwtSecret: SECRET,
-      },
-    },
-  });
+  context = {
+    prisma,
+    storageDir,
+    cookieSecure: false,
+    mailer,
+    editor: { baseUrl: 'http://web', internalUrl: `http://127.0.0.1:${port}`, jwtSecret: SECRET },
+  };
+  app = createApp({ pingDatabase: async () => {}, context });
   const addUnit = async (name: string, parentId: number | null = null) =>
     (await prisma.unit.create({ data: { name, shortName: name, parentId } })).id;
   unit.school = await addUnit('TRUONG');
@@ -324,8 +320,32 @@ describe('soạn thảo văn bản khi bước đã khóa', () => {
         .post(`/api/reappointments/cases/${caseId}/steps/1/complete`)
         .send({ confirm: true, note: 'thử' })
         .expect(204);
-    return { documentId, save, content, finishStep };
+    return { documentId, save, content, finishStep, key: session.body.config.document.key };
   }
+
+  it('API khởi động lại khi đang soạn: bản sửa vẫn lưu được, người mở sau vào đúng phiên', async () => {
+    const { documentId, save, content, key } = await openEditor();
+    const running = app;
+    // Nạp lại toàn bộ mã nguồn để mọi biến trong bộ nhớ trở về ban đầu, như tiến trình mới.
+    vi.resetModules();
+    const fresh = await import('../../src/app.js');
+    app = fresh.createApp({ pingDatabase: async () => {}, context });
+    try {
+      const agent = await login('chuyenvien');
+      const again = await agent.post(`/api/documents/${documentId}/edit-session`).expect(200);
+      expect(again.body.config.document.key).toBe(key);
+      onForceSave = () => save('Bấm Lưu sau khi khởi động lại', 6);
+      await agent.post(`/api/documents/${documentId}/force-save`).expect(204);
+      expect(await content()).toBe('Bấm Lưu sau khi khởi động lại');
+      expect(await save('Đóng sau khi khởi động lại')).toEqual({ error: 0 });
+      expect(await content()).toBe('Đóng sau khi khởi động lại');
+      const next = await agent.post(`/api/documents/${documentId}/edit-session`).expect(200);
+      expect(next.body.config.document.key).not.toBe(key);
+    } finally {
+      onForceSave = async () => undefined;
+      app = running;
+    }
+  });
 
   it('hoàn thành bước: ghi nốt bản đang mở, sau đó mọi bản sửa bị từ chối và có nhật ký', async () => {
     const { documentId, save, content, finishStep } = await openEditor();
@@ -669,5 +689,272 @@ describe('số liệu phiếu và kết luận', () => {
     const saved = await prisma.vote.findFirstOrThrow({ where: { meetingId } });
     expect(saved.conclusionNote).toBeNull();
     expect(await warnings()).not.toMatch(/khác với tỷ lệ/);
+  });
+});
+
+describe('quy hoạch', () => {
+  let termId: number;
+  beforeAll(async () => {
+    const term = { name: '2025-2030', fromYear: 2025, toYear: 2030, active: true };
+    termId = (await admin.post('/api/planning-terms').send(term).expect(201)).body.id;
+  });
+
+  it('người kế cận công tác ngoài phạm vi: không báo thiếu, chỉ cho biết số lượng', async () => {
+    const position = await prisma.position.create({ data: { code: 'PK', name: 'Phó khoa' } });
+    await addPerson({ positionId: position.id, endDate: day(900) });
+    const successor = await addPerson(null, { unitId: unit.office, fullName: 'Kế Cận Ở Phòng' });
+    const lead = await addUser('ldkhoaqh', 'MANAGER', [unit.faculty]);
+    const agent = await login('ldkhoaqh');
+    const rowSeenBy = async (viewer: Agent) => {
+      const res = await viewer
+        .get(`/api/plannings/by-position?termId=${termId}&positionId=${position.id}`)
+        .expect(200);
+      expect(res.body).toHaveLength(1);
+      return res.body[0];
+    };
+    expect(await rowSeenBy(agent)).toMatchObject({ gap: true, hiddenSuccessors: 0 });
+
+    const planning = await prisma.planning.create({
+      data: { personId: successor.id, positionId: position.id, unitId: unit.faculty, termId },
+    });
+    const seen = await rowSeenBy(agent);
+    expect(seen).toMatchObject({ gap: false, hiddenSuccessors: 1, successors: [] });
+    expect(JSON.stringify(seen)).not.toContain('Kế Cận');
+    expect(await rowSeenBy(admin)).toMatchObject({ gap: false, hiddenSuccessors: 0 });
+    await runAlertJob(prisma);
+    const gapNotice = { userId: lead, dedupeKey: { contains: `:${position.id}:` } };
+    expect(await prisma.notification.count({ where: gapNotice })).toBe(0);
+
+    // Đưa ra khỏi quy hoạch thì lại thiếu, dù người xem không thấy hồ sơ đó.
+    await prisma.planning.update({ where: { id: planning.id }, data: { status: 'REMOVED' } });
+    expect(await rowSeenBy(agent)).toMatchObject({ gap: true, hiddenSuccessors: 0 });
+  });
+
+  it('nhập Excel 1.500 dòng; dòng trùng, ngoài phạm vi, ngừng sử dụng báo lỗi riêng', async () => {
+    const ids = Array.from({ length: 1500 }, nextNationalId);
+    const [outside, stopped] = [nextNationalId(), nextNationalId()];
+    const data = ids.map((nationalId) => ({ nationalId, fullName: 'Người', unitId: unit.faculty }));
+    await prisma.person.createMany({
+      data: [
+        ...data,
+        { nationalId: outside, fullName: 'Ngoài', unitId: unit.outside },
+        { nationalId: stopped, fullName: 'Dừng', unitId: unit.faculty, deactivatedAt: new Date() },
+      ],
+    });
+    await addUser('cvquyhoach', 'SPECIALIST', [unit.school]);
+    const user = await prisma.user.findUniqueOrThrow({ where: { username: 'cvquyhoach' } });
+    for (const action of ['view', 'write']) {
+      const permission = await prisma.permission.findFirstOrThrow({
+        where: { resource: 'planning', action },
+      });
+      await prisma.userPermission.create({
+        data: { userId: user.id, permissionId: permission.id, allow: true },
+      });
+    }
+    const agent = await login('cvquyhoach');
+    const book = new ExcelJS.Workbook();
+    const sheet = book.addWorksheet('Quy hoạch');
+    sheet.addRow(['CCCD', 'Chức vụ', 'Đơn vị', 'Nhiệm kỳ']);
+    for (const id of [...ids, ids[0], outside, stopped]) {
+      sheet.addRow([id, 'TK', 'KHOA', '2025-2030']);
+    }
+    const file = Buffer.from(await book.xlsx.writeBuffer());
+    const send = async (commit: boolean) =>
+      (
+        await agent
+          .post(`/api/plannings/import?commit=${commit}`)
+          .attach('files', file, 'quy-hoach.xlsx')
+          .expect(200)
+      ).body;
+    const count = () => prisma.planning.count({ where: { termId, person: { fullName: 'Người' } } });
+
+    const preview = await send(false);
+    expect(preview).toMatchObject({ created: 1500, failed: 3 });
+    expect(preview.rows.slice(-3).map((r: { messages: string[] }) => r.messages[0])).toEqual([
+      expect.stringContaining('Đã có quy hoạch'),
+      expect.stringContaining('Không tìm thấy'),
+      expect.stringContaining('ngừng sử dụng'),
+    ]);
+    expect(await count()).toBe(0);
+    expect(await send(true)).toMatchObject({ created: 1500, failed: 3 });
+    expect(await count()).toBe(1500);
+    expect(await send(true)).toMatchObject({ created: 0, failed: 1503 });
+  });
+});
+
+describe('ngày tháng của lần bổ nhiệm và quyết định', () => {
+  it('dời ngày hết nhiệm kỳ khi quy trình đang mở: hạn bước 1 dời theo', async () => {
+    const person = await addPerson({ endDate: day(60) });
+    const caseId = await openCase(person.appointmentId);
+    const due = async () => (await caseOf(caseId)).notifyDue!.toISOString().slice(0, 10);
+    expect(await due()).toBe(day(-30));
+    await specialist
+      .put(`/api/persons/${person.id}/appointments/${person.appointmentId}`)
+      .send(appointment({ endDate: day(400) }))
+      .expect(200);
+    expect(await due()).toBe(day(310));
+  });
+
+  it('chức vụ ngừng dùng giữa chừng: vẫn hoàn thành được, nhưng không thêm tay được', async () => {
+    const old = await prisma.position.create({ data: { code: 'CU', name: 'Chức vụ cũ' } });
+    const person = await addPerson({ positionId: old.id });
+    const caseId = await openCase(person.appointmentId);
+    await prisma.position.update({ where: { id: old.id }, data: { active: false } });
+    await complete(caseId).expect(204);
+    expect(await statuses(person.id)).toEqual(['ENDED', 'ACTIVE']);
+    await specialist
+      .post(`/api/persons/${(await addPerson()).id}/appointments`)
+      .send(appointment({ positionId: old.id }))
+      .expect(400);
+  });
+
+  it('timeline: bổ nhiệm lại trước hạn không chồng nhiệm kỳ, mở lại thì về như cũ', async () => {
+    const person = await addPerson({ endDate: day(60) });
+    const caseId = await openCase(person.appointmentId);
+    const timeline = async () =>
+      (await specialist.get(`/api/dashboard/timeline/${person.id}`).expect(200)).body.items.map(
+        (i: { endDate: string; termEndDate: string | null }) => [i.endDate, i.termEndDate],
+      );
+    await complete(caseId).expect(204);
+    expect(await timeline()).toEqual([
+      [day(0), day(60)],
+      [day(1800), null],
+    ]);
+    // Ngày hết nhiệm kỳ theo quyết định cũ vẫn được giữ trong hồ sơ.
+    const stored = await prisma.appointment.findUniqueOrThrow({
+      where: { id: person.appointmentId },
+    });
+    expect(stored.endDate.toISOString().slice(0, 10)).toBe(day(60));
+    await reopenDecision(caseId).expect(204);
+    expect(await timeline()).toEqual([[day(60), null]]);
+  });
+
+  it('ngày quyết định trước ngày mở quy trình hoặc ở tương lai: phải xác nhận, ghi lý do', async () => {
+    const person = await addPerson();
+    const caseId = await openCase(person.appointmentId);
+    await prisma.caseStep.updateMany({
+      where: { caseId, stepNo: { lt: 8 } },
+      data: { status: 'COMPLETED' },
+    });
+    for (const [date, message] of [
+      [day(-730), /trước ngày mở quy trình/],
+      [day(1), /sau ngày hôm nay/],
+    ] as const) {
+      const refused = await complete(caseId, { date, note: '' }).expect(409);
+      expect(refused.body.error.code).toBe('NEEDS_CONFIRMATION');
+      expect(refused.body.error.message).toMatch(message);
+    }
+    expect(await statuses(person.id)).toEqual(['ACTIVE']);
+    await complete(caseId, { date: day(-730), note: 'Nhập lại quyết định cũ' }).expect(204);
+  });
+});
+
+describe('danh sách bổ nhiệm lại', () => {
+  it('lọc theo mức cảnh báo đúng ở các mốc 90, 120, 180 ngày, kết hợp với năm', async () => {
+    const position = await prisma.position.create({ data: { code: 'LOC', name: 'Để lọc' } });
+    for (const offset of [-1, 0, 90, 91, 120, 121, 180, 181]) {
+      await addPerson({ positionId: position.id, endDate: day(offset) });
+    }
+    const list = async (query: string) =>
+      (
+        await specialist.get(`/api/reappointments?positionId=${position.id}&${query}`).expect(200)
+      ).body.items.map((r: { daysLeft: number; level: string | null }) => [r.daysLeft, r.level]);
+    const of = (level: string, days: number[]) => days.map((d) => [d, level]);
+    expect(await list('level=OVERDUE')).toEqual(of('OVERDUE', [-1]));
+    expect(await list('level=URGENT')).toEqual(of('URGENT', [0, 90]));
+    expect(await list('level=NOTIFY')).toEqual(of('NOTIFY', [91, 120]));
+    expect(await list('level=PREPARE')).toEqual(of('PREPARE', [121, 180]));
+    expect(await list('')).toHaveLength(8);
+    expect(await list('level=PREPARE&year=1999')).toEqual([]);
+    await specialist.get('/api/reappointments?level=SAI').expect(400);
+  });
+});
+
+describe('mã lỗi khi dữ liệu gửi lên sai', () => {
+  it('trùng mã khi gửi cùng lúc, nội dung quá lớn, năm vô lý: không báo lỗi hệ thống', async () => {
+    const body = { code: 'TRUNG', name: 'Trùng mã' };
+    const results = await Promise.all(
+      Array.from({ length: 5 }, () => admin.post('/api/positions').send(body)),
+    );
+    expect(results.map((r) => r.status).sort()).toEqual([201, 409, 409, 409, 409]);
+    const large = { code: 'TO', name: 'x'.repeat(1_100_000) };
+    await admin.post('/api/positions').send(large).expect(413);
+    for (const query of ['year=99999', 'year=-5', 'unitId=99999999999', 'positionId=abc']) {
+      await admin.get(`/api/dashboard/overview?${query}`).expect(400);
+    }
+    await admin.get('/api/persons/99999999999').expect(404);
+    const person = { nationalId: nextNationalId(), fullName: 'Người', unitId: 99999999999 };
+    const res = await admin.post('/api/persons').send({ person, appointment: null });
+    expect(res.status).toBe(400);
+  });
+});
+
+describe('gửi email báo cáo', () => {
+  it('ba yêu cầu cùng lúc chỉ gửi một thư', async () => {
+    const recipientId = await addUser('ldnhanthu', 'MANAGER', [unit.faculty]);
+    await addUser('cvguithu', 'SPECIALIST', [unit.school]);
+    const sender = await login('cvguithu');
+    const results = await Promise.all(
+      Array.from({ length: 3 }, () =>
+        sender.post('/api/email-reports').send({ recipientIds: [recipientId], note: '' }),
+      ),
+    );
+    expect(results.map((r) => r.status).sort()).toEqual([201, 409, 409]);
+    expect(await prisma.emailLog.count({ where: { sender: { username: 'cvguithu' } } })).toBe(1);
+  });
+});
+
+describe('đăng nhập sai nhiều lần', () => {
+  // nginx thêm địa chỉ nó thấy vào cuối; phần đứng trước do người gửi tự khai.
+  const attempt = (username: string, password: string, ip: string) =>
+    request(app)
+      .post('/api/auth/login')
+      .set('X-Requested-With', 'qlns')
+      .set('X-Forwarded-For', ip)
+      .send({ username, password });
+
+  it('chỉ khoá máy gõ sai, chủ tài khoản ở máy khác vẫn vào được', async () => {
+    const id = await addUser('bi.pha', 'SPECIALIST', [unit.school]);
+    for (let i = 0; i < 5; i++) {
+      await attempt('bi.pha', 'sai', `1.2.3.${i}, 203.0.113.9`).expect(401);
+    }
+    // Khai địa chỉ giả trong X-Forwarded-For không thoát được khoá.
+    await attempt('bi.pha', PASSWORD, '9.9.9.9, 203.0.113.9').expect(429);
+    await attempt('bi.pha', PASSWORD, '198.51.100.7').expect(204);
+    const locked = async () =>
+      (await admin.get('/api/users').expect(200)).body.find((u: { id: number }) => u.id === id)
+        .locked;
+    expect(await locked()).toBe(true);
+    await admin
+      .post(`/api/users/${id}/reset-password`)
+      .send({ password: 'MatKhauKhac123' })
+      .expect(204);
+    expect(await locked()).toBe(false);
+    await attempt('bi.pha', 'MatKhauKhac123', '203.0.113.9').expect(204);
+  });
+
+  it('gửi dồn không vượt giới hạn; tài khoản không tồn tại cũng bị giới hạn như nhau', async () => {
+    await addUser('bi.don', 'SPECIALIST', [unit.school]);
+    for (const username of ['bi.don', 'khong.co']) {
+      const results = await Promise.all(
+        Array.from({ length: 12 }, () => attempt(username, 'sai', '203.0.113.50')),
+      );
+      const counted = results.filter((r) => r.status === 401).length;
+      expect(counted).toBe(5);
+      expect(results.filter((r) => r.status === 429)).toHaveLength(7);
+    }
+  });
+
+  it('hết thời gian chờ thì thử lại được từ đầu', async () => {
+    await addUser('cho.lai', 'SPECIALIST', [unit.school]);
+    const ip = '203.0.113.60';
+    for (let i = 0; i < 6; i++) await attempt('cho.lai', 'sai', ip);
+    await attempt('cho.lai', PASSWORD, ip).expect(429);
+    await prisma.loginAttempt.updateMany({
+      where: { username: 'cho.lai' },
+      data: { countedAt: new Date(Date.now() - 15 * 60_000 - 1000) },
+    });
+    await attempt('cho.lai', 'sai', ip).expect(401);
+    await attempt('cho.lai', PASSWORD, ip).expect(204);
   });
 });

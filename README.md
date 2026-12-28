@@ -46,7 +46,7 @@ API tự áp dụng migration khi khởi động. Seed chạy từ máy chủ b�
 | `admin`                                                     | `SEED_ADMIN_PASSWORD` |
 | `truongphong`, `chuyenvien` (chỉ khi `SEED_DEMO_DATA=true`) | `SEED_USER_PASSWORD`  |
 
-Mọi tài khoản phải đổi mật khẩu ở lần đăng nhập đầu. Sai mật khẩu 5 lần thì khoá 15 phút.
+Mọi tài khoản phải đổi mật khẩu ở lần đăng nhập đầu. Sai mật khẩu 5 lần từ một địa chỉ IP thì tài khoản đó bị chặn 15 phút ở địa chỉ ấy; nơi khác vẫn đăng nhập được.
 Lãnh đạo, Chuyên viên chỉ thấy hồ sơ thuộc đơn vị phụ trách (gồm đơn vị con).
 
 Môi trường thật: đặt `SEED_DEMO_DATA=false`.

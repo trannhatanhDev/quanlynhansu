@@ -82,6 +82,7 @@ Quy tắc chung:
 - Dữ liệu đã nhập (số, ngày văn bản đến/đi) tự đưa sang văn bản bước sau, không nhập lại.
 - Tick Hoàn thành bước 8 (bắt buộc đã nhập số, ngày quyết định) → tự tạo bản ghi bổ nhiệm mới trong lịch sử, cập nhật ngày hết nhiệm kỳ. Còn bước 1–7 chưa hoàn thành thì cảnh báo, ghi lý do; có bước ghi "không đồng ý" thì chặn. Sau khi đóng quy trình vẫn bổ sung được các bước còn thiếu và minh chứng.
   - Ngày bắt đầu nhiệm kỳ mới lấy theo **ngày quyết định**; ở bước 8 nhập thời hạn (mặc định 5 năm), ngày hết nhiệm kỳ (gợi ý = ngày quyết định + thời hạn), nhiệm kỳ (ví dụ 2027-2032). Giữ cờ kiêm nhiệm của lần cũ.
+  - Ngày quyết định ở tương lai hoặc trước ngày mở quy trình: cảnh báo, phải xác nhận và ghi lý do (dễ gõ nhầm năm). Chức vụ ngừng dùng giữa chừng vẫn hoàn thành được quy trình đã mở. Dời ngày hết nhiệm kỳ khi quy trình đang mở thì hạn bước 1 dời theo.
   - Trước khi hoàn thành có **hộp thoại xác nhận** nêu rõ lần bổ nhiệm sẽ kết thúc và lần mới sẽ tạo. Lần cũ chuyển "đã kết thúc", quy trình đóng ("hoàn thành").
   - Nút **"Tạm dừng / Hoàn thành"** có lựa chọn "Hoàn thành hồ sơ" (quyền xử lý): bắt buộc nhập số, ngày quyết định, thời hạn, ngày hết nhiệm kỳ rồi hoàn thành bước 8 theo đúng các quy tắc trên. Hồ sơ đang tạm dừng phải mở tiếp trước.
   - Chỉ **ADMIN** mở lại bước 8 đã hoàn thành; việc này hoàn tác lần bổ nhiệm vừa tạo (xoá mềm), khôi phục lần cũ (kể cả trạng thái đã chọn tay) và mở lại quy trình. Bị chặn khi lần vừa tạo đã kết thúc, đã có quyết định sau hoặc đang có quy trình bổ nhiệm lại.
@@ -131,6 +132,7 @@ Tham chiếu Nghị định 259/2026/NĐ-CP, Điều 34–40 (viên chức quả
 - Chọn một người, xem các giai đoạn bổ nhiệm, bổ nhiệm lại, giữ chức vụ theo trục thời gian.
 - Mỗi mốc: chức vụ, đơn vị, từ ngày, đến ngày, số và ngày quyết định, file minh chứng.
 - Phân biệt: đã kết thúc, đang giữ, đang làm quy trình; thể hiện chức vụ kiêm nhiệm và khoảng trống.
+- Bổ nhiệm lại trước hạn: timeline hiện lần cũ kết thúc vào ngày bắt đầu lần mới, kèm ghi chú ngày hết nhiệm kỳ theo quyết định cũ; ngày đã lưu trong hồ sơ không đổi.
 - Cho nhập bổ sung lịch sử trước khi dùng app.
 
 **D. Quy hoạch chức vụ theo nhiệm kỳ**
@@ -138,7 +140,7 @@ Tham chiếu Nghị định 259/2026/NĐ-CP, Điều 34–40 (viên chức quả
 - Mỗi bản ghi: người, chức vụ quy hoạch (chọn từ danh mục), đơn vị, nhiệm kỳ, số và ngày quyết định phê duyệt, trạng thái (đang quy hoạch, bổ sung, đưa ra khỏi quy hoạch, đã bổ nhiệm), file minh chứng. Nhập tay hoặc từ Excel.
 - Xem theo chức vụ (ai được quy hoạch) và theo người (quy hoạch chức vụ nào); chỉ rõ chức vụ chưa có người kế cận.
 - Hiển thị cả trên timeline cá nhân.
-- Triển khai P6b: menu **Quy hoạch** (quyền xem quy hoạch) có hai cách xem: theo chức vụ (người đang giữ, người kế cận) và theo người. **Chưa có người kế cận** = chức vụ (theo đơn vị) đang có người giữ nhưng số người ở trạng thái đang quy hoạch hoặc bổ sung trong nhiệm kỳ đang xem ít hơn mức tối thiểu (cấu hình `planning.min_successors`, mặc định 1): hiện cảnh báo trên màn hình, thẻ ở dashboard và thông báo cho người có quyền xem quy hoạch. Mỗi bản ghi có file minh chứng, nhập từ Excel (xem trước báo lỗi từng dòng), xuất Excel. Cùng người, chức vụ, đơn vị, nhiệm kỳ chỉ một bản ghi. Khi người được quy hoạch đã giữ đúng chức vụ, hệ thống chỉ **gợi ý** chuyển sang "Đã bổ nhiệm". Mọi thao tác xem danh sách, xuất, nhập, đổi trạng thái đều ghi nhật ký.
+- Triển khai P6b: menu **Quy hoạch** (quyền xem quy hoạch) có hai cách xem: theo chức vụ (người đang giữ, người kế cận) và theo người. **Chưa có người kế cận** = chức vụ (theo đơn vị) đang có người giữ nhưng số người ở trạng thái đang quy hoạch hoặc bổ sung trong nhiệm kỳ đang xem ít hơn mức tối thiểu (cấu hình `planning.min_successors`, mặc định 1): đếm người kế cận trên toàn trường, người ngoài phạm vi của người xem chỉ hiện số lượng, không nêu tên; hiện cảnh báo trên màn hình, thẻ ở dashboard và thông báo cho người có quyền xem quy hoạch. Mỗi bản ghi có file minh chứng, nhập từ Excel (xem trước báo lỗi từng dòng), xuất Excel. Cùng người, chức vụ, đơn vị, nhiệm kỳ chỉ một bản ghi. Khi người được quy hoạch đã giữ đúng chức vụ, hệ thống chỉ **gợi ý** chuyển sang "Đã bổ nhiệm". Mọi thao tác xem danh sách, xuất, nhập, đổi trạng thái đều ghi nhật ký.
 
 Mọi mục lọc được theo đơn vị, chức vụ, năm/nhiệm kỳ; bấm số liệu mở danh sách; xuất Excel.
 
@@ -153,7 +155,7 @@ Mọi mục lọc được theo đơn vị, chức vụ, năm/nhiệm kỳ; bấ
 - Gửi qua hàng đợi, thử lại khi lỗi; hiển thị trạng thái đã gửi/thất bại. "Đã gửi" nghĩa là máy chủ thư đã nhận.
 - Chặn bấm đúp và gửi lặp trong 5 phút (cấu hình được). Lưu lịch sử: người gửi, người nhận, thời điểm, bản chụp số liệu, kết quả.
 - Triển khai: SMTP (`SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD`, `MAIL_FROM`, `APP_URL` trong `.env`; bỏ trống `SMTP_HOST` thì nút gửi báo "chưa cấu hình"). Hàng đợi quét mỗi phút, thử tối đa 3 lần (chờ 2 rồi 10 phút). Nút "Lịch sử gửi email" ở Dashboard; nút "Gửi thử cho tôi" ở Quản trị → Cấu hình. Nội dung gồm số liệu tổng quan, tiến độ theo bước và bảng hồ sơ cần cảnh báo (chưa có mục "bước vừa hoàn thành, ai tick").
-- Soạn thảo Word ngay trên web: nút "Soạn thảo" ở bảng văn bản mở file .docx trong khung ONLYOFFICE Document Server (container `onlyoffice`, chỉ truy cập qua nginx của web ở `/onlyoffice/`). `POST /api/documents/:id/edit-session` (cần quyền sửa hồ sơ, bước chưa khóa) trả cấu hình ký JWT; Document Server lấy file và gửi bản đã sửa về `/editor/files/:id/{contents,callback}` bằng mã truy cập ngắn hạn (8 giờ, gắn một văn bản, một người dùng) và callback ký JWT bằng `ONLYOFFICE_JWT_SECRET` (đặt trong `.env`, bỏ trống thì tắt tính năng). Nút Lưu gọi `POST /api/documents/:id/force-save` (lệnh forcesave, chờ callback status 6); đóng trình soạn thảo thì Document Server gửi status 2. Mỗi lần lưu ghi đè file, xoá PDF/A cũ; "Lưu và xuất PDF/A" lưu rồi chuyển lại PDF/A bằng LibreOffice. Ghi nhật ký mở, sửa. Mỗi lần ghi đều kiểm tra lại quyền và bước chưa khóa (bị từ chối thì ghi nhật ký `edit_rejected`); trước khi hoàn thành bước, hệ thống tự lưu các văn bản của bước còn đang mở. Khoảng 1–2 GB RAM (đo thực tế ~0,9–1 GB). Mã: `modules/documents/editor.ts`, `pages/persons/DocumentEditor.tsx`.
+- Soạn thảo Word ngay trên web: nút "Soạn thảo" ở bảng văn bản mở file .docx trong khung ONLYOFFICE Document Server (container `onlyoffice`, chỉ truy cập qua nginx của web ở `/onlyoffice/`). `POST /api/documents/:id/edit-session` (cần quyền sửa hồ sơ, bước chưa khóa) trả cấu hình ký JWT; Document Server lấy file và gửi bản đã sửa về `/editor/files/:id/{contents,callback}` bằng mã truy cập ngắn hạn (8 giờ, gắn một văn bản, một người dùng) và callback ký JWT bằng `ONLYOFFICE_JWT_SECRET` (đặt trong `.env`, bỏ trống thì tắt tính năng). Nút Lưu gọi `POST /api/documents/:id/force-save` (lệnh forcesave, chờ callback status 6); đóng trình soạn thảo thì Document Server gửi status 2. Mỗi lần lưu ghi đè file, xoá PDF/A cũ; "Lưu và xuất PDF/A" lưu rồi chuyển lại PDF/A bằng LibreOffice. Ghi nhật ký mở, sửa. Khóa phiên đang mở lưu ở `documents.editor_key`, khởi động lại API không làm mất bản đang sửa. Mỗi lần ghi đều kiểm tra lại quyền và bước chưa khóa (bị từ chối thì ghi nhật ký `edit_rejected`); trước khi hoàn thành bước, hệ thống tự lưu các văn bản của bước còn đang mở. Khoảng 1–2 GB RAM (đo thực tế ~0,9–1 GB). Mã: `modules/documents/editor.ts`, `pages/persons/DocumentEditor.tsx`.
 - Email gửi qua lớp `mailer` có thể thay thế: SMTP (`nodemailer`) hoặc Microsoft Graph. Cấu hình và secrets trong `.env`; có nút gửi thử cho ADMIN. Môi trường phát triển dùng máy chủ thư giả (Mailpit).
 
 ## 5. Mô hình dữ liệu
@@ -166,6 +168,7 @@ Mọi mục lọc được theo đơn vị, chức vụ, năm/nhiệm kỳ; bấ
 | units | name, short_name, parent_id |
 | positions | code, name, active |
 | qualifications | name, sort_order, active |
+| login_attempts | username, ip, failed_count, counted_at |
 | persons | national_id, full_name, gender, dob, unit_id, qualifications, retirement_date |
 | appointments | person_id, position_id, unit_id, start_date, end_date, term_years, decision_no, decision_date, status |
 | position_history | person_id, position_id, unit_id, from_date, to_date, concurrent, source_appointment_id, note |
@@ -214,7 +217,7 @@ Không xóa cứng; dùng `deleted_at`.
 ### 7.1. Phân hệ bổ nhiệm lại: Quản lý các cá nhân
 **Danh sách**
 - Hiện các cá nhân đang giữ chức vụ, **sắp theo ngày hết nhiệm kỳ tăng dần** (mặc định): quá hạn chưa có quyết định nằm trên cùng, rồi đến người sắp hết hạn nhất.
-- Cột: họ tên, chức vụ, đơn vị, ngày hết nhiệm kỳ, số ngày còn lại, màu cảnh báo, bước hiện tại ("Chưa mở quy trình" nếu chưa có).
+- Cột: họ tên, chức vụ, đơn vị, ngày hết nhiệm kỳ, số ngày còn lại, mức cảnh báo (có màu), bước hiện tại ("Chưa mở quy trình" nếu chưa có).
 - Một người kiêm nhiệm nhiều chức vụ: mỗi chức vụ một dòng.
 - Tìm theo tên; lọc theo đơn vị, chức vụ, mức cảnh báo; phân trang và sắp xếp ở server.
 
@@ -226,6 +229,7 @@ Không xóa cứng; dùng `deleted_at`.
 
 ## 8. Bảo mật
 - Đăng nhập nội bộ, mật khẩu băm argon2, session cookie httpOnly; để sẵn lớp adapter cho SSO Microsoft 365 sau này.
+- Sai mật khẩu 5 lần thì chặn 15 phút theo cặp tên đăng nhập + địa chỉ IP (`login_attempts`), không khoá cả tài khoản để người ngoài không chặn được người khác. `TRUST_PROXY_HOPS` = số lớp proxy trước API, đặt sai thì ghi sai IP.
 - Phân quyền theo mục 8.1. Cá nhân được bổ nhiệm không đăng nhập ở bản đầu.
 - Thông tin quy hoạch là dữ liệu nhạy cảm: chỉ người được gán quyền xem quy hoạch mới xem; ghi log cả thao tác xem, xuất.
 - Dữ liệu nhân sự là dữ liệu cá nhân: file không public, tải qua API có kiểm tra quyền, ghi audit log.
