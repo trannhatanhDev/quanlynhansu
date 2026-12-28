@@ -49,7 +49,9 @@ try {
 
   Write-Host '1/3 Sao lưu CSDL...'
   # Chạy trong container để không qua pipe PowerShell (làm hỏng dữ liệu nhị phân, tiếng Việt).
-  Invoke-Docker exec $mysql sh -c 'mysqldump -uroot -p"$MYSQL_ROOT_PASSWORD" --single-transaction --routines --triggers --add-drop-database --default-character-set=utf8mb4 --databases "$MYSQL_DATABASE" 2>/dev/null | gzip > /tmp/qlns-db.sql.gz && gzip -t /tmp/qlns-db.sql.gz'
+  # Ghi ra file rồi mới nén: nối thẳng qua pipe thì lỗi của mysqldump bị che mất. Dòng cuối
+  # "Dump completed" chỉ có khi mysqldump chạy trọn vẹn.
+  Invoke-Docker exec $mysql sh -c 'umask 077; MYSQL_PWD=$MYSQL_ROOT_PASSWORD mysqldump -uroot --single-transaction --routines --triggers --add-drop-database --default-character-set=utf8mb4 --databases $MYSQL_DATABASE > /tmp/qlns-db.sql && tail -n 1 /tmp/qlns-db.sql | grep -q Dump.completed && gzip -c /tmp/qlns-db.sql > /tmp/qlns-db.sql.gz && gzip -t /tmp/qlns-db.sql.gz; code=$?; rm -f /tmp/qlns-db.sql; exit $code'
   Invoke-Docker cp "${mysql}:/tmp/qlns-db.sql.gz" (Join-Path $target 'db.sql.gz')
   Invoke-Docker exec $mysql rm -f /tmp/qlns-db.sql.gz
 
@@ -62,7 +64,7 @@ try {
   $lines = @("Sao luu he thong Quan ly bo nhiem", "Thoi diem: $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')", "Du an Docker: $Project")
   foreach ($name in 'db.sql.gz', 'storage.tar.gz') {
     $file = Get-Item (Join-Path $target $name)
-    if ($file.Length -lt 20) { throw "File $name rỗng, sao lưu không hợp lệ." }
+    if ($file.Length -le 20) { throw "File $name rỗng, sao lưu không hợp lệ." }
     $hash = (Get-FileHash -Algorithm SHA256 $file.FullName).Hash
     $lines += "$name  $($file.Length) byte  SHA256=$hash"
   }

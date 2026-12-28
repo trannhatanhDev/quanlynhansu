@@ -25,7 +25,9 @@ mkdir -p "$TARGET"
 trap 'rm -rf "$TARGET"' ERR   # không để lại bản dở dang trông như hợp lệ
 
 echo "1/3 Sao lưu CSDL..."
-docker exec "$MYSQL" sh -c 'mysqldump -uroot -p"$MYSQL_ROOT_PASSWORD" --single-transaction --routines --triggers --add-drop-database --default-character-set=utf8mb4 --databases "$MYSQL_DATABASE" 2>/dev/null | gzip > /tmp/qlns-db.sql.gz && gzip -t /tmp/qlns-db.sql.gz'
+# Ghi ra file rồi mới nén: nối thẳng qua pipe thì lỗi của mysqldump bị che mất. Dòng cuối
+# "Dump completed" chỉ có khi mysqldump chạy trọn vẹn.
+docker exec "$MYSQL" sh -c 'umask 077; MYSQL_PWD=$MYSQL_ROOT_PASSWORD mysqldump -uroot --single-transaction --routines --triggers --add-drop-database --default-character-set=utf8mb4 --databases $MYSQL_DATABASE > /tmp/qlns-db.sql && tail -n 1 /tmp/qlns-db.sql | grep -q Dump.completed && gzip -c /tmp/qlns-db.sql > /tmp/qlns-db.sql.gz && gzip -t /tmp/qlns-db.sql.gz; code=$?; rm -f /tmp/qlns-db.sql; exit $code'
 docker cp "$MYSQL:/tmp/qlns-db.sql.gz" "$TARGET/db.sql.gz"
 docker exec "$MYSQL" rm -f /tmp/qlns-db.sql.gz
 
@@ -41,7 +43,8 @@ echo "3/3 Ghi bản kê..."
   echo "Du an Docker: $PROJECT"
   for name in db.sql.gz storage.tar.gz; do
     size=$(wc -c < "$TARGET/$name" | tr -d ' ')
-    [ "$size" -ge 20 ] || { echo "File $name rỗng, sao lưu không hợp lệ." >&2; exit 1; }
+    # 20 byte là kích thước của file nén rỗng.
+    [ "$size" -gt 20 ] || { echo "File $name rỗng, sao lưu không hợp lệ." >&2; rm -rf "$TARGET"; exit 1; }
     echo "$name  $size byte  SHA256=$(sha256sum "$TARGET/$name" | cut -d' ' -f1 | tr a-f A-F)"
   done
 } > "$TARGET/manifest.txt"
