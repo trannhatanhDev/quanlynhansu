@@ -88,6 +88,12 @@ function SendModal({ onClose }: { onClose: () => void }) {
             )}
           </div>
           <div>
+            <Typography.Text type="secondary">
+              Mỗi Lãnh đạo nhận một thư riêng, số liệu chỉ gồm các đơn vị người đó phụ trách. Phần
+              xem trước dưới đây là toàn bộ phạm vi của bạn.
+            </Typography.Text>
+          </div>
+          <div>
             <Typography.Text strong>Tiêu đề</Typography.Text>
             <div>{data.subject}</div>
           </div>

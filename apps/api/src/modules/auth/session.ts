@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import type { RoleCode } from '@qlns/shared';
 import type { CookieOptions, Request } from 'express';
+import type { Prisma, PrismaClient } from '../../generated/prisma/client.js';
 import type { AppContext, Actor } from '../../lib/context.js';
 import { loadUnitScope, resolvePermissions } from './access.js';
 
@@ -52,41 +53,25 @@ export async function revokeSessions(
   });
 }
 
-export async function loadActor({ prisma }: AppContext, req: Request): Promise<Actor | null> {
-  const token = readToken(req);
-  if (!token) return null;
-  const session = await prisma.session.findUnique({
-    where: { id: hash(token) },
+const userInclude = {
+  role: {
     include: {
-      user: {
-        include: {
-          role: {
-            include: {
-              permissions: {
-                where: { allow: true, deletedAt: null },
-                include: { permission: true },
-              },
-            },
-          },
-          permissions: { where: { deletedAt: null }, include: { permission: true } },
-          managedUnits: { where: { deletedAt: null } },
-        },
+      permissions: {
+        where: { allow: true, deletedAt: null },
+        include: { permission: true },
       },
     },
-  });
-  const now = new Date();
-  if (!session || session.revokedAt || session.expiresAt <= now) return null;
-  const { user } = session;
-  if (!user.active || user.deletedAt) return null;
+  },
+  permissions: { where: { deletedAt: null }, include: { permission: true } },
+  managedUnits: { where: { deletedAt: null } },
+} satisfies Prisma.UserInclude;
 
-  // Gia hạn theo hoạt động, tối đa mỗi phút ghi một lần.
-  if (now.getTime() - session.lastSeenAt.getTime() > 60_000) {
-    await prisma.session.update({
-      where: { id: session.id },
-      data: { lastSeenAt: now, expiresAt: expiry() },
-    });
-  }
-
+async function toActor(
+  prisma: PrismaClient,
+  user: Prisma.UserGetPayload<{ include: typeof userInclude }>,
+  sessionId: string,
+  ip: string | undefined,
+): Promise<Actor> {
   const roleCode = user.role.code as RoleCode;
   const code = (p: { resource: string; action: string }) => `${p.resource}:${p.action}`;
   return {
@@ -105,7 +90,41 @@ export async function loadActor({ prisma }: AppContext, req: Request): Promise<A
       roleCode,
       user.managedUnits.map((u) => u.unitId),
     ),
-    sessionId: session.id,
-    ip: req.ip,
+    sessionId,
+    ip,
   };
+}
+
+/** Quyền hiện tại của một người dùng khi không có phiên (callback của trình soạn thảo). */
+export async function loadUserActor(
+  prisma: PrismaClient,
+  userId: number,
+  ip: string | undefined,
+): Promise<Actor | null> {
+  const user = await prisma.user.findUnique({ where: { id: userId }, include: userInclude });
+  if (!user || !user.active || user.deletedAt) return null;
+  return toActor(prisma, user, '', ip);
+}
+
+export async function loadActor({ prisma }: AppContext, req: Request): Promise<Actor | null> {
+  const token = readToken(req);
+  if (!token) return null;
+  const session = await prisma.session.findUnique({
+    where: { id: hash(token) },
+    include: { user: { include: userInclude } },
+  });
+  const now = new Date();
+  if (!session || session.revokedAt || session.expiresAt <= now) return null;
+  const { user } = session;
+  if (!user.active || user.deletedAt) return null;
+
+  // Gia hạn theo hoạt động, tối đa mỗi phút ghi một lần.
+  if (now.getTime() - session.lastSeenAt.getTime() > 60_000) {
+    await prisma.session.update({
+      where: { id: session.id },
+      data: { lastSeenAt: now, expiresAt: expiry() },
+    });
+  }
+
+  return toActor(prisma, user, session.id, req.ip);
 }

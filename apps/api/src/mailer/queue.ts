@@ -1,5 +1,5 @@
 import type { EmailRecipient, EmailReportData } from '@qlns/shared';
-import type { PrismaClient } from '../generated/prisma/client.js';
+import type { Prisma, PrismaClient } from '../generated/prisma/client.js';
 import { todayIso } from '../lib/date.js';
 import { expandUnits } from '../modules/auth/access.js';
 import type { Actor } from '../lib/context.js';
@@ -19,29 +19,89 @@ export interface WorkerDeps {
   appUrl?: string;
 }
 
-/** Lãnh đạo đang hoạt động, có email, phụ trách đơn vị trong phạm vi (null = toàn bộ). */
+export interface ScopedRecipient {
+  recipient: EmailRecipient;
+  /** Phần đơn vị vừa thuộc phạm vi người gửi vừa do người nhận phụ trách. */
+  scope: Set<number>;
+  /** Tên phạm vi in trong thư. */
+  scopeLabel: string;
+}
+
+/**
+ * Lãnh đạo đang hoạt động, có email, phụ trách đơn vị trong phạm vi người gửi (null = toàn bộ).
+ * Mỗi người chỉ được nhận số liệu của phần đơn vị mình phụ trách.
+ */
 export async function eligibleRecipients(
   prisma: PrismaClient,
   scope: Set<number> | null,
-): Promise<EmailRecipient[]> {
+): Promise<ScopedRecipient[]> {
   const [managers, units] = await Promise.all([
     prisma.user.findMany({
       where: { active: true, deletedAt: null, role: { code: 'MANAGER' }, email: { not: '' } },
       include: { managedUnits: { where: { deletedAt: null } } },
       orderBy: { fullName: 'asc' },
     }),
+    prisma.unit.findMany({
+      where: { deletedAt: null },
+      select: { id: true, parentId: true, name: true },
+    }),
+  ]);
+  return managers.flatMap((m) => {
+    const own = expandUnits(
+      m.managedUnits.map((x) => x.unitId),
+      units,
+    );
+    const shared = new Set([...own].filter((id) => scope === null || scope.has(id)));
+    // Chỉ in đơn vị gốc của phần chung, không liệt kê mọi đơn vị con.
+    const roots = units.filter(
+      (u) => shared.has(u.id) && (u.parentId === null || !shared.has(u.parentId)),
+    );
+    if (roots.length === 0) return [];
+    return [
+      {
+        recipient: { id: m.id, fullName: m.fullName, email: m.email },
+        scope: shared,
+        scopeLabel: roots.map((u) => u.name).join(', '),
+      },
+    ];
+  });
+}
+
+/**
+ * Lịch sử gửi được xem: thư mình gửi, thư gửi cho mình và thư gửi cho người có phạm vi nằm trọn
+ * trong phạm vi của mình. ADMIN xem tất cả.
+ */
+export async function visibleEmailLogs(
+  prisma: PrismaClient,
+  actor: Actor,
+): Promise<Prisma.EmailLogWhereInput> {
+  const { unitScope } = actor;
+  if (unitScope === null) return {};
+  const [users, units] = await Promise.all([
+    prisma.user.findMany({
+      where: { deletedAt: null, managedUnits: { some: { deletedAt: null } } },
+      select: { id: true, managedUnits: { where: { deletedAt: null }, select: { unitId: true } } },
+    }),
     prisma.unit.findMany({ where: { deletedAt: null }, select: { id: true, parentId: true } }),
   ]);
-  return managers
-    .filter((m) => {
-      if (scope === null) return true;
-      const own = expandUnits(
-        m.managedUnits.map((x) => x.unitId),
-        units,
-      );
-      return [...own].some((id) => scope.has(id));
-    })
-    .map((m) => ({ id: m.id, fullName: m.fullName, email: m.email }));
+  const within = users
+    .filter((u) =>
+      [
+        ...expandUnits(
+          u.managedUnits.map((x) => x.unitId),
+          units,
+        ),
+      ].every((id) => unitScope.has(id)),
+    )
+    .map((u) => u.id);
+  return {
+    OR: [
+      { senderId: actor.userId },
+      ...[...new Set([actor.userId, ...within])].map((id) => ({
+        recipients: { array_contains: [{ id }] },
+      })),
+    ],
+  };
 }
 
 /** Tên phạm vi in trong email: các đơn vị người gửi phụ trách, hoặc toàn bộ. */

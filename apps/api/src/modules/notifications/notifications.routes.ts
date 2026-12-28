@@ -1,17 +1,17 @@
 import { Router } from 'express';
 import { AppError } from '../../lib/app-error.js';
 import { actorOf, idParam, type AppContext } from '../../lib/context.js';
+import { visibleNotifications } from './notifications.service.js';
 
 /** Thông báo của chính người đăng nhập; không xem được thông báo của người khác. */
 export function notificationRoutes({ prisma }: AppContext): Router {
   const router = Router();
 
   router.get('/', async (req, res) => {
-    const userId = actorOf(req).userId;
-    const where = { userId, deletedAt: null };
+    const where = visibleNotifications(actorOf(req));
     const [items, unread] = await Promise.all([
       prisma.notification.findMany({ where, orderBy: { id: 'desc' }, take: 50 }),
-      prisma.notification.count({ where: { ...where, readAt: null } }),
+      prisma.notification.count({ where: { AND: [where, { readAt: null }] } }),
     ]);
     res.json({
       unread,

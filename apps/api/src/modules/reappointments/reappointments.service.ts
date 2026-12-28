@@ -41,6 +41,7 @@ import {
   addAppointment,
   findEditable,
   findViewable,
+  lockPerson,
   syncHistory,
   viewableWhere,
 } from '../persons/persons.service.js';
@@ -425,10 +426,12 @@ export async function openCase(
   appointmentId: number,
   note: string,
 ): Promise<number> {
+  const target = await prisma.appointment.findUnique({ where: { id: appointmentId } });
+  if (!target) throw notFound();
   return prisma.$transaction(async (tx) => {
+    // Khoá trước khi đọc để hai người bấm cùng lúc không tạo hai quy trình.
+    await lockPerson(tx, target.personId);
     const { appointment } = await findAppointment(tx, actor, appointmentId, true);
-    // Khoá dòng để hai người bấm cùng lúc không tạo hai quy trình.
-    await tx.$queryRaw`SELECT id FROM appointments WHERE id = ${appointmentId} FOR UPDATE`;
     const existing = await tx.case.findFirst({
       where: { appointmentId, deletedAt: null, status: { in: [...OPEN_STATUSES] } },
     });
@@ -510,8 +513,36 @@ export async function updateSuspension(
 // Thao tác trên các bước
 // ---------------------------------------------------------------------------
 
-/** Nạp quy trình, kiểm tra phạm vi và khoá dòng để thao tác tuần tự. */
-export async function loadCase(db: Db, actor: Actor, caseId: number) {
+/**
+ * Giao dịch có thể đổi các lần bổ nhiệm (ra quyết định, mở lại quyết định): khoá hồ sơ trước,
+ * loadCase khoá quy trình sau, cùng thứ tự với các thao tác ở trang hồ sơ.
+ */
+async function withLockedPerson(
+  prisma: PrismaClient,
+  caseId: number,
+  run: (tx: Db) => Promise<void>,
+) {
+  const row = await prisma.case.findUnique({
+    where: { id: caseId },
+    select: { appointment: { select: { personId: true } } },
+  });
+  if (!row) throw notFound();
+  await prisma.$transaction(async (tx) => {
+    await lockPerson(tx, row.appointment.personId);
+    await run(tx);
+  });
+}
+
+/**
+ * Nạp quy trình, kiểm tra phạm vi và khoá dòng để thao tác tuần tự. Hồ sơ đã ngừng sử dụng
+ * thì không thao tác được, trừ việc dừng quy trình (`allowDeactivated`).
+ */
+export async function loadCase(
+  db: Db,
+  actor: Actor,
+  caseId: number,
+  { allowDeactivated = false } = {},
+) {
   await db.$queryRaw`SELECT id FROM cases WHERE id = ${caseId} FOR UPDATE`;
   const row = await db.case.findFirst({
     where: { id: caseId, deletedAt: null },
@@ -521,6 +552,9 @@ export async function loadCase(db: Db, actor: Actor, caseId: number) {
   const person = await findViewable(db, actor, row.appointment.personId);
   if (!inScope(actor, person.unitId)) {
     throw new AppError(403, 'OUT_OF_SCOPE', 'Hồ sơ ngoài phạm vi đơn vị bạn phụ trách xử lý.');
+  }
+  if (person.deactivatedAt && !allowDeactivated) {
+    throw new AppError(409, 'DEACTIVATED', 'Hồ sơ cá nhân đã ngừng sử dụng.');
   }
   const files = await stepFiles(
     db,
@@ -717,7 +751,9 @@ export async function completeStep(
   stepNo: number,
   confirmation: Confirmation,
 ) {
-  await prisma.$transaction((tx) => finishStep(tx, actor, caseId, stepNo, confirmation));
+  await withLockedPerson(prisma, caseId, (tx) =>
+    finishStep(tx, actor, caseId, stepNo, confirmation),
+  );
 }
 
 async function finishStep(
@@ -733,6 +769,7 @@ async function finishStep(
   if (stepNo === DECISION_STEP) {
     createdAppointmentId = await appointFromDecision(
       tx,
+      actor,
       row,
       states.find((s) => s.stepNo === stepNo)!,
       confirmation.appointConfirm === true,
@@ -775,7 +812,7 @@ export async function completeCase(
   caseId: number,
   input: CompleteCaseInput,
 ) {
-  await prisma.$transaction(async (tx) => {
+  await withLockedPerson(prisma, caseId, async (tx) => {
     const { row, states, stepId } = await loadCase(tx, actor, caseId);
     assertEditable(row.status, states, DECISION_STEP);
     await tx.caseStep.update({
@@ -806,6 +843,7 @@ export async function completeCase(
 /** Tạo lần bổ nhiệm mới từ quyết định ở bước 8; lần cũ chuyển "đã kết thúc", lịch sử được cập nhật. */
 async function appointFromDecision(
   tx: Db,
+  actor: Actor,
   row: Awaited<ReturnType<typeof loadCase>>['row'],
   state: StepState,
   confirmed: boolean,
@@ -836,11 +874,19 @@ async function appointFromDecision(
     }
     await appointNew(
       tx,
+      actor,
       row,
       { number: output.number, symbol: output.symbol, date: output.date },
       endIds,
     );
     return old.id;
+  }
+  if (old.status !== 'ACTIVE') {
+    throw new AppError(
+      409,
+      'APPOINTMENT_ENDED',
+      'Chức vụ này đã kết thúc nên không bổ nhiệm lại được. Đề nghị người có quyền kết thúc hồ sơ.',
+    );
   }
   if (output.date <= toIso(old.startDate)) {
     throw new AppError(
@@ -853,20 +899,25 @@ async function appointFromDecision(
     throw new AppError(409, 'INVALID_TERM', 'Ngày hết nhiệm kỳ mới phải sau ngày quyết định.');
   }
   await saveReplaced(tx, row.id, [old]);
-  return addAppointment(tx, old.personId, {
-    positionId: old.positionId,
-    unitId: old.unitId,
-    startDate: output.date,
-    endDate: toIso(row.newEndDate),
-    termYears: row.newTermYears,
-    decisionNo: output.number,
-    decisionSymbol: output.symbol,
-    decisionDate: output.date,
-    termLabel: row.newTermLabel,
-    concurrent: old.concurrent,
-    statusDetail: null,
-    statusText: null,
-  });
+  return addAppointment(
+    tx,
+    old.personId,
+    {
+      positionId: old.positionId,
+      unitId: old.unitId,
+      startDate: output.date,
+      endDate: toIso(row.newEndDate),
+      termYears: row.newTermYears,
+      decisionNo: output.number,
+      decisionSymbol: output.symbol,
+      decisionDate: output.date,
+      termLabel: row.newTermLabel,
+      concurrent: old.concurrent,
+      statusDetail: null,
+      statusText: null,
+    },
+    row.id,
+  );
 }
 
 interface Replaced {
@@ -877,10 +928,56 @@ interface Replaced {
   /** Bản ghi lưu trước khi có hai trường này thì không khôi phục trạng thái chọn tay. */
   statusDetail?: Appointment['statusDetail'];
   statusText?: string | null;
+  /** Quyết định đã kết thúc chức vụ này (bổ nhiệm mới); bản ghi cũ không có. */
+  ended?: boolean;
+  /** Quy trình bổ nhiệm lại bị đóng theo khi chức vụ kết thúc. */
+  closedCases?: ClosedCase[];
+}
+
+interface ClosedCase {
+  id: number;
+  status: 'IN_PROGRESS' | 'SUSPENDED';
+  stopReason: string | null;
+  stoppedAt: string | null;
+}
+
+/** Chức vụ kết thúc theo quyết định bổ nhiệm mới: đóng luôn quy trình bổ nhiệm lại còn mở. */
+async function closeReappointCases(
+  tx: Db,
+  actor: Actor,
+  appointmentId: number,
+): Promise<ClosedCase[]> {
+  const open = await tx.case.findMany({
+    where: {
+      appointmentId,
+      type: 'REAPPOINT',
+      deletedAt: null,
+      status: { in: [...OPEN_STATUSES] },
+    },
+  });
+  const reason = 'Chức vụ đã kết thúc theo quyết định bổ nhiệm mới.';
+  for (const c of open) {
+    await tx.case.update({
+      where: { id: c.id },
+      data: { status: 'TERMINATED', stopReason: reason, stoppedAt: new Date() },
+    });
+    await log(tx, actor, 'terminate', c.id, { reason });
+  }
+  return open.map((c) => ({
+    id: c.id,
+    status: c.status as ClosedCase['status'],
+    stopReason: c.stopReason,
+    stoppedAt: c.stoppedAt?.toISOString() ?? null,
+  }));
 }
 
 /** Lưu tình trạng các lần bổ nhiệm sắp bị thay đổi để mở lại bước Quyết định khôi phục được. */
-async function saveReplaced(tx: Db, caseId: number, appointments: Appointment[]) {
+async function saveReplaced(
+  tx: Db,
+  caseId: number,
+  appointments: Appointment[],
+  extra: (id: number) => Pick<Replaced, 'ended' | 'closedCases'> = () => ({}),
+) {
   const replaced: Replaced[] = appointments.map((a) => ({
     id: a.id,
     status: a.status as Replaced['status'],
@@ -888,6 +985,7 @@ async function saveReplaced(tx: Db, caseId: number, appointments: Appointment[])
     concurrent: a.concurrent,
     statusDetail: a.statusDetail,
     statusText: a.statusText,
+    ...extra(a.id),
   }));
   await tx.case.update({
     where: { id: caseId },
@@ -901,6 +999,7 @@ async function saveReplaced(tx: Db, caseId: number, appointments: Appointment[])
  */
 async function appointNew(
   tx: Db,
+  actor: Actor,
   row: Awaited<ReturnType<typeof loadCase>>['row'],
   decision: { number: string; symbol: string | null; date: string },
   endIds: number[],
@@ -918,7 +1017,12 @@ async function appointNew(
   if (duplicate) {
     throw new AppError(409, 'DUPLICATE', 'Người này đang giữ đúng chức vụ, đơn vị này.');
   }
-  await saveReplaced(tx, row.id, held);
+  const closed = new Map<number, ClosedCase[]>();
+  for (const id of endIds) closed.set(id, await closeReappointCases(tx, actor, id));
+  await saveReplaced(tx, row.id, held, (id) => ({
+    ended: endIds.includes(id),
+    closedCases: closed.get(id) ?? [],
+  }));
   for (const h of held) {
     const ending = endIds.includes(h.id);
     if (ending && decision.date <= toIso(h.startDate)) {
@@ -962,7 +1066,57 @@ async function appointNew(
   });
 }
 
+/**
+ * Chỉ hoàn tác được khi lần bổ nhiệm vừa tạo vẫn là lần mới nhất và chưa phát sinh gì thêm;
+ * nếu không sẽ có hai lần "đang giữ" hoặc quy trình nằm trên lần bổ nhiệm đã xoá.
+ */
+async function assertRevertible(tx: Db, resultId: number) {
+  const result = await tx.appointment.findUniqueOrThrow({ where: { id: resultId } });
+  const refuse = (message: string) => new AppError(409, 'DECISION_IN_USE', message);
+  if (result.status !== 'ACTIVE') {
+    throw refuse(
+      'Lần bổ nhiệm tạo từ quyết định này đã kết thúc hoặc đã có quyết định sau. Hãy mở lại quyết định sau trước.',
+    );
+  }
+  const open = await tx.case.findFirst({
+    where: {
+      appointmentId: resultId,
+      type: 'REAPPOINT',
+      deletedAt: null,
+      status: { in: [...OPEN_STATUSES] },
+    },
+  });
+  if (open) {
+    throw refuse(
+      'Lần bổ nhiệm tạo từ quyết định này đang có quy trình bổ nhiệm lại. Hãy kết thúc quy trình đó trước.',
+    );
+  }
+}
+
+/** Chức vụ sắp khôi phục "đang giữ" không được trùng với một lần khác đang giữ. */
+async function assertRestorable(tx: Db, appointmentId: number, exceptId: number) {
+  const a = await tx.appointment.findUniqueOrThrow({ where: { id: appointmentId } });
+  const clash = await tx.appointment.findFirst({
+    where: {
+      id: { notIn: [appointmentId, exceptId] },
+      personId: a.personId,
+      positionId: a.positionId,
+      unitId: a.unitId,
+      status: 'ACTIVE',
+      deletedAt: null,
+    },
+  });
+  if (clash) {
+    throw new AppError(
+      409,
+      'DECISION_IN_USE',
+      'Đã có lần bổ nhiệm khác đang giữ đúng chức vụ, đơn vị cần khôi phục. Hãy xử lý lần đó trước.',
+    );
+  }
+}
+
 async function revertNew(tx: Db, row: Awaited<ReturnType<typeof loadCase>>['row']) {
+  await assertRevertible(tx, row.appointmentId);
   await tx.appointment.update({
     where: { id: row.appointmentId },
     data: { status: 'PROPOSED', decisionNo: '', decisionSymbol: null },
@@ -972,6 +1126,26 @@ async function revertNew(tx: Db, row: Awaited<ReturnType<typeof loadCase>>['row'
     data: { deletedAt: new Date() },
   });
   for (const h of (row.replacedAppointments ?? []) as unknown as Replaced[]) {
+    const now = await tx.appointment.findUniqueOrThrow({ where: { id: h.id } });
+    // Đã bị xoá sau quyết định thì không dựng lại.
+    if (now.deletedAt) continue;
+    if (h.ended === false) {
+      // Quyết định chỉ chuyển chức vụ này thành kiêm nhiệm; giữ các thay đổi khác về sau.
+      await tx.appointment.update({ where: { id: h.id }, data: { concurrent: h.concurrent } });
+      await syncHistory(tx, h.id);
+      continue;
+    }
+    if (h.status === 'ACTIVE') await assertRestorable(tx, h.id, row.appointmentId);
+    for (const c of h.closedCases ?? []) {
+      await tx.case.updateMany({
+        where: { id: c.id, status: 'TERMINATED', deletedAt: null },
+        data: {
+          status: c.status,
+          stopReason: c.stopReason,
+          stoppedAt: c.stoppedAt ? new Date(c.stoppedAt) : null,
+        },
+      });
+    }
     await tx.appointment.update({
       where: { id: h.id },
       data: {
@@ -994,6 +1168,8 @@ async function revertNew(tx: Db, row: Awaited<ReturnType<typeof loadCase>>['row'
 async function revertDecision(tx: Db, row: Awaited<ReturnType<typeof loadCase>>['row']) {
   const resultId = row.resultAppointmentId;
   if (resultId) {
+    await assertRevertible(tx, resultId);
+    await assertRestorable(tx, row.appointmentId, resultId);
     const now = new Date();
     await tx.appointment.update({ where: { id: resultId }, data: { deletedAt: now } });
     await tx.positionHistory.updateMany({
@@ -1021,7 +1197,7 @@ export async function reopenStep(
   stepNo: number,
   reason: string,
 ) {
-  await prisma.$transaction(async (tx) => {
+  await withLockedPerson(prisma, caseId, async (tx) => {
     const { row, states, stepId } = await loadCase(tx, actor, caseId);
     let caseStatus = row.status;
     if (row.status === 'COMPLETED' && stepNo === DECISION_STEP) {
@@ -1072,7 +1248,7 @@ export async function stopCase(
   reason: string,
 ) {
   await prisma.$transaction(async (tx) => {
-    const { row } = await loadCase(tx, actor, caseId);
+    const { row } = await loadCase(tx, actor, caseId, { allowDeactivated: true });
     const allowed =
       row.status === 'IN_PROGRESS' || (row.status === 'SUSPENDED' && mode === 'TERMINATE');
     if (!allowed) throw new AppError(409, 'CASE_NOT_OPEN', 'Hồ sơ không ở trạng thái dừng được.');
@@ -1171,7 +1347,7 @@ export async function openNewCase(
 ): Promise<number> {
   return prisma.$transaction(async (tx) => {
     // Khoá dòng hồ sơ để hai người bấm cùng lúc không tạo hai quy trình.
-    await tx.$queryRaw`SELECT id FROM persons WHERE id = ${input.personId} FOR UPDATE`;
+    await lockPerson(tx, input.personId);
     const { blockers, warnings } = await newCaseEligibility(tx, actor, input);
     if (blockers.length) throw new AppError(409, 'NOT_ELIGIBLE', blockers.join(' '));
     if (warnings.length && !input.note) {

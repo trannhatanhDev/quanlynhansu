@@ -371,13 +371,50 @@ export async function syncHistory(db: Db, appointmentId: number) {
 }
 
 /**
+ * Khoá hồ sơ trong giao dịch để các thao tác đổi lần bổ nhiệm của một người chạy tuần tự.
+ * Phải là câu lệnh đầu tiên của giao dịch: đọc trước khi khoá thì các lần đọc sau vẫn thấy
+ * dữ liệu cũ (REPEATABLE READ) và việc kiểm tra trùng không còn tác dụng.
+ */
+export async function lockPerson(db: Db, personId: number): Promise<void> {
+  await db.$queryRaw`SELECT id FROM persons WHERE id = ${personId} FOR UPDATE`;
+}
+
+const OPEN_CASE = {
+  type: 'REAPPOINT',
+  deletedAt: null,
+  status: { in: ['IN_PROGRESS', 'SUSPENDED'] },
+} satisfies Prisma.CaseWhereInput;
+
+/** Không kết thúc tay một lần bổ nhiệm đang có quy trình: quy trình sẽ bị bỏ lơ lửng. */
+async function assertNoOpenCase(db: Db, appointmentIds: number[], exceptCaseId?: number) {
+  const open = await db.case.findFirst({
+    where: {
+      ...OPEN_CASE,
+      appointmentId: { in: appointmentIds },
+      ...(exceptCaseId && { id: { not: exceptCaseId } }),
+    },
+  });
+  if (open) {
+    throw new AppError(
+      409,
+      'CASE_OPEN',
+      'Lần bổ nhiệm đang giữ có quy trình bổ nhiệm lại chưa đóng. Hãy hoàn thành hoặc kết thúc quy trình đó trước.',
+    );
+  }
+}
+
+const alreadyHeld = () =>
+  new AppError(409, 'ALREADY_HELD', 'Người này đang giữ đúng chức vụ, đơn vị này ở lần khác.');
+
+/**
  * Thêm một lần bổ nhiệm. Cùng người, chức vụ, đơn vị: lần có ngày bổ nhiệm mới nhất
- * là "đang giữ", các lần cũ hơn chuyển "đã kết thúc".
+ * là "đang giữ", các lần cũ hơn chuyển "đã kết thúc". `fromCaseId`: quy trình đang ra quyết định.
  */
 export async function addAppointment(
   db: Db,
   personId: number,
   input: AppointmentInput,
+  fromCaseId?: number,
 ): Promise<number> {
   await assertUnit(db, input.unitId);
   const position = await db.position.findFirst({
@@ -401,6 +438,14 @@ export async function addAppointment(
     where: { ...same, startDate: { gt: startDate } },
   });
   const status = input.status ?? (newer ? 'ENDED' : 'ACTIVE');
+  const held = await db.appointment.findMany({ where: { ...same, status: 'ACTIVE' } });
+  if (status === 'ACTIVE' && held.some((a) => a.startDate > startDate)) throw alreadyHeld();
+  const older = held.filter((a) => a.startDate < startDate);
+  await assertNoOpenCase(
+    db,
+    older.map((a) => a.id),
+    fromCaseId,
+  );
 
   const created = await db.appointment.create({
     data: {
@@ -414,17 +459,13 @@ export async function addAppointment(
       status,
     },
   });
-  if (status === 'ACTIVE') {
-    const older = await db.appointment.findMany({
-      where: { ...same, status: 'ACTIVE', startDate: { lt: startDate } },
+  // Đã có lần sau (kể cả lần đó cũng đã kết thúc) thì lần trước không còn "đang giữ".
+  for (const { id } of older) {
+    await db.appointment.update({
+      where: { id },
+      data: { status: 'ENDED', statusDetail: null, statusText: null },
     });
-    for (const { id } of older) {
-      await db.appointment.update({
-        where: { id },
-        data: { status: 'ENDED', statusDetail: null, statusText: null },
-      });
-      await syncHistory(db, id);
-    }
+    await syncHistory(db, id);
   }
   await syncHistory(db, created.id);
   return created.id;
@@ -544,6 +585,7 @@ export async function createAppointment(
   input: AppointmentInput,
 ): Promise<PersonDetail> {
   return prisma.$transaction(async (tx) => {
+    await lockPerson(tx, personId);
     await findEditable(tx, actor, personId);
     const id = await addAppointment(tx, personId, input);
     await log(tx, actor, 'create', id, 'appointment');
@@ -559,6 +601,7 @@ export async function updateAppointment(
   input: AppointmentInput,
 ): Promise<PersonDetail> {
   return prisma.$transaction(async (tx) => {
+    await lockPerson(tx, personId);
     const person = await findEditable(tx, actor, personId);
     const current = person.appointments.find((a) => a.id === appointmentId);
     if (!current) throw notFound();
@@ -571,6 +614,29 @@ export async function updateAppointment(
       if (!position) {
         throw new AppError(400, 'UNKNOWN_POSITION', 'Chức vụ không có trong danh mục đang dùng.');
       }
+    }
+    const status = input.status ?? current.status;
+    const moved = input.positionId !== current.positionId || input.unitId !== current.unitId;
+    // Chỉ xét khi có thay đổi, để hồ sơ trùng từ trước vẫn sửa được.
+    const others = person.appointments.filter(
+      (a) =>
+        a.id !== appointmentId && a.positionId === input.positionId && a.unitId === input.unitId,
+    );
+    if (
+      (moved || input.startDate !== toIso(current.startDate)) &&
+      others.some((a) => toIso(a.startDate) === input.startDate)
+    ) {
+      throw new AppError(409, 'DUPLICATE', 'Lần bổ nhiệm này đã có trong hồ sơ.');
+    }
+    if (
+      status === 'ACTIVE' &&
+      (moved || current.status !== 'ACTIVE') &&
+      others.some((a) => a.status === 'ACTIVE')
+    ) {
+      throw alreadyHeld();
+    }
+    if (status === 'ENDED' && current.status === 'ACTIVE') {
+      await assertNoOpenCase(tx, [appointmentId]);
     }
     await tx.appointment.update({
       where: { id: appointmentId },

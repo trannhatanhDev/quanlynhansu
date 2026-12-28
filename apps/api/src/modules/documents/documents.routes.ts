@@ -36,6 +36,7 @@ import { loadMeetings } from '../meetings/meetings.data.js';
 import { meetingRows, meetingValues, memberRows } from '../meetings/meetings.render.js';
 import { loadCase, touchStep } from '../reappointments/reappointments.service.js';
 import { OFFICE_MIME, fieldsOf } from '../templates/templates.routes.js';
+import { assertDocumentEditable } from './document-access.js';
 import { forceSave, issueAccessToken, sessionKey, signJwt } from './editor.js';
 
 /** Nhiệm kỳ mới của bước 8: từ ngày = ngày quyết định; chưa nhập thì suy từ nhiệm kỳ hiện tại. */
@@ -514,18 +515,7 @@ export function documentRoutes({ prisma, storageDir, pdfConverter, editor }: App
       include: { appointment: true, file: true },
     });
     if (!document) throw new AppError(404, 'NOT_FOUND', 'Không tìm thấy văn bản.');
-    await findEditable(prisma, actor, document.appointment.personId);
-    // Bước đã khóa thì không sửa văn bản của bước đó.
-    if (document.caseId && document.stepNo) {
-      await prisma.$transaction((tx) =>
-        caseContext(tx, actor, {
-          caseId: document.caseId!,
-          stepNo: document.stepNo!,
-          appointmentId: document.appointmentId,
-          templateStep: null,
-        }),
-      );
-    }
+    await prisma.$transaction((tx) => assertDocumentEditable(tx, actor, document));
     return document;
   }
 

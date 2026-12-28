@@ -1,4 +1,5 @@
 import {
+  DECISION_STEP,
   completeCaseSchema,
   completeStepSchema,
   newCaseQuerySchema,
@@ -25,12 +26,14 @@ import { actorOf, idParam, type Actor, type AppContext } from '../../lib/context
 import { requirePermission } from '../../middleware/auth.js';
 import { saveFile } from '../../storage/files.js';
 import { assertAttachable, assertEditable } from '../../workflow/reappointment.js';
+import { flushStepEditors } from '../documents/editor.js';
 import { detectFileType } from '../files/file-type.js';
 import { receiveFiles } from '../files/upload.js';
 import { findViewable } from '../persons/persons.service.js';
 import * as service from './reappointments.service.js';
 
-export function reappointmentRoutes({ prisma, storageDir }: AppContext): Router {
+export function reappointmentRoutes(context: AppContext): Router {
+  const { prisma, storageDir } = context;
   const router = Router();
   const view = requirePermission('reappointment:view');
   const process = requirePermission('reappointment:process');
@@ -122,6 +125,8 @@ export function reappointmentRoutes({ prisma, storageDir }: AppContext): Router 
   router.post(`${stepPath}/complete`, process, async (req, res) => {
     const { caseId, stepNo } = ids(req);
     const confirmation = completeStepSchema.parse(req.body);
+    await editableStep(actorOf(req), caseId, stepNo);
+    await flushStepEditors(context, caseId, stepNo);
     await service.completeStep(prisma, actorOf(req), caseId, stepNo, confirmation);
     res.status(204).end();
   });
@@ -141,7 +146,10 @@ export function reappointmentRoutes({ prisma, storageDir }: AppContext): Router 
 
   router.post('/cases/:caseId/complete', process, async (req, res) => {
     const input = completeCaseSchema.parse(req.body);
-    await service.completeCase(prisma, actorOf(req), idParam(req.params.caseId), input);
+    const caseId = idParam(req.params.caseId);
+    await editableStep(actorOf(req), caseId, DECISION_STEP);
+    await flushStepEditors(context, caseId, DECISION_STEP);
+    await service.completeCase(prisma, actorOf(req), caseId, input);
     res.status(204).end();
   });
 

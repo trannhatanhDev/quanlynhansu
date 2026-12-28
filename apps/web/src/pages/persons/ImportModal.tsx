@@ -81,6 +81,14 @@ export function ImportModal({ open, onClose }: { open: boolean; onClose: () => v
             title={`${result.committed ? 'Đã nhập' : 'Xem trước, chưa ghi dữ liệu'}: ${result.created} hồ sơ mới, ${result.appointmentsAdded} lần bổ nhiệm thêm, ${result.failed} dòng lỗi.`}
             style={{ marginBottom: 12 }}
           />
+          {result.overdueUnmarked > 0 && (
+            <Alert
+              showIcon
+              type="warning"
+              title={`${result.overdueUnmarked} dòng đã quá ngày hết nhiệm kỳ nhưng bỏ trống "Trạng thái bổ nhiệm" nên được tính là đang giữ chức vụ. Chức vụ đã thôi giữ thì ghi "Đã kết thúc" rồi chọn lại file.`}
+              style={{ marginBottom: 12 }}
+            />
+          )}
           <DataTable<ImportRowResult>
             size="small"
             rowKey="row"

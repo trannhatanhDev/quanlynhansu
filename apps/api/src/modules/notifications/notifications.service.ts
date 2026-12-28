@@ -4,13 +4,39 @@ import {
   formatVietnameseDate,
   type RoleCode,
 } from '@qlns/shared';
-import type { PrismaClient } from '../../generated/prisma/client.js';
+import type { Prisma, PrismaClient } from '../../generated/prisma/client.js';
 import { todayIso } from '../../lib/date.js';
 import { expandUnits, resolvePermissions } from '../auth/access.js';
 import { listByPosition, resolveTerm } from '../planning/planning.overview.js';
 import type { Actor } from '../../lib/context.js';
 import { alertRows } from '../dashboard/dashboard.service.js';
+import { viewableWhere } from '../persons/persons.service.js';
 
+/**
+ * Thông báo người dùng còn được xem: phạm vi đơn vị hoặc quyền có thể đã bị thu hồi sau khi
+ * thông báo được tạo.
+ */
+export function visibleNotifications(actor: Actor): Prisma.NotificationWhereInput {
+  const base = { userId: actor.userId, deletedAt: null };
+  if (actor.unitScope === null) return base;
+  const gaps = actor.permissions.has('planning:view')
+    ? // Khoá chống trùng của cảnh báo quy hoạch kết thúc bằng mã đơn vị.
+      [...actor.unitScope].map((id) => ({
+        type: PLANNING_GAP,
+        dedupeKey: { endsWith: `:${id}` },
+      }))
+    : [];
+  return {
+    ...base,
+    OR: [
+      { appointmentId: null, type: { not: PLANNING_GAP } },
+      { appointment: { person: viewableWhere(actor) } },
+      ...gaps,
+    ],
+  };
+}
+
+const PLANNING_GAP = 'PLANNING_GAP';
 const NOTIFY_ROLES = ['MANAGER', 'SPECIALIST'] as const;
 
 /**
@@ -22,7 +48,8 @@ export async function runAlertJob(prisma: PrismaClient, today = todayIso()) {
     prisma.user.findMany({
       where: { active: true, deletedAt: null, role: { code: { in: [...NOTIFY_ROLES] } } },
       include: {
-        managedUnits: true,
+        // Đơn vị đã thu hồi được xoá mềm, không còn thuộc phạm vi.
+        managedUnits: { where: { deletedAt: null } },
         role: {
           include: {
             permissions: { where: { allow: true, deletedAt: null }, include: { permission: true } },
@@ -116,7 +143,7 @@ async function planningGapNotifications(
     await prisma.notification.create({
       data: {
         userId: user.id,
-        type: 'PLANNING_GAP',
+        type: PLANNING_GAP,
         title: `Chưa có người kế cận: ${row.positionName}, ${row.unitName}`,
         content: `Nhiệm kỳ quy hoạch ${term?.name ?? ''}: chức vụ đang có người giữ nhưng chưa có người được quy hoạch.`,
         link: '/quy-hoach',

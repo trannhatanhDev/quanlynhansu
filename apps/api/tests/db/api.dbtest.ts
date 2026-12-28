@@ -419,11 +419,13 @@ describe('Excel', () => {
         res.on('end', () => done(null, Buffer.concat(chunks)));
       });
 
-  async function fill(rows: string[][]) {
+  async function fill(rows: string[][], lastHeader?: string) {
     const template = await binary(specialist, '/api/persons/import-template').expect(200);
     const workbook = new ExcelJS.Workbook();
     await workbook.xlsx.load(template.body);
-    for (const row of rows) workbook.getWorksheet('Hồ sơ')!.addRow(row);
+    const sheet = workbook.getWorksheet('Hồ sơ')!;
+    if (lastHeader) sheet.getRow(1).getCell(27).value = lastHeader;
+    for (const row of rows) sheet.addRow(row);
     return Buffer.from(await workbook.xlsx.writeBuffer());
   }
 
@@ -527,7 +529,7 @@ describe('Excel', () => {
     const staffRow = ['001080000051', 'Nhập Viên Chức', 'Nữ', '', 'KHOA', '', ''];
     while (staffRow.length < 22) staffRow.push('');
     staffRow.push('', '05/06/2018', '', 'sơ cấp', 'cột cũ đã bỏ');
-    const sheet = await fill([staffRow]);
+    const sheet = await fill([staffRow], 'Ngoại ngữ');
     const res = await specialist
       .post('/api/persons/import?commit=true')
       .attach('files', sheet, 'vc.xlsx')
@@ -2683,9 +2685,9 @@ describe('email cảnh báo thời hạn bổ nhiệm', () => {
     );
     mail.sent.length = 0;
     mail.failNext = true;
-    const { id } = (
+    const [id] = (
       await specialist.post('/api/email-reports').send({ recipientIds: to }).expect(201)
-    ).body;
+    ).body.ids as [number];
     // Lần gửi ngay trong request có thể chưa chạy xong: đợi hàng đợi rảnh rồi xét.
     await new Promise((r) => setTimeout(r, 300));
     await processQueue(deps);

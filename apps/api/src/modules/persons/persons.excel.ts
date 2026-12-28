@@ -1,4 +1,6 @@
 import {
+  APPOINTMENT_STATUS_DETAIL_LABELS,
+  APPOINTMENT_STATUS_LABELS,
   GENDER_LABELS,
   POLITICAL_THEORIES,
   POLITICAL_THEORY_LABELS,
@@ -24,11 +26,11 @@ import {
   type RetirementRoadmap,
 } from '@qlns/shared';
 import ExcelJS from 'exceljs';
-import type { Prisma, PrismaClient } from '../../generated/prisma/client.js';
+import { Prisma, type PrismaClient } from '../../generated/prisma/client.js';
 import { AppError } from '../../lib/app-error.js';
 import { audit } from '../../lib/audit.js';
 import { inScope, type Actor } from '../../lib/context.js';
-import { todayIso, toIso, toIsoOrNull } from '../../lib/date.js';
+import { todayIso, toDate, toIso, toIsoOrNull } from '../../lib/date.js';
 import {
   addAppointment,
   buildWhere,
@@ -38,6 +40,7 @@ import {
 
 export const MAX_IMPORT_ROWS = 2000;
 const SHEET = 'Hồ sơ';
+const STATUS_HEADER = 'Trạng thái bổ nhiệm';
 
 /** Thứ tự cột của file mẫu; dùng chung cho nhập và xuất. */
 const COLUMNS = [
@@ -69,6 +72,7 @@ const COLUMNS = [
   { key: 'partyJoinDate', header: 'Ngày vào Đảng', width: 16 },
   { key: 'partyOfficialDate', header: 'Ngày chính thức', width: 17 },
   { key: 'politicalTheory', header: 'Lý luận chính trị', width: 18 },
+  { key: 'status', header: STATUS_HEADER, width: 26 },
 ] as const;
 type ColumnKey = (typeof COLUMNS)[number]['key'];
 
@@ -85,6 +89,7 @@ const OPTIONAL_KEYS: ColumnKey[] = [
   'partyJoinDate',
   'partyOfficialDate',
   'politicalTheory',
+  'status',
 ];
 /** Để trống hết các cột này: chỉ tạo hồ sơ viên chức, không có lần bổ nhiệm. */
 const APPOINTMENT_KEYS: ColumnKey[] = [
@@ -96,6 +101,7 @@ const APPOINTMENT_KEYS: ColumnKey[] = [
   'decisionSymbol',
   'decisionDate',
   'termLabel',
+  'status',
 ];
 /** Theo thứ tự cột, năm cũ nhất trước. */
 const RATING_KEYS = ['rating1', 'rating2', 'rating3'] as const;
@@ -162,6 +168,8 @@ export async function buildTemplate(prisma: PrismaClient): Promise<Buffer> {
       'Ngày nhập dạng ngày/tháng/năm, ví dụ 05/12/2026.',
       'Đơn vị ghi tên viết tắt hoặc tên đầy đủ, chức vụ ghi mã hoặc tên (xem sheet "Danh mục").',
       'Bỏ trống "Đơn vị bổ nhiệm": lấy đơn vị công tác. Bỏ trống "Số năm nhiệm kỳ": 5 năm.',
+      `Trạng thái bổ nhiệm: ${STATUS_VALUES.map((s) => s.label).join(', ')}. Bỏ trống: lần mới nhất của cùng chức vụ, đơn vị là đang giữ.`,
+      'Chức vụ đã thôi giữ thì phải ghi "Đã kết thúc", nếu không hệ thống tính là đang giữ và báo quá hạn.',
       'Bỏ trống "Ngày hết nhiệm kỳ": ngày bổ nhiệm cộng số năm nhiệm kỳ.',
       'Ngày nghỉ hưu: để trống thì hệ thống tự tính theo ngày sinh và giới tính (Nam, Nữ).',
       'Trình độ: chọn trong sheet "Danh mục" hoặc để trống.',
@@ -230,8 +238,14 @@ async function readRows(buffer: Buffer): Promise<RawRow[]> {
       .getCell(i + first)
       .text.trim(),
   );
+  // Cột trạng thái tìm theo tiêu đề: file theo mẫu cũ có thể có cột đã bỏ ở đúng vị trí này.
+  let statusColumn = 0;
+  sheet?.getRow(1).eachCell((cell, column) => {
+    if (cell.text.trim() === STATUS_HEADER) statusColumn = column;
+  });
   const isRating = (key: ColumnKey) => (RATING_KEYS as readonly string[]).includes(key);
   const headerOk = (c: (typeof COLUMNS)[number], text = '') => {
+    if (c.key === 'status') return true;
     if (!text) return OPTIONAL_KEYS.includes(c.key);
     return isRating(c.key) ? ratingColumnYear(text, currentYear()) !== null : text === c.header;
   };
@@ -252,7 +266,8 @@ async function readRows(buffer: Buffer): Promise<RawRow[]> {
     if (row === 1) return;
     const values = Object.fromEntries(
       COLUMNS.map((c, i) => {
-        const text = cellText(excelRow.getCell(i + first));
+        const column = c.key === 'status' ? statusColumn : i + first;
+        const text = column ? cellText(excelRow.getCell(column)) : '';
         return [c.key, DATE_KEYS.includes(c.key) ? parseDate(text) : text];
       }),
     ) as Record<ColumnKey, string>;
@@ -278,6 +293,22 @@ const key = (value: string) => value.toLocaleLowerCase('vi');
 const GENDER_BY_LABEL = new Map(
   Object.entries(GENDER_LABELS).map(([code, label]) => [key(label), code]),
 );
+
+/** Giá trị cột "Trạng thái bổ nhiệm"; bỏ trống thì hệ thống tự xác định. */
+const STATUS_VALUES = [
+  { label: APPOINTMENT_STATUS_LABELS.ACTIVE, status: 'ACTIVE', statusDetail: null },
+  {
+    label: APPOINTMENT_STATUS_DETAIL_LABELS.IN_PROCESS,
+    status: 'ACTIVE',
+    statusDetail: 'IN_PROCESS',
+  },
+  {
+    label: APPOINTMENT_STATUS_DETAIL_LABELS.CONTINUING,
+    status: 'ACTIVE',
+    statusDetail: 'CONTINUING',
+  },
+  { label: APPOINTMENT_STATUS_LABELS.ENDED, status: 'ENDED', statusDetail: null },
+] as const;
 
 const headerOf = (name: string) =>
   COLUMNS.find((c) => c.key === name)?.header.replace(' (*)', '') ?? name;
@@ -308,6 +339,13 @@ function parseRow(raw: RawRow, catalog: Catalog): ParsedRow {
   const concurrentText = key(raw.concurrent);
   if (!['', 'có', 'không'].includes(concurrentText))
     errors.push('Kiêm nhiệm phải là Có hoặc Không');
+
+  const statusValue = STATUS_VALUES.find((s) => key(s.label) === key(raw.status));
+  if (raw.status && !statusValue) {
+    errors.push(
+      `Trạng thái bổ nhiệm phải là ${STATUS_VALUES.map((s) => s.label).join(', ')} hoặc để trống`,
+    );
+  }
 
   const termYears = raw.termYears ? Number(raw.termYears) : 5;
   const endDate =
@@ -381,6 +419,8 @@ function parseRow(raw: RawRow, catalog: Catalog): ParsedRow {
         termLabel: raw.termLabel || null,
         decisionDate: raw.decisionDate,
         concurrent: concurrentText === 'có',
+        status: statusValue?.status,
+        statusDetail: statusValue?.statusDetail,
       })
     : null;
   for (const result of [person, appointment]) {
@@ -434,6 +474,37 @@ async function importRow(
   return { action: 'ADD_APPOINTMENT', messages: ['Thông tin cá nhân giữ nguyên, không ghi đè.'] };
 }
 
+const OVERDUE_NOTE =
+  'Đã quá ngày hết nhiệm kỳ mà bỏ trống "Trạng thái bổ nhiệm": hệ thống tính là đang giữ. Nếu đã thôi giữ, ghi "Đã kết thúc".';
+
+/**
+ * Dòng bỏ trống trạng thái, đã quá hạn và sau khi nhập cả file vẫn là "đang giữ": không tự đoán,
+ * báo để người nhập xác định.
+ */
+async function noteOverdue(
+  tx: Prisma.TransactionClient,
+  pending: { result: ImportRowResult; nationalId: string; appointment: AppointmentInput }[],
+): Promise<number> {
+  let count = 0;
+  for (const { result, nationalId, appointment } of pending) {
+    const held = await tx.appointment.findFirst({
+      where: {
+        person: { nationalId, deletedAt: null },
+        positionId: appointment.positionId,
+        unitId: appointment.unitId,
+        startDate: toDate(appointment.startDate),
+        status: 'ACTIVE',
+        deletedAt: null,
+      },
+      select: { id: true },
+    });
+    if (!held) continue;
+    result.messages.push(OVERDUE_NOTE);
+    count++;
+  }
+  return count;
+}
+
 class DryRun extends Error {}
 
 /**
@@ -468,9 +539,13 @@ export async function importPersons(
   };
 
   const rows: ImportRowResult[] = [];
+  let overdueUnmarked = 0;
   try {
     await prisma.$transaction(
       async (tx) => {
+        // Khoá các hồ sơ có sẵn trước khi đọc, để thao tác tay cùng lúc không tạo lần trùng.
+        await tx.$queryRaw`SELECT id FROM persons WHERE national_id IN (${Prisma.join(rawRows.map((r) => r.nationalId))}) ORDER BY id FOR UPDATE`;
+        const pending: Parameters<typeof noteOverdue>[1] = [];
         for (const raw of rawRows) {
           const base = { row: raw.row, nationalId: raw.nationalId, fullName: raw.fullName };
           const parsed = parseRow(raw, catalog);
@@ -480,12 +555,18 @@ export async function importPersons(
           }
           // Lỗi nghiệp vụ của một dòng luôn phát sinh trước khi ghi nên bỏ qua được dòng đó.
           try {
-            rows.push({ ...base, ...(await importRow(tx, actor, parsed)) });
+            const result = { ...base, ...(await importRow(tx, actor, parsed)) };
+            rows.push(result);
+            const { appointment, person } = parsed;
+            if (appointment && !appointment.status && appointment.endDate < todayIso()) {
+              pending.push({ result, nationalId: person.nationalId, appointment });
+            }
           } catch (error) {
             if (!(error instanceof AppError)) throw error;
             rows.push({ ...base, action: 'ERROR', messages: [error.message] });
           }
         }
+        overdueUnmarked = await noteOverdue(tx, pending);
         if (!commit) throw new DryRun();
         await audit(tx, {
           userId: actor.userId,
@@ -508,6 +589,7 @@ export async function importPersons(
     created: count('CREATE_PERSON'),
     appointmentsAdded: count('ADD_APPOINTMENT'),
     failed: count('ERROR'),
+    overdueUnmarked,
     rows,
   };
 }
@@ -573,6 +655,10 @@ export async function exportPersons(
         termLabel: a.termLabel ?? '',
         decisionDate: date(a.decisionDate),
         concurrent: a.concurrent ? 'Có' : 'Không',
+        // Nội dung tự nhập ("Khác") không nhập lại được từ Excel nên ghi là đang giữ.
+        status:
+          STATUS_VALUES.find((s) => s.status === 'ACTIVE' && s.statusDetail === a.statusDetail)
+            ?.label ?? APPOINTMENT_STATUS_LABELS.ACTIVE,
       });
     }
   }

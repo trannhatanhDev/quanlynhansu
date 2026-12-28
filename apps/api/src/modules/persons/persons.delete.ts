@@ -7,7 +7,7 @@ import type { Prisma, PrismaClient } from '../../generated/prisma/client.js';
 import { AppError } from '../../lib/app-error.js';
 import { audit } from '../../lib/audit.js';
 import { inScope, type Actor } from '../../lib/context.js';
-import { findEditable, findViewable, syncHistory } from './persons.service.js';
+import { findEditable, findViewable, lockPerson, syncHistory } from './persons.service.js';
 
 type Db = Prisma.TransactionClient;
 
@@ -166,6 +166,7 @@ export async function deleteAppointment(
   appointmentId: number,
 ): Promise<void> {
   await prisma.$transaction(async (tx) => {
+    await lockPerson(tx, personId);
     const { appointment, target } = await appointmentTarget(tx, actor, personId, appointmentId);
     await softDelete(tx, target);
     // Xoá lần đang giữ thì lần trước đó cùng chức vụ, đơn vị trở lại "đang giữ".
@@ -178,7 +179,12 @@ export async function deleteAppointment(
       };
       if (!(await tx.appointment.findFirst({ where: { ...same, status: 'ACTIVE' } }))) {
         const previous = await tx.appointment.findFirst({
-          where: { ...same, startDate: { lt: appointment.startDate } },
+          // Lần dự kiến của hồ sơ bổ nhiệm mới chưa bao giờ được giữ.
+          where: {
+            ...same,
+            status: { not: 'PROPOSED' },
+            startDate: { lt: appointment.startDate },
+          },
           orderBy: { startDate: 'desc' },
         });
         if (previous) {

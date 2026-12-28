@@ -3,6 +3,7 @@ import {
   sendEmailReportSchema,
   type EmailLogItem,
   type EmailRecipient,
+  type EmailReportData,
   type EmailReportPreview,
   type EmailSettings,
 } from '@qlns/shared';
@@ -16,6 +17,8 @@ import {
   loadEmailSettings,
   processQueue,
   scopeLabelFor,
+  visibleEmailLogs,
+  type ScopedRecipient,
   type StoredSnapshot,
 } from './queue.js';
 import { buildReportData, reportSubject } from './report.js';
@@ -34,7 +37,7 @@ export function emailReportRoutes(context: AppContext): Router {
     );
     const body: EmailReportPreview = {
       subject: reportSubject(data, false),
-      recipients: await eligibleRecipients(prisma, actor.unitScope),
+      recipients: (await eligibleRecipients(prisma, actor.unitScope)).map((r) => r.recipient),
       data,
       mailerReady: !!mailer,
     };
@@ -48,8 +51,8 @@ export function emailReportRoutes(context: AppContext): Router {
     }
     const input = sendEmailReportSchema.parse(req.body);
     const allowed = await eligibleRecipients(prisma, actor.unitScope);
-    const recipients = input.recipientIds.map((id) => allowed.find((r) => r.id === id));
-    if (recipients.some((r) => !r)) {
+    const chosen = allowed.filter((r) => input.recipientIds.includes(r.recipient.id));
+    if (chosen.length !== new Set(input.recipientIds).size) {
       throw new AppError(400, 'BAD_RECIPIENT', 'Có người nhận không hợp lệ hoặc ngoài phạm vi.');
     }
     // Chặn bấm đúp và gửi lặp trong thời gian cấu hình.
@@ -70,35 +73,46 @@ export function emailReportRoutes(context: AppContext): Router {
         );
       }
     }
-    const data = await buildReportData(
-      prisma,
-      actor,
-      await scopeLabelFor(prisma, actor.userId, actor.unitScope),
-    );
-    const log = await prisma.emailLog.create({
-      data: {
-        senderId: actor.userId,
-        recipients: recipients as EmailRecipient[] as never,
-        subject: reportSubject(data, false),
-        note: input.note || null,
-        dataSnapshot: data as never,
-      },
-    });
-    await audit(prisma, {
-      userId: actor.userId,
-      action: 'create',
-      resource: 'email_log',
-      resourceId: String(log.id),
-      detail: { recipients: recipients.length, alerts: data.alerts.length },
-      ip: actor.ip,
+    // Mỗi Lãnh đạo một thư riêng, số liệu chỉ gồm đơn vị người đó phụ trách.
+    const reports: { item: ScopedRecipient; data: EmailReportData }[] = [];
+    for (const item of chosen) {
+      reports.push({
+        item,
+        data: await buildReportData(prisma, { ...actor, unitScope: item.scope }, item.scopeLabel),
+      });
+    }
+    const ids = await prisma.$transaction(async (tx) => {
+      const created: number[] = [];
+      for (const { item, data } of reports) {
+        const log = await tx.emailLog.create({
+          data: {
+            senderId: actor.userId,
+            recipients: [item.recipient] as never,
+            subject: reportSubject(data, false),
+            note: input.note || null,
+            dataSnapshot: data as never,
+          },
+        });
+        await audit(tx, {
+          userId: actor.userId,
+          action: 'create',
+          resource: 'email_log',
+          resourceId: String(log.id),
+          detail: { recipientId: item.recipient.id, alerts: data.alerts.length },
+          ip: actor.ip,
+        });
+        created.push(log.id);
+      }
+      return created;
     });
     // Gửi ngay thay vì chờ chu kỳ một phút; lỗi sẽ được thử lại.
     void processQueue({ prisma, mailer, appUrl }).catch(() => undefined);
-    res.status(201).json({ id: log.id });
+    res.status(201).json({ ids });
   });
 
-  router.get('/', requirePermission('email_report:history'), async (_req, res) => {
+  router.get('/', requirePermission('email_report:history'), async (req, res) => {
     const logs = await prisma.emailLog.findMany({
+      where: await visibleEmailLogs(prisma, actorOf(req)),
       include: { sender: { select: { fullName: true } } },
       orderBy: { id: 'desc' },
       take: 100,

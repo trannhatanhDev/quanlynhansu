@@ -12,8 +12,10 @@ import { join } from 'node:path';
 import { Router } from 'express';
 import { AppError } from '../../lib/app-error.js';
 import { audit } from '../../lib/audit.js';
-import { idParam, type AppContext } from '../../lib/context.js';
+import { idParam, type Actor, type AppContext } from '../../lib/context.js';
 import { loadFile, saveFile } from '../../storage/files.js';
+import { loadUserActor } from '../auth/session.js';
+import { assertDocumentEditable } from './document-access.js';
 
 export interface EditorSettings {
   /** Địa chỉ API (qua nginx của web) mà Document Server dùng để lấy file, gửi callback. */
@@ -150,6 +152,29 @@ export async function forceSave(editor: EditorSettings, documentId: number): Pro
   }
 }
 
+/**
+ * Trước khi khóa bước: ghi nốt các văn bản của bước còn đang mở trong trình soạn thảo, vì sau
+ * khi khóa bản sửa gửi về bị từ chối. Không lưu được thì vẫn cho hoàn thành bước.
+ */
+export async function flushStepEditors(
+  { prisma, editor }: AppContext,
+  caseId: number,
+  stepNo: number,
+): Promise<void> {
+  if (!editor || sessionKeys.size === 0) return;
+  const documents = await prisma.document.findMany({
+    where: { id: { in: [...sessionKeys.keys()] }, caseId, stepNo, deletedAt: null },
+    select: { id: true },
+  });
+  await Promise.all(
+    documents.map((d) =>
+      forceSave(editor, d.id).catch((error) =>
+        console.error(`Không lưu được văn bản ${d.id} trước khi hoàn thành bước:`, error),
+      ),
+    ),
+  );
+}
+
 /* ---------- Đường dẫn cho Document Server ---------- */
 
 export function editorRoutes({ prisma, storageDir, editor }: AppContext): Router {
@@ -159,7 +184,7 @@ export function editorRoutes({ prisma, storageDir, editor }: AppContext): Router
     const claims = readAccessToken(token, documentId);
     const document = await prisma.document.findFirst({
       where: { id: documentId, deletedAt: null },
-      include: { file: true, pdfFile: true },
+      include: { file: true, pdfFile: true, appointment: true },
     });
     if (!document) throw new AppError(404, 'NOT_FOUND', 'Không tìm thấy văn bản.');
     return { claims, document };
@@ -191,14 +216,15 @@ export function editorRoutes({ prisma, storageDir, editor }: AppContext): Router
   /** Ghi đè file của văn bản bằng bản vừa sửa; bản PDF/A cũ không còn khớp nên bị xoá. */
   async function replaceContent(
     document: NonNullable<Awaited<ReturnType<typeof load>>['document']>,
-    userId: number,
+    actor: Actor,
     content: Buffer,
-    ip: string | undefined,
   ) {
     const extension = document.file.path.endsWith('.xlsx') ? 'xlsx' : 'docx';
     const path = await saveFile(storageDir, 'generated', extension, content);
     try {
       await prisma.$transaction(async (tx) => {
+        // Kiểm tra lại lúc ghi: phiên mở trước đó không được sửa bước đã khóa.
+        await assertDocumentEditable(tx, actor, document);
         await tx.storedFile.update({
           where: { id: document.fileId },
           data: { path, size: content.length },
@@ -208,11 +234,11 @@ export function editorRoutes({ prisma, storageDir, editor }: AppContext): Router
           await tx.storedFile.delete({ where: { id: document.pdfFileId } });
         }
         await audit(tx, {
-          userId,
+          userId: actor.userId,
           action: 'edit_content',
           resource: 'document',
           resourceId: document.id,
-          ip,
+          ip: actor.ip,
         });
       });
     } catch (error) {
@@ -235,9 +261,28 @@ export function editorRoutes({ prisma, storageDir, editor }: AppContext): Router
     try {
       // 2: mọi người đã đóng, có bản cần lưu; 6: lưu theo yêu cầu (phiên vẫn mở).
       if (data.status === 2 || data.status === 6) {
-        await replaceContent(document, claims.userId, await download(data.url), req.ip);
+        const actor = await loadUserActor(prisma, claims.userId, req.ip);
+        if (!actor || actor.mustChangePassword) {
+          throw new AppError(403, 'FORBIDDEN', 'Tài khoản không còn được sửa văn bản.');
+        }
+        await replaceContent(document, actor, await download(data.url));
       }
     } catch (error) {
+      // Bước đã khóa hoặc quyền đã thu hồi: giữ nguyên file, ghi nhật ký để tra được.
+      if (error instanceof AppError) {
+        await audit(prisma, {
+          userId: claims.userId,
+          action: 'edit_rejected',
+          resource: 'document',
+          resourceId: id,
+          detail: { code: error.code },
+          ip: req.ip,
+        });
+        // Phiên đã đóng thì lần mở sau phải đọc lại file đang lưu, không dùng bản bị từ chối.
+        if (data.status === 2) sessionKeys.delete(id);
+        res.json({ error: 1 });
+        return;
+      }
       console.error('Lưu văn bản từ trình soạn thảo thất bại:', error);
       res.json({ error: 1 });
       return;

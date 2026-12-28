@@ -56,7 +56,8 @@ Trạng thái lần bổ nhiệm: Đang giữ, Đang thực hiện quy trình, T
 
 Mục con của bước (Văn bản đầu vào, Soạn văn bản, Ban hành văn bản, Minh chứng): chuyên viên tick **Hoàn thành** hoặc **Bỏ qua** (bắt buộc ghi lý do); bỏ qua một mục thì cảnh báo thiếu dữ liệu của mục đó không còn khi hoàn thành bước. Mọi lần tick, đổi, bỏ tick ghi nhật ký `step_part` (bước, mục, trạng thái trước và sau, lý do, người, IP, giờ). Bảng `case_step_parts`.
 Người kiêm nhiệm: phụ trách đơn vị của bất kỳ chức vụ đang giữ thì xem được toàn bộ hồ sơ; chỉ sửa được khi phụ trách đơn vị công tác chính. Phạm vi đơn vị gồm cả đơn vị con.
-Nhập Excel: người đã có (theo CCCD) không bị ghi đè, chỉ thêm lần bổ nhiệm mới.
+Nhập Excel: người đã có (theo CCCD) không bị ghi đè, chỉ thêm lần bổ nhiệm mới. Cột "Trạng thái bổ nhiệm" (cuối file mẫu, không bắt buộc): bỏ trống mà đã quá hạn thì vẫn tính là đang giữ và cảnh báo ở bước xem trước.
+Mỗi người chỉ có một lần "đang giữ" cho cùng chức vụ, đơn vị. Lần bổ nhiệm có quy trình bổ nhiệm lại còn mở thì không kết thúc tay được; quyết định bổ nhiệm mới kết thúc chức vụ nào thì quy trình bổ nhiệm lại của chức vụ đó tự đóng (mở lại quyết định thì khôi phục). Hồ sơ ngừng sử dụng chỉ dừng được quy trình.
 Danh mục chức vụ: cần quyền quản lý danh mục (mặc định chỉ ADMIN) để thêm, sửa, ngừng sử dụng (không xóa chức vụ đã dùng). Nhập Excel có chức vụ ngoài danh mục thì báo lỗi dòng đó.
 
 ### 4.2. Quy trình bổ nhiệm lại
@@ -83,7 +84,7 @@ Quy tắc chung:
   - Ngày bắt đầu nhiệm kỳ mới lấy theo **ngày quyết định**; ở bước 8 nhập thời hạn (mặc định 5 năm), ngày hết nhiệm kỳ (gợi ý = ngày quyết định + thời hạn), nhiệm kỳ (ví dụ 2027-2032). Giữ cờ kiêm nhiệm của lần cũ.
   - Trước khi hoàn thành có **hộp thoại xác nhận** nêu rõ lần bổ nhiệm sẽ kết thúc và lần mới sẽ tạo. Lần cũ chuyển "đã kết thúc", quy trình đóng ("hoàn thành").
   - Nút **"Tạm dừng / Hoàn thành"** có lựa chọn "Hoàn thành hồ sơ" (quyền xử lý): bắt buộc nhập số, ngày quyết định, thời hạn, ngày hết nhiệm kỳ rồi hoàn thành bước 8 theo đúng các quy tắc trên. Hồ sơ đang tạm dừng phải mở tiếp trước.
-  - Chỉ **ADMIN** mở lại bước 8 đã hoàn thành; việc này hoàn tác lần bổ nhiệm vừa tạo (xoá mềm), khôi phục lần cũ (kể cả trạng thái đã chọn tay) và mở lại quy trình.
+  - Chỉ **ADMIN** mở lại bước 8 đã hoàn thành; việc này hoàn tác lần bổ nhiệm vừa tạo (xoá mềm), khôi phục lần cũ (kể cả trạng thái đã chọn tay) và mở lại quy trình. Bị chặn khi lần vừa tạo đã kết thúc, đã có quyết định sau hoặc đang có quy trình bổ nhiệm lại.
   - Bước 7 và 8 có kết quả đồng ý / không đồng ý của cấp trên như bước 3, 4. Bước 6 không có văn bản đầu vào: ý kiến Đảng ủy được upload làm minh chứng, số và ngày ghi ở đầu vào bước 7.
 
 ### 4.2a. Quy trình bổ nhiệm mới
@@ -97,9 +98,9 @@ Quy tắc chung:
 - Danh sách hội nghị cấu hình được, lấy theo Kế hoạch (**Quản trị → Loại hội nghị**). Mặc định: (a) hội nghị cán bộ chủ chốt; (b) ý kiến cấp ủy bằng văn bản; (c) tập thể lãnh đạo. Không bắt buộc đủ 3 loại: mỗi hồ sơ thêm các hội nghị theo Kế hoạch, một loại có thể họp nhiều lần.
 - Mỗi hội nghị: thời gian, địa điểm, chủ trì, thư ký, thành phần, ban kiểm phiếu. Thành phần và ban kiểm phiếu **chọn từ hồ sơ cá nhân** (liên kết `personId`, lưu kèm họ tên, chức vụ tại thời điểm họp); hồ sơ cá nhân sẽ mở rộng cho toàn bộ viên chức của trường, kể cả người không giữ chức vụ bổ nhiệm.
 - Số liệu phiếu: triệu tập, có mặt, phát ra, thu về, hợp lệ, không hợp lệ, đồng ý, không đồng ý.
-- Kiểm tra: có mặt ≤ triệu tập; thu về ≤ phát ra; hợp lệ + không hợp lệ = thu về; đồng ý + không đồng ý = hợp lệ.
+- Kiểm tra: có mặt ≤ triệu tập; phát ra ≤ triệu tập (loại tính trên số có mặt: phát ra ≤ có mặt); thu về ≤ phát ra; hợp lệ + không hợp lệ = thu về; đồng ý + không đồng ý = hợp lệ.
 - Tỷ lệ đồng ý: hội nghị (a) và ý kiến cấp ủy (b) tính trên số **có mặt**; (c) tính trên số **được triệu tập**. Mẫu số là thuộc tính của loại hội nghị; loại do người dùng thêm có thể chưa quy định (khi đó chỉ xác nhận kết luận tay).
-- Phân loại `>50%`, `=50%`, `<50%`: app gợi ý, người dùng xác nhận kết luận. `=50%` và `<50%` **chỉ cảnh báo** (ở danh sách hội nghị và khi tick Hoàn thành, phải ghi lý do), không chặn.
+- Phân loại `>50%`, `=50%`, `<50%`: app gợi ý, người dùng xác nhận kết luận. `=50%` và `<50%` **chỉ cảnh báo** (ở danh sách hội nghị và khi tick Hoàn thành, phải ghi lý do), không chặn. Kết luận khác với tỷ lệ tính từ số phiếu thì bắt buộc ghi lý do (`votes.conclusion_note`) và vẫn cảnh báo khi hoàn thành bước.
 - Bước 5 đủ kết quả khi mọi hội nghị đã có số liệu phiếu và kết luận được xác nhận; thiếu thì cảnh báo, vẫn tick được khi ghi lý do. Văn bản đầu vào của bước là báo cáo tự đánh giá (Kế hoạch là đầu ra của bước 4).
 - `TH05`: một bảng gồm mọi hội nghị, số phiếu, tỷ lệ, kết luận; xuất theo định dạng mẫu đã import (Word hoặc Excel), kèm nút xuất dữ liệu ra Excel.
 
@@ -145,13 +146,14 @@ Mọi mục lọc được theo đơn vị, chức vụ, năm/nhiệm kỳ; bấ
 - Nút **"Gửi email báo cáo"** trên Dashboard, người có quyền này mới thấy (mặc định Chuyên viên).
 - Bấm nút → màn xem trước (người nhận, tiêu đề, nội dung, tệp đính kèm, ghi chú thêm) → xác nhận gửi.
 - Người nhận: Lãnh đạo đang hoạt động, phụ trách đơn vị trong phạm vi báo cáo; lấy từ tài khoản, không nhập địa chỉ tự do.
-- Dữ liệu lấy **tại thời điểm bấm gửi**, trong phạm vi đơn vị của người gửi; ghi rõ ngày giờ chốt số liệu.
+- Mỗi Lãnh đạo một thư riêng, chỉ có số liệu các đơn vị vừa thuộc phạm vi người gửi vừa do người đó phụ trách. Lịch sử gửi chỉ hiện thư mình gửi, gửi cho mình hoặc cho người có phạm vi nằm trong phạm vi của mình (ADMIN xem tất cả).
+- Dữ liệu lấy **tại thời điểm bấm gửi**; ghi rõ ngày giờ chốt số liệu.
 - Nội dung: số liệu tổng quan; hồ sơ quá hạn, trễ thông báo, sắp hết nhiệm kỳ (180/120/90 ngày); tiến độ từng hồ sơ bổ nhiệm lại theo bước; các bước vừa hoàn thành, ai tick; link vào app.
 - Đính kèm Excel chi tiết. Không kèm file minh chứng, phiếu chi tiết và dữ liệu quy hoạch.
 - Gửi qua hàng đợi, thử lại khi lỗi; hiển thị trạng thái đã gửi/thất bại. "Đã gửi" nghĩa là máy chủ thư đã nhận.
 - Chặn bấm đúp và gửi lặp trong 5 phút (cấu hình được). Lưu lịch sử: người gửi, người nhận, thời điểm, bản chụp số liệu, kết quả.
 - Triển khai: SMTP (`SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD`, `MAIL_FROM`, `APP_URL` trong `.env`; bỏ trống `SMTP_HOST` thì nút gửi báo "chưa cấu hình"). Hàng đợi quét mỗi phút, thử tối đa 3 lần (chờ 2 rồi 10 phút). Nút "Lịch sử gửi email" ở Dashboard; nút "Gửi thử cho tôi" ở Quản trị → Cấu hình. Nội dung gồm số liệu tổng quan, tiến độ theo bước và bảng hồ sơ cần cảnh báo (chưa có mục "bước vừa hoàn thành, ai tick").
-- Soạn thảo Word ngay trên web: nút "Soạn thảo" ở bảng văn bản mở file .docx trong khung ONLYOFFICE Document Server (container `onlyoffice`, chỉ truy cập qua nginx của web ở `/onlyoffice/`). `POST /api/documents/:id/edit-session` (cần quyền sửa hồ sơ, bước chưa khóa) trả cấu hình ký JWT; Document Server lấy file và gửi bản đã sửa về `/editor/files/:id/{contents,callback}` bằng mã truy cập ngắn hạn (8 giờ, gắn một văn bản, một người dùng) và callback ký JWT bằng `ONLYOFFICE_JWT_SECRET` (đặt trong `.env`, bỏ trống thì tắt tính năng). Nút Lưu gọi `POST /api/documents/:id/force-save` (lệnh forcesave, chờ callback status 6); đóng trình soạn thảo thì Document Server gửi status 2. Mỗi lần lưu ghi đè file, xoá PDF/A cũ; "Lưu và xuất PDF/A" lưu rồi chuyển lại PDF/A bằng LibreOffice. Ghi nhật ký mở, sửa. Khoảng 1–2 GB RAM (đo thực tế ~0,9–1 GB). Mã: `modules/documents/editor.ts`, `pages/persons/DocumentEditor.tsx`.
+- Soạn thảo Word ngay trên web: nút "Soạn thảo" ở bảng văn bản mở file .docx trong khung ONLYOFFICE Document Server (container `onlyoffice`, chỉ truy cập qua nginx của web ở `/onlyoffice/`). `POST /api/documents/:id/edit-session` (cần quyền sửa hồ sơ, bước chưa khóa) trả cấu hình ký JWT; Document Server lấy file và gửi bản đã sửa về `/editor/files/:id/{contents,callback}` bằng mã truy cập ngắn hạn (8 giờ, gắn một văn bản, một người dùng) và callback ký JWT bằng `ONLYOFFICE_JWT_SECRET` (đặt trong `.env`, bỏ trống thì tắt tính năng). Nút Lưu gọi `POST /api/documents/:id/force-save` (lệnh forcesave, chờ callback status 6); đóng trình soạn thảo thì Document Server gửi status 2. Mỗi lần lưu ghi đè file, xoá PDF/A cũ; "Lưu và xuất PDF/A" lưu rồi chuyển lại PDF/A bằng LibreOffice. Ghi nhật ký mở, sửa. Mỗi lần ghi đều kiểm tra lại quyền và bước chưa khóa (bị từ chối thì ghi nhật ký `edit_rejected`); trước khi hoàn thành bước, hệ thống tự lưu các văn bản của bước còn đang mở. Khoảng 1–2 GB RAM (đo thực tế ~0,9–1 GB). Mã: `modules/documents/editor.ts`, `pages/persons/DocumentEditor.tsx`.
 - Email gửi qua lớp `mailer` có thể thay thế: SMTP (`nodemailer`) hoặc Microsoft Graph. Cấu hình và secrets trong `.env`; có nút gửi thử cho ADMIN. Môi trường phát triển dùng máy chủ thư giả (Mailpit).
 
 ## 5. Mô hình dữ liệu

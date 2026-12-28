@@ -160,5 +160,7 @@ export interface ImportResult {
   created: number;
   appointmentsAdded: number;
   failed: number;
+  /** Số dòng đã quá hạn, bỏ trống trạng thái nên được tính là đang giữ. */
+  overdueUnmarked: number;
   rows: ImportRowResult[];
 }

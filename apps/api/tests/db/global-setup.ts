@@ -1,11 +1,18 @@
-import { execSync } from 'node:child_process';
+import { exec } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
 import { createPrismaClient } from '../../src/lib/prisma.js';
-import { TEST_DATABASE, testDatabaseUrl } from './database.js';
+import { REGRESSION_DATABASE, TEST_DATABASE, testDatabaseUrl } from './database.js';
 
-/** Tạo lại CSDL qlns_test từ đầu. Chỉ đụng tới CSDL này, không đụng dữ liệu phát triển. */
+const run = promisify(exec);
+
+/** Tạo lại các CSDL test từ đầu. Chỉ đụng tới các CSDL này, không đụng dữ liệu phát triển. */
 export default async function setup() {
-  const url = testDatabaseUrl();
+  await Promise.all([TEST_DATABASE, REGRESSION_DATABASE].map(recreate));
+}
+
+async function recreate(database: string) {
+  const url = testDatabaseUrl(database);
   const rootPassword = process.env.MYSQL_ROOT_PASSWORD;
   if (!rootPassword) throw new Error('Thiếu MYSQL_ROOT_PASSWORD trong .env');
 
@@ -15,9 +22,10 @@ export default async function setup() {
   rootUrl.pathname = '/mysql';
   const root = createPrismaClient(rootUrl.toString());
   const user = decodeURIComponent(new URL(url).username);
-  await root.$executeRawUnsafe(`DROP DATABASE IF EXISTS \`${TEST_DATABASE}\``);
-  await root.$executeRawUnsafe(`CREATE DATABASE \`${TEST_DATABASE}\``);
-  await root.$executeRawUnsafe(`GRANT ALL PRIVILEGES ON \`qlns\\_test\`.* TO '${user}'@'%'`);
+  const pattern = database.replaceAll('_', '\\_');
+  await root.$executeRawUnsafe(`DROP DATABASE IF EXISTS \`${database}\``);
+  await root.$executeRawUnsafe(`CREATE DATABASE \`${database}\``);
+  await root.$executeRawUnsafe(`GRANT ALL PRIVILEGES ON \`${pattern}\`.* TO '${user}'@'%'`);
   await root.$disconnect();
 
   const cwd = fileURLToPath(new URL('../..', import.meta.url));
@@ -28,6 +36,6 @@ export default async function setup() {
     SEED_DEMO_DATA: 'false',
     SEED_ADMIN_PASSWORD: 'MatKhauTest123',
   };
-  execSync('pnpm exec prisma migrate deploy', { cwd, env, stdio: 'pipe' });
-  execSync('pnpm exec tsx prisma/seed.ts', { cwd, env, stdio: 'pipe' });
+  await run('pnpm exec prisma migrate deploy', { cwd, env });
+  await run('pnpm exec tsx prisma/seed.ts', { cwd, env });
 }
