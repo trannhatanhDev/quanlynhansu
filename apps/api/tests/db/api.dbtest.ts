@@ -12,6 +12,7 @@ import { createApp } from '../../src/app.js';
 import { signJwt, verifyJwt } from '../../src/modules/documents/editor.js';
 import type { MailMessage } from '../../src/mailer/mailer.js';
 import { enqueueAutoReports, processQueue } from '../../src/mailer/queue.js';
+import { toDate, todayIso } from '../../src/lib/date.js';
 import { createPrismaClient } from '../../src/lib/prisma.js';
 import { makeCv01, makeDocx, textOf } from '../helpers/office.js';
 import { testDatabaseUrl } from './database.js';
@@ -1963,7 +1964,7 @@ describe('hoàn thành hồ sơ từ hộp thoại', () => {
 
 describe('dashboard, cảnh báo, thông báo, timeline', () => {
   const dayShift = (days: number) => {
-    const date = new Date(`${new Date().toISOString().slice(0, 10)}T00:00:00Z`);
+    const date = toDate(todayIso());
     date.setUTCDate(date.getUTCDate() + days);
     return date.toISOString().slice(0, 10);
   };
@@ -2215,7 +2216,7 @@ describe('nhật ký hệ thống', () => {
     expect(logins.total).toBeGreaterThan(0);
     expect(logins.items.every((i: { action: string }) => i.action === 'login_failed')).toBe(true);
 
-    const today = new Date().toISOString().slice(0, 10);
+    const today = todayIso();
     const todays = (await admin.get(`/api/audit-logs?from=${today}&to=${today}`).expect(200)).body;
     expect(todays.total).toBeGreaterThan(0);
     const past = (await admin.get('/api/audit-logs?from=2000-01-01&to=2000-01-02').expect(200))
