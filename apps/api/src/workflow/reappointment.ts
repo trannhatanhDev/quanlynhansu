@@ -5,6 +5,7 @@ import {
   OUTPUT_MISSING_WARNING,
   REAPPOINT_STEPS,
   decisionDateWarnings,
+  newTermWarnings,
   type CaseStatusCode,
   type StepPartCode,
   type StepResult,
@@ -28,8 +29,15 @@ export interface StepState {
   output: { number: string | null; symbol: string | null; date: string | null };
   /** Các mục con đã được chuyên viên tick Bỏ qua: không tính vào cảnh báo thiếu dữ liệu. */
   skipped?: StepPartCode[];
-  /** Chỉ có ở bước 8: mốc để nhận ra ngày quyết định gõ nhầm. */
-  dates?: { today: string; openedOn: string };
+  /** Chỉ có ở bước 8: các mốc để kiểm tra ngày quyết định và nhiệm kỳ mới. */
+  dates?: {
+    today: string;
+    openedOn: string;
+    /** Ngày hết nhiệm kỳ cũ; null với bổ nhiệm mới. */
+    previousEnd: string | null;
+    newEnd: string | null;
+    retirement: string | null;
+  };
   /** Chỉ có ở bước 5: tình trạng các hội nghị. */
   meetings?: MeetingCounts;
 }
@@ -125,8 +133,12 @@ export function completionWarnings(step: StepState, steps: StepState[] = []): st
   if (!skipped('OUTPUT') && (!step.output.number || !step.output.date)) {
     warnings.push(OUTPUT_MISSING_WARNING);
   }
-  if (step.dates && step.output.date) {
-    warnings.push(...decisionDateWarnings(step.output.date, step.dates.today, step.dates.openedOn));
+  if (step.dates) {
+    const { today, openedOn, previousEnd, newEnd, retirement } = step.dates;
+    if (step.output.date) {
+      warnings.push(...decisionDateWarnings(step.output.date, today, openedOn, previousEnd));
+    }
+    if (newEnd) warnings.push(...newTermWarnings(newEnd, retirement));
   }
   const meetings = step.meetings;
   if (step.stepNo === 5 && meetings) {

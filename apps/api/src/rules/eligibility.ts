@@ -55,6 +55,8 @@ export function checkEligibility(input: EligibilityInput): Eligibility {
     warnings.push('Hồ sơ chưa có ngày nghỉ hưu nên không kiểm tra được diện kéo dài.');
   } else if (minMonths === undefined) {
     warnings.push(`Chưa cấu hình điều kiện tuổi nghỉ hưu cho nhiệm kỳ ${input.termYears} năm.`);
+  } else if (input.retirementDate <= input.endDate) {
+    blockers.push('Nhiệm kỳ hiện tại đã đến tuổi nghỉ hưu nên không thực hiện bổ nhiệm lại.');
   } else if (input.retirementDate < addMonths(input.endDate, minMonths)) {
     // Mốc tính là ngày hết nhiệm kỳ; đúng bằng số tháng tối thiểu vẫn được mở.
     blockers.push(

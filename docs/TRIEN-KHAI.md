@@ -98,7 +98,7 @@ docker compose logs --tail 50 api            # thấy "Applying migration ..." n
 Chi tiết ở [README.md](../README.md#sao-lưu-và-khôi-phục). Tóm tắt:
 
 - `scripts/backup.ps1` (Windows) hoặc `scripts/backup.sh` (Linux): sao lưu CSDL và file đính kèm cùng thời điểm, kèm mã SHA-256.
-- `scripts/restore.ps1` / `restore.sh`: khôi phục sau khi kiểm tra SHA-256, tự sao lưu trạng thái hiện tại trước.
+- `scripts/restore.ps1` / `restore.sh`: khôi phục sau khi kiểm tra SHA-256 và đọc thử bản sao lưu, tự sao lưu trạng thái hiện tại trước. Lỗi giữa chừng thì in lệnh để quay lại.
 
 **Lịch hằng ngày trên máy chủ Linux** (chạy một lần, không cần sudo):
 
@@ -164,5 +164,5 @@ cd ~/quanlynhansu && bash scripts/restore.sh ~/qlns-backups/qlns-YYYYMMDD-HHMMSS
 
 - Email báo cáo chỉ gửi qua SMTP (chưa có Microsoft Graph); bỏ trống `SMTP_HOST` thì không gửi được.
 - Bổ nhiệm mới dùng mẫu văn bản riêng: phải import mẫu loại "Bổ nhiệm mới" trước khi tạo văn bản.
-- Chưa có checklist hồ sơ theo Điều 34 và cảnh báo giấy tờ hết hiệu lực.
+- Checklist hồ sơ Điều 34 chỉ nhắc trên trang quy trình, chưa đưa vào dashboard, thông báo và email.
 - Mẫu văn bản trong `samples/` chỉ để thử (chưa có `KH04`); nội dung và thể thức do đơn vị cung cấp, kiểm tra lại trước khi import.

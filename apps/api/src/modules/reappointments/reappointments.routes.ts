@@ -2,6 +2,7 @@ import {
   DECISION_STEP,
   completeCaseSchema,
   completeStepSchema,
+  dossierEntrySchema,
   newCaseQuerySchema,
   newCaseTargetSchema,
   openNewCaseSchema,
@@ -104,6 +105,13 @@ export function reappointmentRoutes(context: AppContext): Router {
   router.put('/cases/:caseId/new-term', process, async (req, res) => {
     const input = newTermSchema.parse(req.body);
     await service.saveNewTerm(prisma, actorOf(req), idParam(req.params.caseId), input);
+    res.status(204).end();
+  });
+
+  router.put('/cases/:caseId/dossier/:itemId', process, async (req, res) => {
+    const input = dossierEntrySchema.parse(req.body);
+    const itemId = idParam(req.params.itemId);
+    await service.saveDossier(prisma, actorOf(req), idParam(req.params.caseId), itemId, input);
     res.status(204).end();
   });
 

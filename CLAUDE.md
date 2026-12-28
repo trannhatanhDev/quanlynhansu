@@ -112,7 +112,9 @@ Tham chiếu Nghị định 259/2026/NĐ-CP, Điều 34–40 (viên chức quả
 - Quyết định (bước 8) ban hành trước ngày hết hạn ít nhất 01 ngày làm việc; quá hạn thì gắn cờ.
 - Còn đến tuổi nghỉ hưu dưới 24 tháng (nhiệm kỳ 5 năm) hoặc 18 tháng (3 năm): cảnh báo thuộc diện kéo dài, không mở quy trình bổ nhiệm lại. Số tháng tính từ ngày hết nhiệm kỳ đến ngày nghỉ hưu. Hồ sơ chưa có ngày nghỉ hưu: cảnh báo, vẫn mở được khi xác nhận và ghi lý do.
 - Tạm hoãn (đi học/công tác nước ngoài hoặc điều trị nội trú từ 3 tháng, thai sản, đang điều tra/thanh tra): ghi lý do, thời gian.
-- Hồ sơ minh chứng có checklist theo Điều 34, cảnh báo giấy tờ hết hiệu lực.
+- Nhiệm kỳ mới không quá ngày nghỉ hưu (khoản 1 Điều 35): ngày hết nhiệm kỳ gợi ý dừng ở ngày nghỉ hưu; nhập quá thì cảnh báo, phải ghi lý do. Nhiệm kỳ đã đến ngày nghỉ hưu thì không tính là diện kéo dài và không mở bổ nhiệm lại.
+- Quyết định bổ nhiệm lại ký sau ngày hết nhiệm kỳ cũ: cảnh báo theo khoản 4 Điều 35 (thời hạn tính từ ngày hết nhiệm kỳ cũ, ghi rõ trong quyết định), phải ghi lý do. Hệ thống vẫn lấy ngày bắt đầu theo ngày quyết định (mục 4.2).
+- Hồ sơ minh chứng có checklist theo Điều 34, cảnh báo giấy tờ hết hiệu lực. Triển khai: thẻ "Thành phần hồ sơ (Điều 34)" ở trang quy trình (bảng `checklist_items`, `case_checklist`), người xử lý ghi đã có, ngày lập, ghi chú; đúng 6 tháng vẫn còn hiệu lực; xét tại hôm nay, quy trình đã xong thì xét tại ngày quyết định. Khoản 7, 9 không bắt buộc khi bổ nhiệm lại. Chỉ nhắc, không chặn hoàn thành bước. Danh mục, số tháng hiệu lực: **Quản trị → Thành phần hồ sơ** (quyền quản lý danh mục).
 - Triển khai P6: mức cảnh báo, hạn bước 1, hạn quyết định (ngày làm việc, trừ thứ Bảy, Chủ nhật và danh sách ngày nghỉ lễ), nhóm tuổi đều cấu hình ở **Quản trị → Cấu hình → Cảnh báo hết nhiệm kỳ**. Job tạo thông báo trong app cho Lãnh đạo và Chuyên viên theo đơn vị phụ trách, chạy khi API khởi động rồi mỗi 6 giờ, không tạo trùng. Nhóm "Thuộc diện kéo dài" hiện trên dashboard. Nhóm tuổi: dưới 40, 40–49, 50–54, 55–59, từ 60.
 
 ### 4.5. Dashboard thống kê nhân sự
@@ -263,7 +265,7 @@ Quyền mặc định (X = có; ADMIN đổi được):
 
 - Xoá là xoá mềm, kèm quy trình, văn bản, file, quy hoạch liên quan (xem trước số lượng rồi xác nhận). Xoá lần đang giữ thì lần trước cùng chức vụ, đơn vị trở lại "đang giữ". Thêm hoặc nhập Excel lại số CCCD đã xoá thì lập lại hồ sơ bằng thông tin mới. Chỉ xoá được trong phạm vi đơn vị phụ trách.
 - ADMIN có toàn bộ quyền; hai dòng quản trị và quyền sửa quy hoạch mặc định chỉ ADMIN có. Riêng quyền quản lý tài khoản, phân quyền không gán cho vai trò khác.
-- API kiểm tra quyền và phạm vi đơn vị ở mọi request; UI ẩn menu, nút không có quyền.
+- API kiểm tra quyền và phạm vi đơn vị ở mọi request; UI ẩn menu, nút không có quyền; gõ thẳng địa chỉ trang không có quyền thì báo rõ.
 - Đổi quyền hoặc khóa tài khoản có hiệu lực ngay; ghi audit log. Không cho khóa ADMIN cuối cùng.
 
 ## 9. Lộ trình thực hiện
@@ -274,7 +276,7 @@ Làm từng giai đoạn; xong thì chạy test, tóm tắt và **dừng chờ x
 - [x] P3: quy trình bước 1–4.
 - [x] P4: bước 5 (hội nghị, phiếu, tổng hợp).
 - [x] P5: bước 6–8, cập nhật lịch sử bổ nhiệm.
-- [x] P6: quy tắc thời hạn, cảnh báo, dashboard tổng quan, timeline. Còn lại: checklist Điều 34 và cảnh báo giấy tờ hết hiệu lực; bấm biểu đồ mở danh sách; xuất Excel ngoài tab Cảnh báo; ô cấu hình số tháng nghỉ hưu, tuổi nghỉ hưu, nhiệm kỳ mặc định.
+- [x] P6: quy tắc thời hạn, cảnh báo, dashboard tổng quan, timeline. Còn lại: đưa checklist Điều 34 vào dashboard, thông báo; bấm biểu đồ mở danh sách; xuất Excel ngoài tab Cảnh báo; ô cấu hình số tháng nghỉ hưu, tuổi nghỉ hưu, nhiệm kỳ mặc định.
 - [x] P6b: quản lý quy hoạch theo nhiệm kỳ.
 - [x] P6c: email báo cáo cho Lãnh đạo, lịch sử gửi. Còn lại: mục "bước vừa hoàn thành, ai tick"; gửi qua Microsoft Graph.
 - [x] P7: audit log, backup, hướng dẫn triển khai.

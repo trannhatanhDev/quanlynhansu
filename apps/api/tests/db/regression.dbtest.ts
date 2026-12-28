@@ -849,6 +849,152 @@ describe('ngày tháng của lần bổ nhiệm và quyết định', () => {
   });
 });
 
+describe('nhiệm kỳ mới theo Điều 35 Nghị định 259/2026/NĐ-CP', () => {
+  const readyCase = async (held: object, retirementDate: string | null = null) => {
+    const person = await addPerson(held);
+    if (retirementDate) {
+      await prisma.person.update({
+        where: { id: person.id },
+        data: { retirementDate: new Date(`${retirementDate}T00:00:00Z`) },
+      });
+    }
+    const caseId = await openCase(person.appointmentId);
+    await prisma.caseStep.updateMany({
+      where: { caseId, stepNo: { lt: 8 } },
+      data: { status: 'COMPLETED' },
+    });
+    return { ...person, caseId };
+  };
+  const refusedMessage = async (caseId: number, extra: object) =>
+    (await complete(caseId, { note: '', ...extra }).expect(409)).body.error.message as string;
+
+  it('nhiệm kỳ mới quá ngày nghỉ hưu: phải ghi lý do; đúng ngày nghỉ hưu thì không nhắc', async () => {
+    const retirement = day(1200);
+    const { id, caseId } = await readyCase({ endDate: day(60) }, retirement);
+    expect(await refusedMessage(caseId, { endDate: day(1201) })).toMatch(/quá ngày nghỉ hưu/);
+    expect(await refusedMessage(caseId, { endDate: retirement })).not.toMatch(/nghỉ hưu/);
+    await complete(caseId, { endDate: day(1201), note: 'Theo quyết định của cấp trên' }).expect(
+      204,
+    );
+    expect(await statuses(id)).toEqual(['ENDED', 'ACTIVE']);
+  });
+
+  it('nhiệm kỳ đến đúng ngày nghỉ hưu: không tính vào diện kéo dài, không mở bổ nhiệm lại', async () => {
+    const position = await prisma.position.create({ data: { code: 'HUU', name: 'Sắp nghỉ hưu' } });
+    const flagged = async () =>
+      (await specialist.get(`/api/dashboard/overview?positionId=${position.id}`).expect(200)).body
+        .cards.retirementClose as number;
+    const person = await addPerson({ positionId: position.id, endDate: day(400) });
+    const retireOn = (date: string) =>
+      prisma.person.update({
+        where: { id: person.id },
+        data: { retirementDate: new Date(`${date}T00:00:00Z`) },
+      });
+    await retireOn(day(401));
+    expect(await flagged()).toBe(1);
+    await retireOn(day(400));
+    expect(await flagged()).toBe(0);
+    const res = await specialist
+      .post(`/api/reappointments/appointments/${person.appointmentId}/open`)
+      .send({ note: 'thử' })
+      .expect(409);
+    expect(res.body.error.message).toMatch(/đã đến tuổi nghỉ hưu/);
+  });
+
+  it('quyết định ký sau ngày hết nhiệm kỳ cũ: nhắc cách tính thời hạn', async () => {
+    const late = await readyCase({ endDate: day(-1) });
+    expect(await refusedMessage(late.caseId, {})).toMatch(/khoản 4 Điều 35/);
+    const onTime = await readyCase({ endDate: day(0) });
+    expect(await refusedMessage(onTime.caseId, {})).not.toMatch(/Điều 35/);
+  });
+});
+
+describe('thành phần hồ sơ Điều 34', () => {
+  type Item = { itemId: number; name: string; state: string; validUntil: string | null };
+  const dossierOf = async (appointmentId: number) =>
+    (await specialist.get(`/api/reappointments/appointments/${appointmentId}`).expect(200)).body
+      .current.dossier as Item[];
+
+  it('danh mục 10 khoản; bổ nhiệm lại không bắt buộc khoản 7 và 9, bổ nhiệm mới thì bắt buộc', async () => {
+    const person = await addPerson();
+    await openCase(person.appointmentId);
+    const states = (await dossierOf(person.appointmentId)).map((d) => d.state);
+    expect(states).toHaveLength(10);
+    expect(states.flatMap((state, i) => (state === 'OPTIONAL' ? [i + 1] : []))).toEqual([7, 9]);
+    const created = await openNewCase((await addPerson(null)).id, position.head, unit.office);
+    expect((await dossierOf(created.appointmentId)).every((d) => d.state === 'MISSING')).toBe(true);
+  });
+
+  it('ghi ngày lập, tính hiệu lực; quyền, phạm vi, dữ liệu sai bị từ chối; có nhật ký', async () => {
+    const person = await addPerson();
+    const caseId = await openCase(person.appointmentId);
+    const item = (await dossierOf(person.appointmentId)).find((d) => /sức khỏe/.test(d.name))!;
+    const url = `/api/reappointments/cases/${caseId}/dossier/${item.itemId}`;
+    const state = async () =>
+      (await dossierOf(person.appointmentId)).find((d) => d.itemId === item.itemId)!.state;
+    const put = (body: object, agent = specialist) => agent.put(url).send(body);
+    await put({ provided: true, issuedDate: day(-10) }).expect(204);
+    expect(await state()).toBe('OK');
+    await put({ provided: true, issuedDate: day(-200) }).expect(204);
+    expect(await state()).toBe('EXPIRED');
+    await put({ provided: true }).expect(204);
+    expect(await state()).toBe('NO_DATE');
+    await put({ provided: true, issuedDate: day(1) }).expect(400);
+    await put({ provided: true }, manager).expect(403);
+    await specialist
+      .put(`/api/reappointments/cases/${caseId}/dossier/999999`)
+      .send({ provided: true })
+      .expect(404);
+    const logged = await prisma.auditLog.count({
+      where: { action: 'dossier', resourceId: String(caseId) },
+    });
+    expect(logged).toBe(3);
+  });
+
+  it('quy trình đã xong thì xét hiệu lực tại ngày quyết định; hồ sơ tạm dừng thì không sửa được', async () => {
+    const person = await addPerson({ endDate: day(60) });
+    const caseId = await openCase(person.appointmentId);
+    const item = (await dossierOf(person.appointmentId))[1]!;
+    const url = `/api/reappointments/cases/${caseId}/dossier/${item.itemId}`;
+    const stop = (mode: string) =>
+      manager
+        .post(`/api/reappointments/cases/${caseId}/${mode}`)
+        .send({ mode: 'SUSPEND', reason: 'thử' });
+    await stop('stop').expect(204);
+    await specialist
+      .put(url)
+      .send({ provided: true, issuedDate: day(-300) })
+      .expect(409);
+    await stop('resume').expect(204);
+    await specialist
+      .put(url)
+      .send({ provided: true, issuedDate: day(-300) })
+      .expect(204);
+    await complete(caseId, { date: day(-200) }).expect(204);
+    const detail = await specialist
+      .get(`/api/reappointments/appointments/${person.appointmentId}`)
+      .expect(200);
+    const done = detail.body.previous.find((c: { id: number }) => c.id === caseId);
+    expect(done.dossier[1].state).toBe('OK');
+  });
+
+  it('danh mục: chỉ người quản lý danh mục sửa được; ngừng dùng thì không hiện ở hồ sơ mới', async () => {
+    const body = { code: 'KHAC', name: 'Giấy tờ khác', validityMonths: 3, sortOrder: 99 };
+    await specialist.get('/api/checklist-items').expect(403);
+    await specialist.post('/api/checklist-items').send(body).expect(403);
+    const { id } = (await admin.post('/api/checklist-items').send(body).expect(201)).body;
+    await admin.post('/api/checklist-items').send(body).expect(409);
+    const person = await addPerson();
+    await openCase(person.appointmentId);
+    expect(await dossierOf(person.appointmentId)).toHaveLength(11);
+    await admin
+      .put(`/api/checklist-items/${id}`)
+      .send({ ...body, active: false })
+      .expect(200);
+    expect(await dossierOf(person.appointmentId)).toHaveLength(10);
+  });
+});
+
 describe('danh sách bổ nhiệm lại', () => {
   it('lọc theo mức cảnh báo đúng ở các mốc 90, 120, 180 ngày, kết hợp với năm', async () => {
     const position = await prisma.position.create({ data: { code: 'LOC', name: 'Để lọc' } });

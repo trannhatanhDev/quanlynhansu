@@ -598,6 +598,8 @@ model ChecklistItem {
   name           String    @db.VarChar(255)
   description    String?   @db.Text
   validityMonths Int?      @map("validity_months")
+  /// Bổ nhiệm lại không bắt buộc có nếu không phát sinh nội dung mới (Điều 34).
+  optionalOnReappoint Boolean @default(false) @map("optional_on_reappoint")
   sortOrder      Int       @default(0) @map("sort_order")
   active         Boolean   @default(true)
   createdAt      DateTime  @default(now()) @map("created_at")

@@ -4,7 +4,7 @@ import {
   type RatingCode,
   createDocumentSchema,
   INPUT_DOC_KEYS,
-  addYearsToIsoDate,
+  suggestTermEnd,
   expandQualification,
   signerSchema,
   templateNeedsMeeting,
@@ -44,9 +44,11 @@ function newTermValues(
   appointment: { termYears: number },
   decisionDate: string,
   term: { termYears: number | null; endDate: string | null; termLabel: string | null },
+  retirementDate: string | null,
 ): Record<string, string> {
   const years = term.termYears ?? appointment.termYears;
-  const end = term.endDate ?? (decisionDate ? addYearsToIsoDate(decisionDate, years) : '');
+  const end =
+    term.endDate ?? (decisionDate ? suggestTermEnd(decisionDate, years, retirementDate) : '');
   const label =
     term.termLabel ?? (decisionDate && end ? `${decisionDate.slice(0, 4)}-${end.slice(0, 4)}` : '');
   return {
@@ -286,7 +288,12 @@ export function documentRoutes({ prisma, storageDir, pdfConverter, editor }: App
       chuc_vu_nguoi_ky: signerTitle,
       ...fromSteps,
       so_hoi_nghi: String(meetingCount),
-      ...newTermValues(appointment, fromCase.ngay_ky || '', newTerm),
+      ...newTermValues(
+        appointment,
+        fromCase.ngay_ky || '',
+        newTerm,
+        toIsoOrNull(person.retirementDate),
+      ),
       // Bổ nhiệm mới chưa có quyết định, nhiệm kỳ cũ.
       ...(appointment.status === 'PROPOSED' && {
         so_qd_cu: '',

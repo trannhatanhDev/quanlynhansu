@@ -14,6 +14,7 @@ import { api } from '../../api/client';
 import { useCan, useSave } from '../../api/hooks';
 import { DateField } from '../../components/fields';
 import { CloseCaseModal } from './CloseCaseModal';
+import { DossierCard } from './DossierCard';
 import { ReasonModal } from './ReasonModal';
 import { StepNote } from './StepNote';
 import { StepPanel } from './StepPanel';
@@ -34,6 +35,7 @@ function CaseView({
   /** Thanh chuyển bước cố định ở đáy, chỉ dùng cho quy trình đang mở. */
   navigation?: boolean;
 }) {
+  const can = useCan();
   const [selected, setSelected] = useState(caseData.currentStep);
   const offset = stepOffset(caseData.type);
   const step = caseData.steps.find((s) => s.stepNo === selected) ?? caseData.steps[0]!;
@@ -72,6 +74,15 @@ function CaseView({
         step={step}
         readOnly={readOnly}
         onNavigate={navigation ? setSelected : undefined}
+      />
+      <DossierCard
+        caseData={caseData}
+        editable={
+          !readOnly &&
+          (caseData.status === 'IN_PROGRESS' || caseData.status === 'COMPLETED') &&
+          detail.inEditScope &&
+          can('reappointment:process')
+        }
       />
     </Flex>
   );

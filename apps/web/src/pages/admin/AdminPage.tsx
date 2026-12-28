@@ -4,6 +4,7 @@ import { useCan } from '../../api/hooks';
 import { AuditTab } from './AuditTab';
 import { DictionaryTab } from './DictionaryTab';
 import {
+  ChecklistItemsTab,
   MeetingTypesTab,
   PlanningTermsTab,
   PositionsTab,
@@ -27,6 +28,7 @@ export function AdminPage() {
           { key: 'chuc-vu', label: 'Danh mục chức vụ', children: <PositionsTab /> },
           { key: 'trinh-do', label: 'Danh mục trình độ', children: <QualificationsTab /> },
           { key: 'hoi-nghi', label: 'Loại hội nghị', children: <MeetingTypesTab /> },
+          { key: 'ho-so', label: 'Thành phần hồ sơ', children: <ChecklistItemsTab /> },
         ]
       : []),
     ...(can('planning_term:manage')

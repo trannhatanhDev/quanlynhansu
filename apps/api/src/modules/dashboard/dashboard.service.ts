@@ -141,6 +141,8 @@ function toAlertRow(a: Row, today: string, settings: DeadlineSettings): AlertRow
   const retirementClose =
     minMonths !== undefined &&
     retirement !== null &&
+    // Nhiệm kỳ đã đến ngày nghỉ hưu thì không còn gì để kéo dài.
+    retirement > toIso(a.endDate) &&
     retirement < addMonths(toIso(a.endDate), minMonths);
   return {
     appointmentId: a.id,

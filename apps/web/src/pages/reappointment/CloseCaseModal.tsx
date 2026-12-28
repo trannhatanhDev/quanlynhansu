@@ -1,9 +1,10 @@
 import {
   DECISION_STEP,
   OUTPUT_MISSING_WARNING,
-  addYearsToIsoDate,
   decisionDateWarnings,
   formatVietnameseDate,
+  newTermWarnings,
+  suggestTermEnd,
   vietnamDate,
   vietnamToday,
   type CaseDto,
@@ -45,16 +46,27 @@ export function CloseCaseModal({
   const [endIds, setEndIds] = useState<number[]>([]);
   const completing = mode === 'COMPLETE';
   const decision = caseData.steps.find((s) => s.stepNo === DECISION_STEP)!;
-  // Số, ngày quyết định nhập ngay trong hộp thoại nên cảnh báo về ngày tính lại theo ô đang nhập.
-  const dateWarnings = (date?: string | null) =>
-    date
-      ? decisionDateWarnings(date, vietnamToday(), vietnamDate(new Date(caseData.createdAt)))
-      : [];
-  const stale = [OUTPUT_MISSING_WARNING, ...dateWarnings(decision.output.date)];
+  // Quyết định, nhiệm kỳ mới nhập ngay trong hộp thoại nên cảnh báo tính lại theo ô đang nhập.
+  const dateWarnings = (date?: string | null, endDate?: string | null) => [
+    ...(date
+      ? decisionDateWarnings(
+          date,
+          vietnamToday(),
+          vietnamDate(new Date(caseData.createdAt)),
+          isNew ? null : detail.endDate,
+        )
+      : []),
+    ...(endDate ? newTermWarnings(endDate, detail.retirementDate) : []),
+  ];
+  const stale = [
+    OUTPUT_MISSING_WARNING,
+    ...dateWarnings(decision.output.date, caseData.newTerm?.endDate),
+  ];
   const typedDate = Form.useWatch('date', form) as string | undefined;
+  const typedEnd = Form.useWatch('endDate', form) as string | undefined;
   const warnings = [
     ...decision.warnings.filter((w) => !stale.includes(w)),
-    ...dateWarnings(typedDate),
+    ...dateWarnings(typedDate, typedEnd),
   ];
   const refused = caseData.steps.some((s) => s.input.result === 'DISAGREE');
 
@@ -84,7 +96,7 @@ export function CloseCaseModal({
     if (!('date' in changed) && !('termYears' in changed)) return;
     const { date, termYears } = form.getFieldsValue();
     if (!date || !termYears) return;
-    const end = addYearsToIsoDate(date, termYears);
+    const end = suggestTermEnd(date, termYears, detail.retirementDate);
     form.setFieldsValue({ endDate: end, termLabel: `${date.slice(0, 4)}-${end.slice(0, 4)}` });
   };
 

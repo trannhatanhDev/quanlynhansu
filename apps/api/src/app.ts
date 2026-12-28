@@ -21,6 +21,7 @@ import {
 } from './modules/files/files.routes.js';
 import { healthRoutes } from './modules/health/health.routes.js';
 import type { DatabasePing } from './modules/health/health.service.js';
+import { checklistItemRoutes } from './modules/reappointments/dossier.js';
 import { meetingRoutes, meetingTypeRoutes } from './modules/meetings/meetings.routes.js';
 import { planningRoutes, planningTermRoutes } from './modules/planning/planning.routes.js';
 import { personRoutes } from './modules/persons/persons.routes.js';
@@ -57,6 +58,7 @@ function apiRoutes(context: AppContext): Router {
   router.use('/planning-terms', requireLogin, planningTermRoutes(context));
   router.use('/plannings', requireLogin, planningRoutes(context));
   router.use('/meeting-types', requireLogin, meetingTypeRoutes(context));
+  router.use('/checklist-items', requireLogin, checklistItemRoutes(context));
   router.use('/meetings', requireLogin, meetingRoutes(context));
   router.use('/reappointments', requireLogin, reappointmentRoutes(context));
   router.use('/email-reports', requireLogin, emailReportRoutes(context));

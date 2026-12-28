@@ -133,7 +133,13 @@ describe('bước Quyết định: ngày quyết định gõ nhầm', () => {
     const decision = {
       ...steps[7]!,
       output: { number: '9', symbol: 'QĐ', date },
-      dates: { today: '2026-12-28', openedOn: '2026-10-01' },
+      dates: {
+        today: '2026-12-28',
+        previousEnd: null,
+        newEnd: null,
+        retirement: null,
+        openedOn: '2026-10-01',
+      },
     };
     return completionWarnings(decision, steps);
   };

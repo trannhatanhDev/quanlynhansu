@@ -7,7 +7,7 @@ import {
   stepsOf,
   STEP_STATUS_LABELS,
   UPLOAD_EXTENSIONS,
-  addYearsToIsoDate,
+  suggestTermEnd,
   formatVietnameseDate,
   type CaseDto,
   type CaseStepDto,
@@ -615,6 +615,7 @@ export function StepPanel({
         {step.stepNo === DECISION_STEP && (
           <Section n={next()} done={!!caseData.newTerm}>
             <NewTermCard
+              retirementDate={detail.retirementDate}
               base={`/reappointments/cases/${caseData.id}`}
               caseData={caseData}
               step={step}
@@ -886,9 +887,11 @@ export function StepPanel({
 function NewTermCard({
   base,
   caseData,
+  retirementDate,
   step,
   editable,
 }: {
+  retirementDate: string | null;
   base: string;
   caseData: CaseDto;
   step: CaseStepDto;
@@ -905,7 +908,7 @@ function NewTermCard({
   const suggest = (changed: Record<string, unknown>) => {
     const years = form.getFieldValue('termYears');
     if (!decisionDate || !years || !('termYears' in changed)) return;
-    const end = addYearsToIsoDate(decisionDate, years);
+    const end = suggestTermEnd(decisionDate, years, retirementDate);
     form.setFieldsValue({
       endDate: end,
       termLabel: `${decisionDate.slice(0, 4)}-${end.slice(0, 4)}`,

@@ -1,7 +1,8 @@
 /** Quy trình bổ nhiệm lại 8 bước (CLAUDE.md mục 4.2). */
 import { z } from 'zod';
-import { formatVietnameseDate } from './dates.js';
+import { addYearsToIsoDate, formatVietnameseDate } from './dates.js';
 import { ALERT_LEVEL_LABELS, type AlertLevel } from './deadlines.js';
+import type { DossierItemDto } from './dossier.js';
 import { isoDate } from './schemas.js';
 
 export interface StepDefinition {
@@ -191,14 +192,47 @@ export const OUTPUT_MISSING_WARNING = 'Chưa ghi số và ngày văn bản đã 
 
 /**
  * Ngày quyết định dễ gõ nhầm năm mà nhiệm kỳ mới tính từ ngày này: ngày ở tương lai hoặc trước
- * ngày mở quy trình thì cảnh báo, người xử lý xác nhận và ghi lý do.
+ * ngày mở quy trình thì cảnh báo, người xử lý xác nhận và ghi lý do. Bổ nhiệm lại ký sau ngày hết
+ * nhiệm kỳ cũ thì nhắc cách tính thời hạn theo khoản 4 Điều 35 Nghị định 259/2026/NĐ-CP.
  */
-export function decisionDateWarnings(date: string, today: string, openedOn: string): string[] {
-  if (date > today) return ['Ngày quyết định sau ngày hôm nay.'];
-  if (date < openedOn) {
-    return [`Ngày quyết định trước ngày mở quy trình (${formatVietnameseDate(openedOn)}).`];
+export function decisionDateWarnings(
+  date: string,
+  today: string,
+  openedOn: string,
+  previousEnd: string | null = null,
+): string[] {
+  const warnings: string[] = [];
+  if (date > today) warnings.push('Ngày quyết định sau ngày hôm nay.');
+  else if (date < openedOn) {
+    warnings.push(`Ngày quyết định trước ngày mở quy trình (${formatVietnameseDate(openedOn)}).`);
   }
-  return [];
+  if (previousEnd && date > previousEnd) {
+    warnings.push(
+      `Quyết định ký sau ngày hết nhiệm kỳ cũ (${formatVietnameseDate(previousEnd)}): theo khoản 4 Điều 35 Nghị định 259/2026/NĐ-CP, thời hạn tính từ ngày hết nhiệm kỳ cũ và phải ghi rõ trong quyết định.`,
+    );
+  }
+  return warnings;
+}
+
+/**
+ * Ngày hết nhiệm kỳ gợi ý: ngày quyết định cộng thời hạn, nhưng không quá ngày nghỉ hưu
+ * (khoản 1 Điều 35 Nghị định 259/2026/NĐ-CP).
+ */
+export function suggestTermEnd(
+  decisionDate: string,
+  termYears: number,
+  retirementDate: string | null,
+): string {
+  const end = addYearsToIsoDate(decisionDate, termYears);
+  return retirementDate && retirementDate > decisionDate && retirementDate < end
+    ? retirementDate
+    : end;
+}
+
+export function newTermWarnings(endDate: string, retirementDate: string | null): string[] {
+  return retirementDate && endDate > retirementDate
+    ? [`Nhiệm kỳ mới kéo dài quá ngày nghỉ hưu (${formatVietnameseDate(retirementDate)}).`]
+    : [];
 }
 
 export const reasonSchema = z.object({ reason });
@@ -337,6 +371,8 @@ export interface CaseDto {
   stopReason: string | null;
   createdAt: string;
   steps: CaseStepDto[];
+  /** Thành phần hồ sơ theo Điều 34, kèm tình trạng tại thời điểm xem xét. */
+  dossier: DossierItemDto[];
 }
 
 export interface SuspensionDto {
@@ -367,6 +403,7 @@ export interface ReappointmentDetail {
   startDate: string;
   endDate: string;
   daysLeft: number;
+  retirementDate: string | null;
   inEditScope: boolean;
   eligibility: Eligibility;
   suspensions: SuspensionDto[];

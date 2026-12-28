@@ -12,6 +12,7 @@ import {
   type Eligibility,
   type CaseDto,
   type CompleteCaseInput,
+  type DossierEntryInput,
   type NewTermInput,
   type ReappointmentDetail,
   type ReappointmentQuery,
@@ -41,6 +42,7 @@ import {
 import { expandUnits } from '../auth/access.js';
 import { loadDeadlineSettings } from '../dashboard/dashboard.service.js';
 import { meetingCounts } from '../meetings/meetings.data.js';
+import { caseDossier, saveDossierEntry } from './dossier.js';
 import {
   addAppointment,
   findEditable,
@@ -185,6 +187,8 @@ async function missingEvidence(db: Db, appointmentIds: number[]): Promise<Set<nu
 // ---------------------------------------------------------------------------
 
 const caseInclude = {
+  appointment: { include: { person: { select: { retirementDate: true } } } },
+  checklist: true,
   steps: {
     orderBy: { stepNo: 'asc' },
     include: {
@@ -213,7 +217,7 @@ function toState(
   evidenceCount: number,
   meetings?: MeetingCounts,
   offset = 0,
-  openedAt?: Date,
+  dates?: StepState['dates'],
 ): StepState {
   const input = step.externalDocs[0];
   return {
@@ -224,10 +228,7 @@ function toState(
     evidenceCount,
     skipped: step.parts.filter((p) => p.state === 'SKIPPED').map((p) => p.part as StepPartCode),
     ...(meetings && { meetings }),
-    ...(openedAt &&
-      step.stepNo === DECISION_STEP && {
-        dates: { today: todayIso(), openedOn: vietnamDate(openedAt) },
-      }),
+    ...(dates && step.stepNo === DECISION_STEP && { dates }),
     input: {
       number: input?.number ?? null,
       symbol: input?.symbol ?? null,
@@ -241,6 +242,15 @@ function toState(
     },
   };
 }
+
+/** Các mốc để kiểm tra ngày quyết định và nhiệm kỳ mới ở bước 8. */
+const decisionDates = (row: CaseRow): StepState['dates'] => ({
+  today: todayIso(),
+  openedOn: vietnamDate(row.createdAt),
+  previousEnd: row.type === 'REAPPOINT' ? toIso(row.appointment.endDate) : null,
+  newEnd: toIsoOrNull(row.newEndDate),
+  retirement: toIsoOrNull(row.appointment.person.retirementDate),
+});
 
 function inputFileOf(
   file: (CaseRow['steps'][number]['externalDocs'][number]['file'] & object) | null | undefined,
@@ -267,7 +277,7 @@ async function toCaseDto(db: Db, row: CaseRow): Promise<CaseDto> {
       files.filter((f) => f.ownerId === s.id).length,
       s.stepNo === 5 ? counts : undefined,
       stepOffset(row.type),
-      row.createdAt,
+      decisionDates(row),
     ),
   );
   return {
@@ -280,6 +290,7 @@ async function toCaseDto(db: Db, row: CaseRow): Promise<CaseDto> {
     openNote: row.openNote,
     stopReason: row.stopReason,
     createdAt: row.createdAt.toISOString(),
+    dossier: await caseDossier(db, row),
     newTerm:
       row.newTermYears && row.newEndDate
         ? {
@@ -410,6 +421,7 @@ export async function getDetail(
     startDate: toIso(appointment.startDate),
     endDate: toIso(appointment.endDate),
     daysLeft: daysBetween(todayIso(), toIso(appointment.endDate)),
+    retirementDate: toIsoOrNull(person.retirementDate),
     inEditScope: inScope(actor, person.unitId),
     eligibility: await eligibilityOf(prisma, appointmentId),
     suspensions: suspensions.map((s) => ({
@@ -562,7 +574,7 @@ export async function loadCase(
   await db.$queryRaw`SELECT id FROM cases WHERE id = ${caseId} FOR UPDATE`;
   const row = await db.case.findFirst({
     where: { id: caseId, deletedAt: null },
-    include: { ...caseInclude, appointment: true },
+    include: caseInclude,
   });
   if (!row) throw notFound();
   const person = await findViewable(db, actor, row.appointment.personId);
@@ -583,7 +595,7 @@ export async function loadCase(
       files.filter((f) => f.ownerId === s.id).length,
       s.stepNo === 5 ? counts : undefined,
       stepOffset(row.type),
-      row.createdAt,
+      decisionDates(row),
     ),
   );
   const stepId = (stepNo: number) => {
@@ -751,6 +763,24 @@ export async function saveNewTerm(
     });
     await touchStep(tx, stepId(DECISION_STEP), state);
     await log(tx, actor, 'new_term', caseId, { ...input });
+  });
+}
+
+/** Ghi nhận thành phần hồ sơ Điều 34; bổ sung được cả khi quy trình đã hoàn thành. */
+export async function saveDossier(
+  prisma: PrismaClient,
+  actor: Actor,
+  caseId: number,
+  itemId: number,
+  input: DossierEntryInput,
+) {
+  await prisma.$transaction(async (tx) => {
+    const { row } = await loadCase(tx, actor, caseId);
+    if (row.status !== 'IN_PROGRESS' && row.status !== 'COMPLETED') {
+      throw new AppError(409, 'CASE_NOT_OPEN', 'Hồ sơ đang tạm dừng hoặc đã đóng.');
+    }
+    await saveDossierEntry(tx, caseId, itemId, input);
+    await log(tx, actor, 'dossier', caseId, { itemId, ...input });
   });
 }
 

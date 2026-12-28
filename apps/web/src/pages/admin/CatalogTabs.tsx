@@ -3,6 +3,7 @@ import {
   UNIT_TYPE_LABELS,
   VOTE_BASES,
   VOTE_BASE_LABELS,
+  type ChecklistItemDto,
   type MeetingTypeDto,
   type PlanningTermDto,
   type PositionDto,
@@ -23,6 +24,7 @@ import {
   Switch,
   Tag,
 } from 'antd';
+import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { api } from '../../api/client';
 import { usePositions, useQualifications, useSave, useUnits } from '../../api/hooks';
@@ -365,6 +367,103 @@ export function MeetingTypesTab() {
               allowClear
               options={VOTE_BASES.map((b) => ({ value: b, label: VOTE_BASE_LABELS[b] }))}
             />
+          </Form.Item>
+          <Form.Item name="sortOrder" label="Thứ tự">
+            <InputNumber min={0} max={999} precision={0} />
+          </Form.Item>
+          <Form.Item name="active" label="Đang sử dụng" valuePropName="checked">
+            <Switch />
+          </Form.Item>
+        </EditModal>
+      )}
+    </Flex>
+  );
+}
+
+/** Danh mục thành phần hồ sơ bổ nhiệm, bổ nhiệm lại (Điều 34 Nghị định 259/2026/NĐ-CP). */
+export function ChecklistItemsTab() {
+  const { data, isLoading } = useQuery({
+    queryKey: ['checklist-items'],
+    queryFn: () => api.get<ChecklistItemDto[]>('/checklist-items'),
+  });
+  const [editing, setEditing] = useState<ChecklistItemDto | null | undefined>();
+
+  return (
+    <Flex vertical gap={12} align="start">
+      <Button type="primary" onClick={() => setEditing(null)}>
+        Thêm thành phần hồ sơ
+      </Button>
+      <DataTable<ChecklistItemDto>
+        style={{ width: '100%' }}
+        rowKey="id"
+        loading={isLoading}
+        dataSource={data}
+        pagination={false}
+        scroll={{ x: true }}
+        columns={[
+          { title: 'Mã', dataIndex: 'code' },
+          { title: 'Tên thành phần', dataIndex: 'name' },
+          {
+            title: 'Hiệu lực',
+            dataIndex: 'validityMonths',
+            render: (months: number | null) => (months ? `${months} tháng` : 'Không quy định'),
+          },
+          {
+            title: 'Bổ nhiệm lại',
+            dataIndex: 'optionalOnReappoint',
+            render: (optional: boolean) => (optional ? 'Không bắt buộc' : 'Bắt buộc'),
+          },
+          { title: 'Thứ tự', dataIndex: 'sortOrder' },
+          {
+            title: 'Trạng thái',
+            dataIndex: 'active',
+            render: (active: boolean) =>
+              active ? <Tag color="green">Đang dùng</Tag> : <Tag>Ngừng sử dụng</Tag>,
+          },
+          {
+            title: '',
+            render: (_, row) => (
+              <Button type="link" size="small" onClick={() => setEditing(row)}>
+                Sửa
+              </Button>
+            ),
+          },
+        ]}
+      />
+      {editing !== undefined && (
+        <EditModal
+          title={editing ? 'Sửa thành phần hồ sơ' : 'Thêm thành phần hồ sơ'}
+          url={
+            editing
+              ? { method: 'put', path: `/checklist-items/${editing.id}` }
+              : { method: 'post', path: '/checklist-items' }
+          }
+          invalidate="checklist-items"
+          initialValues={editing ?? { active: true, sortOrder: (data?.length ?? 0) + 1 }}
+          onClose={() => setEditing(undefined)}
+        >
+          <Form.Item name="code" label="Mã (chữ hoa, số, dấu _)" rules={required}>
+            <Input maxLength={32} />
+          </Form.Item>
+          <Form.Item name="name" label="Tên thành phần" rules={required}>
+            <Input maxLength={255} />
+          </Form.Item>
+          <Form.Item name="description" label="Ghi chú hướng dẫn">
+            <Input.TextArea rows={2} maxLength={2000} />
+          </Form.Item>
+          <Form.Item
+            name="validityMonths"
+            label="Hiệu lực (tháng kể từ ngày lập)"
+            extra="Để trống nếu không quy định thời hạn."
+          >
+            <InputNumber min={1} max={120} precision={0} />
+          </Form.Item>
+          <Form.Item
+            name="optionalOnReappoint"
+            label="Không bắt buộc khi bổ nhiệm lại"
+            valuePropName="checked"
+          >
+            <Switch />
           </Form.Item>
           <Form.Item name="sortOrder" label="Thứ tự">
             <InputNumber min={0} max={999} precision={0} />
