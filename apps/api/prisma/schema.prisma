@@ -776,6 +776,8 @@ model Document {
   fileId            Int       @map("file_id")
   /// Bản PDF/A chuyển từ file Word, Excel; trống đến khi người dùng chuyển.
   pdfFileId         Int?      @map("pdf_file_id")
+  /// Khoá phiên soạn thảo đang mở ở ONLYOFFICE; trống khi không ai mở.
+  editorKey         String?   @map("editor_key") @db.VarChar(64)
   createdById       Int       @map("created_by")
   createdAt         DateTime  @default(now()) @map("created_at")
   updatedAt         DateTime  @updatedAt @map("updated_at")

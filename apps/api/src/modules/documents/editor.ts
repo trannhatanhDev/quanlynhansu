@@ -2,7 +2,7 @@
  * Soạn thảo file Word ngay trên web bằng ONLYOFFICE Document Server (chạy trong Docker).
  *
  * - Trình soạn thảo đọc file và gửi bản đã sửa về API bằng các địa chỉ có mã truy cập ngắn hạn
- *   (ký HMAC bằng khóa ngẫu nhiên của tiến trình, gắn với một văn bản và một người dùng).
+ *   (ký HMAC bằng khóa suy ra từ khóa chung, gắn với một văn bản và một người dùng).
  * - Mọi cấu hình, lệnh và callback giữa API và Document Server đều ký JWT (HS256) bằng khóa
  *   chung trong `.env`; callback không có chữ ký hợp lệ bị từ chối.
  */
@@ -10,6 +10,7 @@ import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Router } from 'express';
+import type { PrismaClient } from '../../generated/prisma/client.js';
 import { AppError } from '../../lib/app-error.js';
 import { audit } from '../../lib/audit.js';
 import { idParam, type Actor, type AppContext } from '../../lib/context.js';
@@ -60,7 +61,9 @@ export function verifyJwt(token: unknown, secret: string): Record<string, unknow
 
 /* ---------- Mã truy cập ngắn hạn trong địa chỉ file, callback ---------- */
 
-const ACCESS_SECRET = randomBytes(32);
+/** Khoá ký mã truy cập, suy ra từ khoá chung nên không đổi khi API khởi động lại. */
+const accessSecret = (jwtSecret: string) =>
+  createHmac('sha256', jwtSecret).update('qlns-editor-access').digest('hex');
 
 interface AccessClaims {
   documentId: number;
@@ -68,12 +71,21 @@ interface AccessClaims {
   exp: number;
 }
 
-export function issueAccessToken(claims: Omit<AccessClaims, 'exp'>, now = Date.now()): string {
-  return signJwt({ ...claims, exp: now + ACCESS_TOKEN_TTL_MS }, ACCESS_SECRET.toString('hex'));
+export function issueAccessToken(
+  claims: Omit<AccessClaims, 'exp'>,
+  jwtSecret: string,
+  now = Date.now(),
+): string {
+  return signJwt({ ...claims, exp: now + ACCESS_TOKEN_TTL_MS }, accessSecret(jwtSecret));
 }
 
-function readAccessToken(token: unknown, documentId: number, now = Date.now()): AccessClaims {
-  const payload = verifyJwt(token, ACCESS_SECRET.toString('hex')) as AccessClaims | null;
+function readAccessToken(
+  token: unknown,
+  documentId: number,
+  jwtSecret: string,
+  now = Date.now(),
+): AccessClaims {
+  const payload = verifyJwt(token, accessSecret(jwtSecret)) as AccessClaims | null;
   if (!payload || payload.documentId !== documentId || payload.exp < now) {
     throw new AppError(401, 'INVALID_TOKEN', 'Mã truy cập trình soạn thảo không hợp lệ.');
   }
@@ -82,17 +94,28 @@ function readAccessToken(token: unknown, documentId: number, now = Date.now()): 
 
 /* ---------- Phiên soạn thảo đang mở ---------- */
 
-/** Khóa phiên của văn bản đang mở; giữ nguyên đến khi Document Server báo đã lưu và đóng. */
-const sessionKeys = new Map<number, string>();
 const waiters = new Map<number, Set<() => void>>();
 
-export function sessionKey(documentId: number): string {
-  let key = sessionKeys.get(documentId);
-  if (!key) {
-    key = `${documentId}-${randomBytes(8).toString('hex')}`;
-    sessionKeys.set(documentId, key);
-  }
-  return key;
+/**
+ * Khóa phiên của văn bản đang mở; giữ nguyên đến khi Document Server báo đã lưu và đóng. Lưu trong
+ * CSDL để API khởi động lại giữa chừng thì người mở sau vẫn vào đúng phiên đang sửa.
+ */
+export async function sessionKey(prisma: PrismaClient, documentId: number): Promise<string> {
+  // Hai người mở cùng lúc: chỉ một người đặt được khóa, cả hai đọc lại cùng một khóa.
+  await prisma.document.updateMany({
+    where: { id: documentId, editorKey: null },
+    data: { editorKey: `${documentId}-${randomBytes(8).toString('hex')}` },
+  });
+  const row = await prisma.document.findUniqueOrThrow({ where: { id: documentId } });
+  return row.editorKey!;
+}
+
+/** Phiên đã đóng: lần mở sau dùng khóa mới. Callback muộn của phiên cũ không xoá khóa của phiên mới. */
+async function endSession(prisma: PrismaClient, documentId: number, key: unknown) {
+  await prisma.document.updateMany({
+    where: { id: documentId, ...(typeof key === 'string' && { editorKey: key }) },
+    data: { editorKey: null },
+  });
 }
 
 const wake = (documentId: number) => {
@@ -118,8 +141,13 @@ function waitForSave(documentId: number): Promise<boolean> {
 }
 
 /** Bảo Document Server lưu ngay bản đang sửa (không đóng phiên) và chờ ghi xong. */
-export async function forceSave(editor: EditorSettings, documentId: number): Promise<void> {
-  const key = sessionKeys.get(documentId);
+export async function forceSave(
+  prisma: PrismaClient,
+  editor: EditorSettings,
+  documentId: number,
+): Promise<void> {
+  const document = await prisma.document.findUnique({ where: { id: documentId } });
+  const key = document?.editorKey;
   if (!key) return; // chưa có phiên soạn thảo nào để lưu
   const command = { c: 'forcesave', key };
   const pending = waitForSave(documentId);
@@ -161,14 +189,14 @@ export async function flushStepEditors(
   caseId: number,
   stepNo: number,
 ): Promise<void> {
-  if (!editor || sessionKeys.size === 0) return;
+  if (!editor) return;
   const documents = await prisma.document.findMany({
-    where: { id: { in: [...sessionKeys.keys()] }, caseId, stepNo, deletedAt: null },
+    where: { editorKey: { not: null }, caseId, stepNo, deletedAt: null },
     select: { id: true },
   });
   await Promise.all(
     documents.map((d) =>
-      forceSave(editor, d.id).catch((error) =>
+      forceSave(prisma, editor, d.id).catch((error) =>
         console.error(`Không lưu được văn bản ${d.id} trước khi hoàn thành bước:`, error),
       ),
     ),
@@ -181,7 +209,8 @@ export function editorRoutes({ prisma, storageDir, editor }: AppContext): Router
   const router = Router();
 
   const load = async (documentId: number, token: unknown) => {
-    const claims = readAccessToken(token, documentId);
+    if (!editor) throw new AppError(503, 'EDITOR_DISABLED', 'Chưa bật trình soạn thảo Word.');
+    const claims = readAccessToken(token, documentId, editor.jwtSecret);
     const document = await prisma.document.findFirst({
       where: { id: documentId, deletedAt: null },
       include: { file: true, pdfFile: true, appointment: true },
@@ -257,7 +286,7 @@ export function editorRoutes({ prisma, storageDir, editor }: AppContext): Router
     const header = req.get('authorization')?.replace(/^Bearer\s+/i, '');
     const signed = verifyJwt((req.body as { token?: unknown })?.token ?? header, editor.jwtSecret);
     if (!signed) throw new AppError(403, 'INVALID_SIGNATURE', 'Chữ ký callback không hợp lệ.');
-    const data = (signed.payload ?? signed) as { status?: number; url?: unknown };
+    const data = (signed.payload ?? signed) as { status?: number; url?: unknown; key?: unknown };
     try {
       // 2: mọi người đã đóng, có bản cần lưu; 6: lưu theo yêu cầu (phiên vẫn mở).
       if (data.status === 2 || data.status === 6) {
@@ -279,7 +308,7 @@ export function editorRoutes({ prisma, storageDir, editor }: AppContext): Router
           ip: req.ip,
         });
         // Phiên đã đóng thì lần mở sau phải đọc lại file đang lưu, không dùng bản bị từ chối.
-        if (data.status === 2) sessionKeys.delete(id);
+        if (data.status === 2) await endSession(prisma, id, data.key);
         res.json({ error: 1 });
         return;
       }
@@ -288,7 +317,7 @@ export function editorRoutes({ prisma, storageDir, editor }: AppContext): Router
       return;
     }
     // 2, 4: phiên đã đóng (có hoặc không có thay đổi); lần mở sau dùng khóa mới.
-    if (data.status === 2 || data.status === 4) sessionKeys.delete(id);
+    if (data.status === 2 || data.status === 4) await endSession(prisma, id, data.key);
     if (data.status === 2 || data.status === 4 || data.status === 6) wake(id);
     res.json({ error: 0 });
   });

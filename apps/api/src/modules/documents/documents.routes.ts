@@ -539,12 +539,12 @@ export function documentRoutes({ prisma, storageDir, pdfConverter, editor }: App
       resourceId: id,
       ip: actor.ip,
     });
-    const access = issueAccessToken({ documentId: id, userId: actor.userId });
+    const access = issueAccessToken({ documentId: id, userId: actor.userId }, settings.jwtSecret);
     const fileType = document.file.path.endsWith('.xlsx') ? 'xlsx' : 'docx';
     const config = {
       document: {
         fileType,
-        key: sessionKey(id),
+        key: await sessionKey(prisma, id),
         title: document.file.originalName,
         url: `${settings.baseUrl}/editor/files/${id}/contents?token=${access}`,
         permissions: { edit: true, download: false, print: true },
@@ -570,7 +570,7 @@ export function documentRoutes({ prisma, storageDir, pdfConverter, editor }: App
     const id = idParam(req.params.id);
     const settings = needEditor();
     await editableDocument(actor, id);
-    await forceSave(settings, id);
+    await forceSave(prisma, settings, id);
     res.status(204).end();
   });
 
