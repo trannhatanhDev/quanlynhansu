@@ -61,6 +61,8 @@ Container `web` chỉ phục vụ HTTP. Máy chủ Linux có tên miền công k
 
 Chứng chỉ nằm ở volume `caddy_data`. Mạng nội bộ không có tên miền công khai thì dùng reverse proxy khác (nginx, IIS…) chuyển tiếp tới `http://127.0.0.1:<WEB_PORT>`, giữ các header `Host`, `X-Forwarded-For`, `X-Forwarded-Proto`, cho phép tải lên tới 205 MB, và đặt `COOKIE_SECURE=true`.
 
+`TRUST_PROXY_HOPS` trong `.env` là số lớp proxy đứng trước API, để nhật ký và giới hạn đăng nhập sai ghi đúng IP người dùng: `1` khi truy cập thẳng vào `web` (mặc định), `2` khi có thêm reverse proxy tự cài. `docker-compose.prod.yml` tự đặt `2`. Đặt lớn hơn thực tế thì người dùng giả mạo được địa chỉ IP; đặt nhỏ hơn thì mọi người bị coi là cùng một IP.
+
 ## 4. Cập nhật phiên bản
 
 ### 4.1. Từ máy phát triển (khuyến nghị)
@@ -149,14 +151,14 @@ cd ~/quanlynhansu && bash scripts/restore.sh ~/qlns-backups/qlns-YYYYMMDD-HHMMSS
 
 ## 8. Xử lý sự cố thường gặp
 
-| Hiện tượng                              | Cách xử lý                                                                                                                                                    |
-| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Không đăng nhập được, sau khi bật HTTPS | Kiểm tra reverse proxy giữ `X-Forwarded-Proto` và `COOKIE_SECURE=true`; dùng HTTP thì phải để `false`.                                                        |
-| Khóa tài khoản sau 5 lần sai            | Tự mở sau 15 phút, hoặc quản trị viên đặt lại mật khẩu.                                                                                                       |
-| `api` khởi động lại liên tục            | `docker compose logs api`: thường do mật khẩu MySQL trong `.env` không khớp volume đã tạo (đổi mật khẩu sau khi đã khởi tạo không có tác dụng với volume cũ). |
-| PDF/A lỗi hoặc rất chậm                 | Kiểm tra RAM, log `api`; thiếu font thì chép font vào `docker/fonts/` và build lại `api`.                                                                     |
-| Hết dung lượng đĩa                      | Dọn bản sao lưu cũ (`-Keep`), `docker system prune` (cẩn thận, không dùng `-v`).                                                                              |
-| Mất dữ liệu                             | Khôi phục từ bản sao lưu gần nhất (mục 5). **Không bao giờ chạy `docker compose down -v` trên hệ thống thật** vì lệnh này xóa volume dữ liệu.                 |
+| Hiện tượng                              | Cách xử lý                                                                                                                                                                                   |
+| --------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Không đăng nhập được, sau khi bật HTTPS | Kiểm tra reverse proxy giữ `X-Forwarded-Proto` và `COOKIE_SECURE=true`; dùng HTTP thì phải để `false`.                                                                                       |
+| Bị chặn sau 5 lần sai mật khẩu          | Chỉ chặn tài khoản đó tại địa chỉ IP đã gõ sai; tự mở sau 15 phút, hoặc quản trị viên đặt lại mật khẩu. Người dùng ở các máy khác nhau cùng bị chặn thì kiểm tra `TRUST_PROXY_HOPS` (mục 3). |
+| `api` khởi động lại liên tục            | `docker compose logs api`: thường do mật khẩu MySQL trong `.env` không khớp volume đã tạo (đổi mật khẩu sau khi đã khởi tạo không có tác dụng với volume cũ).                                |
+| PDF/A lỗi hoặc rất chậm                 | Kiểm tra RAM, log `api`; thiếu font thì chép font vào `docker/fonts/` và build lại `api`.                                                                                                    |
+| Hết dung lượng đĩa                      | Dọn bản sao lưu cũ (`-Keep`), `docker system prune` (cẩn thận, không dùng `-v`).                                                                                                             |
+| Mất dữ liệu                             | Khôi phục từ bản sao lưu gần nhất (mục 5). **Không bao giờ chạy `docker compose down -v` trên hệ thống thật** vì lệnh này xóa volume dữ liệu.                                                |
 
 ## 9. Giới hạn hiện tại
 

@@ -25,7 +25,7 @@ export function authRoutes(context: AppContext): Router {
     const { username, password } = loginSchema.parse(req.body);
     let userId: number;
     try {
-      ({ userId } = await provider.authenticate(username, password));
+      ({ userId } = await provider.authenticate(username, password, req.ip ?? ''));
     } catch (error) {
       await audit(prisma, {
         userId: null,

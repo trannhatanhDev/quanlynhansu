@@ -115,8 +115,6 @@ model User {
   unitId             Int?      @map("unit_id")
   active             Boolean   @default(true)
   mustChangePassword Boolean   @default(true) @map("must_change_password")
-  failedLoginCount   Int       @default(0) @map("failed_login_count")
-  lockedUntil        DateTime? @map("locked_until")
   createdAt          DateTime  @default(now()) @map("created_at")
   updatedAt          DateTime  @updatedAt @map("updated_at")
   deletedAt          DateTime? @map("deleted_at")
@@ -135,6 +133,19 @@ model User {
   auditLogs      AuditLog[]
 
   @@map("users")
+}
+
+/// Đếm lần đăng nhập sai theo cặp tên đăng nhập + địa chỉ IP, để người ngoài không khoá được
+/// tài khoản của người khác. Dòng cũ tự bị xoá.
+model LoginAttempt {
+  username    String   @db.VarChar(64)
+  ip          String   @db.VarChar(64)
+  failedCount Int      @map("failed_count")
+  countedAt   DateTime @map("counted_at")
+
+  @@id([username, ip])
+  @@index([countedAt])
+  @@map("login_attempts")
 }
 
 model Session {

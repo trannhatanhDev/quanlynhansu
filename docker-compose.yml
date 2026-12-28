@@ -40,6 +40,7 @@ services:
       API_PORT: 3000
       STORAGE_DIR: /app/storage
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      TRUST_PROXY_HOPS: ${TRUST_PROXY_HOPS:-1}
       TZ: Asia/Ho_Chi_Minh
       # Email báo cáo: bỏ trống SMTP_HOST thì chưa gửi được. Dev: SMTP_HOST=mailpit, SMTP_PORT=1025.
       SMTP_HOST: ${SMTP_HOST:-}

@@ -32,6 +32,8 @@ export interface AppDependencies {
   pingDatabase: DatabasePing;
   /** Bỏ trống khi chỉ kiểm thử phần không cần CSDL. */
   context?: AppContext;
+  /** Số lớp proxy đứng trước API (nginx, Caddy); dùng để lấy đúng IP người dùng. */
+  proxyHops?: number;
 }
 
 function apiRoutes(context: AppContext): Router {
@@ -63,11 +65,11 @@ function apiRoutes(context: AppContext): Router {
   return router;
 }
 
-export function createApp({ pingDatabase, context }: AppDependencies): Express {
+export function createApp({ pingDatabase, context, proxyHops = 1 }: AppDependencies): Express {
   const app = express();
   app.disable('x-powered-by');
-  // Sau nginx trong Docker: lấy đúng IP người dùng để ghi nhật ký.
-  app.set('trust proxy', 'loopback, uniquelocal');
+  // Chỉ tin đúng số lớp proxy của mình: phần còn lại của X-Forwarded-For do người dùng tự khai được.
+  app.set('trust proxy', proxyHops);
   app.use('/api', (_req, res, next) => {
     res.set('Cache-Control', 'no-store');
     next();

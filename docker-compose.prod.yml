@@ -2,6 +2,11 @@
 # Chạy: docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build mysql api web caddy onlyoffice
 # (không chạy mailpit, đó là máy chủ thư giả để phát triển). Xem docs/TRIEN-KHAI.md.
 services:
+  api:
+    environment:
+      # Caddy + nginx của web: để nhật ký và giới hạn đăng nhập sai lấy đúng IP người dùng.
+      TRUST_PROXY_HOPS: '2'
+
   web:
     # Chỉ Caddy truy cập web trong mạng nội bộ Docker; cổng 8080 chỉ mở trên localhost của máy chủ.
     ports: !override

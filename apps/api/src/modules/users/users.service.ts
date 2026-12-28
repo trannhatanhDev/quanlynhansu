@@ -12,6 +12,7 @@ import { AppError } from '../../lib/app-error.js';
 import { audit } from '../../lib/audit.js';
 import type { Actor } from '../../lib/context.js';
 import { resolvePermissions } from '../auth/access.js';
+import { clearAttempts, lockedUsernames } from '../auth/login-attempts.js';
 import { revokeSessions } from '../auth/session.js';
 
 const include = {
@@ -20,7 +21,7 @@ const include = {
 } satisfies Prisma.UserInclude;
 type UserRow = Prisma.UserGetPayload<{ include: typeof include }>;
 
-const toDto = (user: UserRow): UserDto => ({
+const toDto = (user: UserRow, locked: Set<string>): UserDto => ({
   id: user.id,
   username: user.username,
   fullName: user.fullName,
@@ -29,7 +30,7 @@ const toDto = (user: UserRow): UserDto => ({
   unitId: user.unitId,
   managedUnitIds: user.managedUnits.map((u) => u.unitId),
   active: user.active,
-  locked: !!user.lockedUntil && user.lockedUntil > new Date(),
+  locked: locked.has(user.username.toLowerCase()),
 });
 
 const notFound = () => new AppError(404, 'NOT_FOUND', 'Không tìm thấy tài khoản.');
@@ -72,7 +73,8 @@ export async function listUsers(prisma: PrismaClient): Promise<UserDto[]> {
     include,
     orderBy: { username: 'asc' },
   });
-  return users.map(toDto);
+  const locked = await lockedUsernames(prisma);
+  return users.map((user) => toDto(user, locked));
 }
 
 export async function createUser(
@@ -96,7 +98,8 @@ export async function createUser(
       detail: { username: user.username, roleCode, managedUnitIds },
       ip: actor.ip,
     });
-    return toDto(await tx.user.findUniqueOrThrow({ where: { id: user.id }, include }));
+    const row = await tx.user.findUniqueOrThrow({ where: { id: user.id }, include });
+    return toDto(row, await lockedUsernames(tx));
   });
 }
 
@@ -151,7 +154,8 @@ export async function updateUser(
         },
         ip: actor.ip,
       });
-      return toDto(await tx.user.findUniqueOrThrow({ where: { id }, include }));
+      const row = await tx.user.findUniqueOrThrow({ where: { id }, include });
+      return toDto(row, await lockedUsernames(tx));
     },
     { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
   );
@@ -173,10 +177,9 @@ export async function resetPassword(
     data: {
       passwordHash: await argon2.hash(password),
       mustChangePassword: true,
-      failedLoginCount: 0,
-      lockedUntil: null,
     },
   });
+  await clearAttempts(prisma, user.username);
   await revokeSessions(prisma, id);
   await audit(prisma, {
     userId: actor.userId,

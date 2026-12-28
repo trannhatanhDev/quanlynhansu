@@ -30,6 +30,7 @@ const app = createApp({
   pingDatabase: async () => {
     await prisma.$queryRaw`SELECT 1`;
   },
+  proxyHops: env.TRUST_PROXY_HOPS,
 });
 
 startAlertScheduler(prisma);

@@ -20,6 +20,8 @@ const envSchema = z.object({
     .enum(['true', 'false'])
     .default('false')
     .transform((v) => v === 'true'),
+  /** Số lớp proxy trước API: 1 = nginx của web; 2 = thêm Caddy hoặc proxy HTTPS khác phía trước. */
+  TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(5).default(1),
   /** Máy chủ thư SMTP; bỏ trống thì chưa gửi được email. */
   SMTP_HOST: z.string().default(''),
   SMTP_PORT: z.coerce.number().int().positive().default(587),
