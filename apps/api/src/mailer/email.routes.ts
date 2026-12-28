@@ -55,24 +55,7 @@ export function emailReportRoutes(context: AppContext): Router {
     if (chosen.length !== new Set(input.recipientIds).size) {
       throw new AppError(400, 'BAD_RECIPIENT', 'Có người nhận không hợp lệ hoặc ngoài phạm vi.');
     }
-    // Chặn bấm đúp và gửi lặp trong thời gian cấu hình.
     const { resendBlockMinutes } = await loadEmailSettings(prisma);
-    if (resendBlockMinutes > 0) {
-      const recent = await prisma.emailLog.findFirst({
-        where: {
-          senderId: actor.userId,
-          status: { not: 'FAILED' },
-          createdAt: { gte: new Date(Date.now() - resendBlockMinutes * 60_000) },
-        },
-      });
-      if (recent) {
-        throw new AppError(
-          409,
-          'RESEND_BLOCKED',
-          `Bạn vừa gửi báo cáo; đợi ${resendBlockMinutes} phút trước khi gửi lại.`,
-        );
-      }
-    }
     // Mỗi Lãnh đạo một thư riêng, số liệu chỉ gồm đơn vị người đó phụ trách.
     const reports: { item: ScopedRecipient; data: EmailReportData }[] = [];
     for (const item of chosen) {
@@ -82,6 +65,24 @@ export function emailReportRoutes(context: AppContext): Router {
       });
     }
     const ids = await prisma.$transaction(async (tx) => {
+      // Chặn bấm đúp và gửi lặp: khoá người gửi trước khi kiểm tra để các yêu cầu xếp hàng.
+      await tx.$queryRaw`SELECT id FROM users WHERE id = ${actor.userId} FOR UPDATE`;
+      const recent =
+        resendBlockMinutes > 0 &&
+        (await tx.emailLog.findFirst({
+          where: {
+            senderId: actor.userId,
+            status: { not: 'FAILED' },
+            createdAt: { gte: new Date(Date.now() - resendBlockMinutes * 60_000) },
+          },
+        }));
+      if (recent) {
+        throw new AppError(
+          409,
+          'RESEND_BLOCKED',
+          `Bạn vừa gửi báo cáo; đợi ${resendBlockMinutes} phút trước khi gửi lại.`,
+        );
+      }
       const created: number[] = [];
       for (const { item, data } of reports) {
         const log = await tx.emailLog.create({
