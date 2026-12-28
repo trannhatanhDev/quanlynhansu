@@ -70,6 +70,7 @@ Tạo văn bản tại trang chi tiết hồ sơ, mục **Văn bản đã tạo*
 pnpm typecheck && pnpm lint && pnpm test && pnpm build
 pnpm test:db    # test tích hợp, cần MySQL đang chạy; tạo lại CSDL qlns_test, qlns_test_regression mỗi lần
 bash scripts/tests/backup.test.sh   # script sao lưu (không cần Docker)
+bash scripts/tests/restore.test.sh  # script khôi phục (không cần Docker)
 bash scripts/tests/proxy.test.sh    # nginx giữ đúng HTTPS sau Caddy (cần Docker)
 ```
 
@@ -103,10 +104,11 @@ Mỗi bản là một thư mục `qlns-YYYYMMDD-HHMMSS` gồm `db.sql.gz`, `stor
 .\scripts\restore.ps1 -Backup .\backups\qlns-20261207-020000
 ```
 
-- Kiểm tra mã SHA-256 trước, sai thì từ chối và không đụng tới dữ liệu.
+- Kiểm tra mã SHA-256 và đọc thử bản sao lưu từ trong Docker trước; sai hoặc không đọc được thì từ chối, không đụng tới dữ liệu.
 - Hỏi xác nhận (gõ `KHOI PHUC`); thêm `-Yes` khi chạy tự động.
 - Tự sao lưu trạng thái hiện tại thành `truoc-khoi-phuc-*` để quay lại nếu chọn nhầm (tắt bằng `-NoSafetyBackup`).
 - Tạm dừng API, web trong lúc khôi phục rồi khởi động lại. Nên khôi phục khi không ai đang dùng.
+- Lỗi giữa chừng thì script dừng, in sẵn lệnh quay về trạng thái trước đó. Chạy lại phải kèm `-NoSafetyBackup` (Linux: `--no-safety-backup`) vì API đang dừng.
 
 **Sao lưu tự động hằng ngày.** Windows (chạy 02:00, giữ 30 bản; sửa đường dẫn cho đúng máy):
 
