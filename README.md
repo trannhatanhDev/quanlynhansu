@@ -2,7 +2,8 @@
 
 Đặc tả: [CLAUDE.md](CLAUDE.md). Đã có: khung dự án (P0); đăng nhập, phân quyền, đơn vị, danh mục chức vụ, hồ sơ cá nhân,
 minh chứng, nhập/xuất Excel (P1); quản lý mẫu và sinh văn bản (P2);
-quy trình bổ nhiệm lại 8 bước, hội nghị và phiếu (P3–P5); cảnh báo, dashboard, timeline (P6); nhật ký hệ thống, sao lưu (P7).
+quy trình bổ nhiệm lại 8 bước, hội nghị và phiếu (P3–P5); cảnh báo, dashboard, timeline (P6); quy hoạch (P6b);
+email báo cáo (P6c); bổ nhiệm mới 7 bước (P8); nhật ký hệ thống, sao lưu (P7).
 
 Triển khai lên máy chủ thật: xem [docs/TRIEN-KHAI.md](docs/TRIEN-KHAI.md).
 
@@ -57,7 +58,7 @@ Import tại **Quản trị → Mẫu văn bản** (mẫu phát triển: `sample
 - Trường viết dạng `{ho_ten}` (chữ thường không dấu, số, dấu _). Bảng lặp: `{#ds}...{/ds}`;
   trong Excel phải mở và đóng trên cùng một dòng.
 - Trường ngoài từ điển được báo để đặt nhãn, kiểu; người tạo văn bản nhập tay.
-- Dữ liệu cho bảng lặp sẽ có ở P4.
+- Bảng lặp dùng ở bước hội nghị, dữ liệu do hệ thống điền (xem CLAUDE.md mục 6).
 - Mẫu Excel: chưa tự dịch định dạng có điều kiện, vùng đặt tên và công thức sang sheet khác
   khi chèn dòng.
 

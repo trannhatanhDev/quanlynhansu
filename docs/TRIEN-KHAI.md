@@ -160,6 +160,7 @@ cd ~/quanlynhansu && bash scripts/restore.sh ~/qlns-backups/qlns-YYYYMMDD-HHMMSS
 
 ## 9. Giới hạn hiện tại
 
-- Chưa có email báo cáo cho Lãnh đạo (P6c).
-- Mục "Bổ nhiệm mới" mới là chỗ giữ chỗ.
-- Mẫu văn bản `samples/` là mẫu giả; nội dung và thể thức do đơn vị cung cấp.
+- Email báo cáo chỉ gửi qua SMTP (chưa có Microsoft Graph); bỏ trống `SMTP_HOST` thì không gửi được.
+- Bổ nhiệm mới dùng mẫu văn bản riêng: phải import mẫu loại "Bổ nhiệm mới" trước khi tạo văn bản.
+- Chưa có checklist hồ sơ theo Điều 34 và cảnh báo giấy tờ hết hiệu lực.
+- Mẫu văn bản trong `samples/` chỉ để thử (chưa có `KH04`); nội dung và thể thức do đơn vị cung cấp, kiểm tra lại trước khi import.

@@ -83,7 +83,7 @@ Quy tắc chung:
   - Ngày bắt đầu nhiệm kỳ mới lấy theo **ngày quyết định**; ở bước 8 nhập thời hạn (mặc định 5 năm), ngày hết nhiệm kỳ (gợi ý = ngày quyết định + thời hạn), nhiệm kỳ (ví dụ 2027-2032). Giữ cờ kiêm nhiệm của lần cũ.
   - Trước khi hoàn thành có **hộp thoại xác nhận** nêu rõ lần bổ nhiệm sẽ kết thúc và lần mới sẽ tạo. Lần cũ chuyển "đã kết thúc", quy trình đóng ("hoàn thành").
   - Nút **"Tạm dừng / Hoàn thành"** có lựa chọn "Hoàn thành hồ sơ" (quyền xử lý): bắt buộc nhập số, ngày quyết định, thời hạn, ngày hết nhiệm kỳ rồi hoàn thành bước 8 theo đúng các quy tắc trên. Hồ sơ đang tạm dừng phải mở tiếp trước.
-  - Chỉ **ADMIN** mở lại bước 8 đã hoàn thành; việc này hoàn tác lần bổ nhiệm vừa tạo (xoá mềm), khôi phục lần cũ và mở lại quy trình.
+  - Chỉ **ADMIN** mở lại bước 8 đã hoàn thành; việc này hoàn tác lần bổ nhiệm vừa tạo (xoá mềm), khôi phục lần cũ (kể cả trạng thái đã chọn tay) và mở lại quy trình.
   - Bước 7 và 8 có kết quả đồng ý / không đồng ý của cấp trên như bước 3, 4. Bước 6 không có văn bản đầu vào: ý kiến Đảng ủy được upload làm minh chứng, số và ngày ghi ở đầu vào bước 7.
 
 ### 4.2a. Quy trình bổ nhiệm mới
@@ -118,7 +118,7 @@ Tham chiếu Nghị định 259/2026/NĐ-CP, Điều 34–40 (viên chức quả
 - Thẻ số liệu: tổng người giữ chức vụ; sắp hết nhiệm kỳ; quá hạn; đang bổ nhiệm lại; đã bổ nhiệm lại trong năm.
 - Thống kê theo đơn vị, chức vụ, giới tính, độ tuổi, trình độ.
 - Biểu đồ: số hồ sơ theo bước (1–8); số hết nhiệm kỳ theo tháng/quý.
-- Số liệu bổ nhiệm mới hiển thị "Chưa triển khai".
+- Chưa có số liệu bổ nhiệm mới trên dashboard. "Đã bổ nhiệm lại trong năm" chỉ đếm hồ sơ bổ nhiệm lại, theo bộ lọc đơn vị, chức vụ. Danh sách "Đang bổ nhiệm lại" gồm cả hồ sơ chưa đến mốc cảnh báo.
 
 **B. Cảnh báo hết hạn nhiệm kỳ**
 - Cảnh báo sớm **ít nhất 90 ngày** trước ngày hết nhiệm kỳ. Mặc định 3 mức: 180 ngày (chuẩn bị), 120 ngày (sắp đến hạn thông báo), 90 ngày (khẩn). Cấu hình được, mức khẩn không nhỏ hơn 90.
@@ -169,7 +169,7 @@ Mọi mục lọc được theo đơn vị, chức vụ, năm/nhiệm kỳ; bấ
 | position_history | person_id, position_id, unit_id, from_date, to_date, concurrent, source_appointment_id, note |
 | planning_terms | name, from_year, to_year, active |
 | plannings | person_id, position_id, unit_id, term_id, decision_no, decision_date, status |
-| cases | type (REAPPOINT; NEW để sau), appointment_id, current_step, status, notify_due, decision_due |
+| cases | type (REAPPOINT, NEW), appointment_id, current_step, status, notify_due, decision_due, replaced_appointments (JSON) |
 | case_steps | case_id, step_no, status, done_by, done_at, needs_review, note |
 | external_docs | case_step_id, kind, number, date, result, file_id |
 | meetings | case_id, type, held_at, location, chair, secretary, members (JSON) |
@@ -268,13 +268,14 @@ Làm từng giai đoạn; xong thì chạy test, tóm tắt và **dừng chờ x
 - [x] P3: quy trình bước 1–4.
 - [x] P4: bước 5 (hội nghị, phiếu, tổng hợp).
 - [x] P5: bước 6–8, cập nhật lịch sử bổ nhiệm.
-- [ ] P6: quy tắc thời hạn, cảnh báo, dashboard tổng quan, timeline.
-- [ ] P6b: quản lý quy hoạch theo nhiệm kỳ.
-- [ ] P6c: email báo cáo cho Lãnh đạo, lịch sử gửi.
+- [x] P6: quy tắc thời hạn, cảnh báo, dashboard tổng quan, timeline. Còn lại: checklist Điều 34 và cảnh báo giấy tờ hết hiệu lực; bấm biểu đồ mở danh sách; xuất Excel ngoài tab Cảnh báo; ô cấu hình số tháng nghỉ hưu, tuổi nghỉ hưu, nhiệm kỳ mặc định.
+- [x] P6b: quản lý quy hoạch theo nhiệm kỳ.
+- [x] P6c: email báo cáo cho Lãnh đạo, lịch sử gửi. Còn lại: mục "bước vừa hoàn thành, ai tick"; gửi qua Microsoft Graph.
 - [x] P7: audit log, backup, hướng dẫn triển khai.
+- [x] P8: quy trình bổ nhiệm mới 7 bước (mục 4.2a). Còn lại: mẫu văn bản riêng, số liệu trên dashboard.
 
 ## 10. Tiêu chí nghiệm thu
-- Không tick được khi chưa có minh chứng hoặc bước trước chưa hoàn thành.
+- Tick Hoàn thành khi thiếu minh chứng, văn bản đầu vào hoặc số liệu thì phải xác nhận và ghi lý do; không bắt buộc theo thứ tự bước (mục 4.2).
 - Danh sách Quản lý các cá nhân sắp đúng theo ngày hết nhiệm kỳ trên toàn bộ dữ liệu, không chỉ trong một trang.
 - Thêm một mẫu mới có trường lạ trên giao diện và sinh được văn bản mà không sửa code.
 - Chạy trọn 8 bước với dữ liệu giả, sinh đủ văn bản.
