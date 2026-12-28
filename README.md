@@ -68,7 +68,9 @@ Tạo văn bản tại trang chi tiết hồ sơ, mục **Văn bản đã tạo*
 
 ```bash
 pnpm typecheck && pnpm lint && pnpm test && pnpm build
-pnpm test:db    # test tích hợp, cần MySQL đang chạy; tạo lại CSDL qlns_test mỗi lần
+pnpm test:db    # test tích hợp, cần MySQL đang chạy; tạo lại CSDL qlns_test, qlns_test_regression mỗi lần
+bash scripts/tests/backup.test.sh   # script sao lưu (không cần Docker)
+bash scripts/tests/proxy.test.sh    # nginx giữ đúng HTTPS sau Caddy (cần Docker)
 ```
 
 ## PDF/A để trình ký số
