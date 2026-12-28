@@ -11,6 +11,7 @@ export function ReappointmentDetailPage() {
   const location = useLocation();
   const [params, setParams] = useSearchParams();
   const from = (location.state as { from?: string } | null)?.from ?? '';
+  const isNewPage = location.pathname.startsWith('/bo-nhiem-moi');
   const { data, error } = useQuery({
     queryKey: ['reappointment', id],
     queryFn: () => api.get<ReappointmentDetail>(`/reappointments/appointments/${id}`),
@@ -22,18 +23,28 @@ export function ReappointmentDetailPage() {
 
   return (
     <Flex vertical gap={12}>
-      <Link to={`/bo-nhiem-lai${from}`}>← Quản lý quy trình bổ nhiệm lại</Link>
+      {isNewPage ? (
+        <Link to="/bo-nhiem-moi">← Quản lý quy trình bổ nhiệm mới</Link>
+      ) : (
+        <Link to={`/bo-nhiem-lai${from}`}>← Quản lý quy trình bổ nhiệm lại</Link>
+      )}
       <Typography.Title level={3} style={{ margin: 0 }}>
         {data.fullName}
       </Typography.Title>
-      <Typography.Text>
-        {data.positionName} – {data.unitName}. Hết nhiệm kỳ {formatVietnameseDate(data.endDate)}{' '}
-        {data.daysLeft < 0 ? (
-          <Tag color="red">đã hết {-data.daysLeft} ngày</Tag>
-        ) : (
-          <Tag>còn {data.daysLeft} ngày</Tag>
-        )}
-      </Typography.Text>
+      {data.caseType === 'NEW' ? (
+        <Typography.Text>
+          Đề nghị bổ nhiệm: {data.positionName} – {data.unitName}
+        </Typography.Text>
+      ) : (
+        <Typography.Text>
+          {data.positionName} – {data.unitName}. Hết nhiệm kỳ {formatVietnameseDate(data.endDate)}{' '}
+          {data.daysLeft < 0 ? (
+            <Tag color="red">đã hết {-data.daysLeft} ngày</Tag>
+          ) : (
+            <Tag>còn {data.daysLeft} ngày</Tag>
+          )}
+        </Typography.Text>
+      )}
       <Tabs
         activeKey={params.get('tab') ?? 'quy-trinh'}
         // Giữ state để quay lại danh sách vẫn đúng bộ lọc.

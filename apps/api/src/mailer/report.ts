@@ -95,7 +95,7 @@ export function renderReportHtml(
         `</tr>${rows}</table>`
       : `<p>Không có hồ sơ nào cần cảnh báo.</p>`) +
     (link
-      ? `<p style="margin-top:14px"><a href="${escape(link)}">Mở ứng dụng Quản lý bổ nhiệm</a></p>`
+      ? `<p style="margin-top:14px"><a href="${escape(link)}">Mở ứng dụng Quản lý nhân sự</a></p>`
       : '') +
     `<p style="color:#8c94a8;font-size:12px">Gửi bởi ${escape(opts.senderName)}. Chi tiết xem trong tệp Excel đính kèm. ` +
     `Thư không kèm hồ sơ minh chứng hay dữ liệu quy hoạch.</p></div>`;

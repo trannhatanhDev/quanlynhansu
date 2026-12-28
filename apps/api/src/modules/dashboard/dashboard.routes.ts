@@ -33,6 +33,9 @@ export function alertSettingsRoutes({ prisma }: AppContext): Router {
       minSuccessors:
         ((await prisma.setting.findUnique({ where: { key: 'planning.min_successors' } }))?.value as
           number | undefined) ?? 1,
+      newMinMonths:
+        ((await prisma.setting.findUnique({ where: { key: 'appointment.new_min_months' } }))
+          ?.value as number | undefined) ?? 60,
     };
     res.json(body);
   });
@@ -46,6 +49,7 @@ export function alertSettingsRoutes({ prisma }: AppContext): Router {
       ['reappointment.decision_due_working_days', v.decisionWorkingDays],
       ['alert.holidays', v.holidays],
       ['planning.min_successors', v.minSuccessors],
+      ['appointment.new_min_months', v.newMinMonths],
     ];
     for (const [key, value] of entries) {
       await prisma.setting.upsert({

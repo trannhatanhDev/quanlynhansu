@@ -166,7 +166,7 @@ export function emailReportRoutes(context: AppContext): Router {
     try {
       await mailer.send({
         to: [user.email],
-        subject: 'Gửi thử từ ứng dụng Quản lý bổ nhiệm',
+        subject: 'Gửi thử từ ứng dụng Quản lý nhân sự',
         text: 'Máy chủ thư hoạt động bình thường.',
         html: '<p>Máy chủ thư hoạt động bình thường.</p>',
       });

@@ -9,6 +9,7 @@ import { AdminPage } from './pages/admin/AdminPage';
 import { ChangePasswordPage } from './pages/ChangePasswordPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { LoginPage } from './pages/LoginPage';
+import { NewAppointmentPage } from './pages/appointment/NewAppointmentPage';
 import { PersonDetailPage } from './pages/persons/PersonDetailPage';
 import { PersonsPage } from './pages/persons/PersonsPage';
 import { ReappointmentDetailPage } from './pages/reappointment/ReappointmentDetailPage';
@@ -48,7 +49,8 @@ export function App() {
         <Route index element={<DashboardPage />} />
         <Route path="ho-so" element={<PersonsPage />} />
         <Route path="ho-so/:id" element={<PersonDetailPage />} />
-        <Route path="bo-nhiem-moi" element={<PlaceholderPage title="Bổ nhiệm mới" />} />
+        <Route path="bo-nhiem-moi" element={<NewAppointmentPage />} />
+        <Route path="bo-nhiem-moi/:id" element={<ReappointmentDetailPage />} />
         <Route path="bo-nhiem-lai" element={<ReappointmentListPage />} />
         <Route path="bo-nhiem-lai/:id" element={<ReappointmentDetailPage />} />
         <Route path="quy-hoach" element={<PlanningPage />} />

@@ -5,7 +5,7 @@ Tài liệu đặc tả cho Claude Code. Giao tiếp, giao diện, thông báo l
 ## 1. Mục tiêu và phạm vi
 - Trang quản trị: ADMIN tạo tài khoản Lãnh đạo, Chuyên viên quản lý nhân sự và gán quyền theo từng chức năng (mục 8.1).
 - Admin tạo, quản lý hồ sơ từng cá nhân được bổ nhiệm.
-- **Phân hệ 1 – Bổ nhiệm mới:** CHƯA xây dựng. Chỉ để menu "Đang phát triển", thiết kế để thêm loại quy trình sau này.
+- **Phân hệ 1 – Bổ nhiệm mới:** quy trình 7 bước, dùng các bước 2–8 của bổ nhiệm lại (mục 4.2a).
 - **Phân hệ 2 – Bổ nhiệm lại:** quy trình 8 bước, sinh văn bản từ mẫu Word.
 - Admin import mẫu văn bản trên trang quản lý.
 - Dashboard thống kê chi tiết nhân sự cho cán bộ nhân sự: cảnh báo hết hạn nhiệm kỳ, timeline giữ chức vụ, quy hoạch chức vụ theo nhiệm kỳ (mục 4.5).
@@ -50,7 +50,7 @@ Bổ sung phục vụ trộn văn bản và cảnh báo: đơn vị công tác, 
 Bổ sung (P3): mã số chức danh nghề nghiệp (vd V.07.01.02), chức danh nghề nghiệp (vd Giảng viên cao cấp (hạng I)), đánh giá xếp loại theo năm (HTXSNV, HTTNV, HTNV, KHTNV) lưu theo từng năm; trang chi tiết giữ lịch sử mọi năm, không nhập năm chưa tới; văn bản và Excel dùng 3 năm liền trước năm ký (năm hiện tại). Văn bản in tên đầy đủ của xếp loại.
 Danh sách CBVC (menu thay cho Hồ sơ cá nhân) quản lý toàn bộ viên chức của trường, hai tab: Lãnh đạo (đang giữ chức vụ) và Viên chức chưa giữ chức vụ. Hồ sơ không bắt buộc có lần bổ nhiệm. Thông tin phục vụ quy hoạch: đảng viên (ngày vào Đảng, ngày chính thức), lý luận chính trị (Sơ cấp, Trung cấp, Cao cấp, Cử nhân). (Đã bỏ ngoại ngữ, tin học, bồi dưỡng quản lý nhà nước khỏi giao diện và file Excel; cột trong CSDL giữ lại.)
 
-Mỗi đơn vị trong danh mục được phân loại "Đơn vị thuộc" (khoa, phòng…) hoặc "Đơn vị trực thuộc" (trung tâm, trường có con dấu riêng…), độc lập với đơn vị cấp trên; chỉ để phân loại.
+Mỗi đơn vị trong danh mục được phân loại "Đơn vị thuộc" (khoa, phòng…), "Đơn vị trực thuộc" (trung tâm, trường có con dấu riêng…) hoặc "Đơn vị cấp trên", độc lập với đơn vị cấp trên; chỉ để phân loại.
 Một người có nhiều lần bổ nhiệm (lưu lịch sử). Danh sách có tìm kiếm, lọc, nhập/xuất Excel.
 Trạng thái lần bổ nhiệm: Đang giữ, Đang thực hiện quy trình, Tiếp tục thực hiện nhiệm vụ, Đã kết thúc, hoặc nội dung tự nhập (người nhập chọn còn giữ chức vụ hay không). Hai trạng thái giữa và nội dung tự nhập còn giữ chức vụ vẫn được tính là đang giữ và vẫn cảnh báo hạn nhiệm kỳ. Lần "Đang giữ" đang có quy trình bổ nhiệm lại (không tạm dừng) tự hiện "Đang thực hiện quy trình". Lần "Đang giữ" đã quá hạn nhiệm kỳ (ngày hết nhiệm kỳ đã qua, chưa có quyết định mới) tự hiện "Tiếp tục thực hiện nhiệm vụ", ưu tiên hơn "Đang thực hiện quy trình"; trạng thái chuyên viên đã chọn tay luôn được giữ nguyên.
 
@@ -85,6 +85,13 @@ Quy tắc chung:
   - Nút **"Tạm dừng / Hoàn thành"** có lựa chọn "Hoàn thành hồ sơ" (quyền xử lý): bắt buộc nhập số, ngày quyết định, thời hạn, ngày hết nhiệm kỳ rồi hoàn thành bước 8 theo đúng các quy tắc trên. Hồ sơ đang tạm dừng phải mở tiếp trước.
   - Chỉ **ADMIN** mở lại bước 8 đã hoàn thành; việc này hoàn tác lần bổ nhiệm vừa tạo (xoá mềm), khôi phục lần cũ và mở lại quy trình.
   - Bước 7 và 8 có kết quả đồng ý / không đồng ý của cấp trên như bước 3, 4. Bước 6 không có văn bản đầu vào: ý kiến Đảng ủy được upload làm minh chứng, số và ngày ghi ở đầu vào bước 7.
+
+### 4.2a. Quy trình bổ nhiệm mới
+- 7 bước = bước 2–8 ở trên (không có Thông báo). CSDL lưu số bước 2–8, giao diện hiển thị 1–7.
+- Mở cho mọi viên chức trong danh sách, với một chức vụ và đơn vị. Cảnh báo (mở được khi ghi lý do): còn dưới 60 tháng đến tuổi nghỉ hưu (cấu hình `appointment.new_min_months`), chưa có ngày nghỉ hưu, chưa có trong quy hoạch chức vụ đó. Chặn khi đang giữ đúng chức vụ, đơn vị hoặc đã có hồ sơ mở.
+- Hồ sơ dùng một lần bổ nhiệm dự kiến (`appointments.status = PROPOSED`), không tính là đang giữ. Hoàn thành bước Quyết định thì thành "đang giữ".
+- Chức vụ đang giữ khác: người xác nhận tick chức vụ sẽ kết thúc (từ ngày quyết định); chức vụ không tick chuyển thành kiêm nhiệm. ADMIN mở lại bước Quyết định thì hoàn tác.
+- Mẫu văn bản riêng: mỗi mẫu có `case_type` (bổ nhiệm lại hoặc bổ nhiệm mới).
 
 ### 4.3. Bước 5: hội nghị và phiếu
 - Danh sách hội nghị cấu hình được, lấy theo Kế hoạch (**Quản trị → Loại hội nghị**). Mặc định: (a) hội nghị cán bộ chủ chốt; (b) ý kiến cấp ủy bằng văn bản; (c) tập thể lãnh đạo. Không bắt buộc đủ 3 loại: mỗi hồ sơ thêm các hội nghị theo Kế hoạch, một loại có thể họp nhiều lần.
@@ -198,7 +205,7 @@ Không xóa cứng; dùng `deleted_at`.
 ## 7. Màn hình
 1. Dashboard (mục 4.5): Tổng quan, Cảnh báo, Timeline, Quy hoạch.
 2. Hồ sơ cá nhân: danh sách, thêm/sửa, file minh chứng, timeline bổ nhiệm.
-3. Bổ nhiệm mới: "Đang phát triển".
+3. Bổ nhiệm mới: danh sách hồ sơ, mở hồ sơ, quy trình 7 bước.
 4. Bổ nhiệm lại → trang **Quản lý các cá nhân** (mục 7.1).
 5. Quản trị: mẫu văn bản, người dùng, phân quyền, đơn vị, danh mục chức vụ, nhiệm kỳ quy hoạch, cấu hình.
 

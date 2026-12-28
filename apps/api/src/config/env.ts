@@ -30,7 +30,7 @@ const envSchema = z.object({
     .transform((v) => v === 'true'),
   SMTP_USER: z.string().default(''),
   SMTP_PASSWORD: z.string().default(''),
-  /** Địa chỉ người gửi, ví dụ: Quản lý bổ nhiệm <no-reply@truong.edu.vn>. */
+  /** Địa chỉ người gửi, ví dụ: Quản lý nhân sự <no-reply@truong.edu.vn>. */
   MAIL_FROM: z.string().default(''),
   /** Soạn thảo Word trên web (ONLYOFFICE): khóa JWT dùng chung với Document Server; bỏ trống = tắt. */
   ONLYOFFICE_JWT_SECRET: z.string().default(''),

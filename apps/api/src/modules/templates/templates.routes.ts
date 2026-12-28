@@ -39,6 +39,7 @@ const toDto = (t: TemplateRow): TemplateDto => {
     name: t.name,
     docType: t.docType,
     stepNo: t.stepNo,
+    caseType: t.caseType,
     active: t.active,
     current: current
       ? {

@@ -47,6 +47,16 @@ export const REAPPOINT_STEPS: readonly StepDefinition[] = [
   },
 ];
 
+/** REAPPOINT: bổ nhiệm lại; NEW: bổ nhiệm mới. */
+export type CaseTypeCode = 'REAPPOINT' | 'NEW';
+/**
+ * Bổ nhiệm mới dùng các bước 2–8 của bổ nhiệm lại (không có bước Thông báo).
+ * Số bước lưu trong CSDL giữ nguyên, chỉ đổi số hiển thị thành 1–7.
+ */
+export const stepOffset = (type: CaseTypeCode) => (type === 'NEW' ? 1 : 0);
+export const stepsOf = (type: CaseTypeCode) => REAPPOINT_STEPS.slice(stepOffset(type));
+export const displayStepNo = (type: CaseTypeCode, stepNo: number) => stepNo - stepOffset(type);
+
 /** Bước đã xây dựng. */
 export const LAST_AVAILABLE_STEP = 8;
 
@@ -160,6 +170,8 @@ export type NewTermInput = z.infer<typeof newTermSchema>;
 export const completeStepSchema = z.object({
   /** Bước 8: đã xem và xác nhận lần bổ nhiệm mới sẽ được tạo. */
   appointConfirm: z.boolean().default(false),
+  /** Bổ nhiệm mới: các chức vụ đang giữ sẽ kết thúc. */
+  endIds: z.array(z.number().int().positive()).default([]),
   /** Đã xem cảnh báo thiếu dữ liệu và vẫn xác nhận. */
   confirm: z.boolean().default(false),
   note: z.string().trim().max(2000).default(''),
@@ -167,6 +179,7 @@ export const completeStepSchema = z.object({
 /** "Hoàn thành hồ sơ": hoàn thành bước 8 trong một lần, nhập đủ quyết định và nhiệm kỳ mới. */
 export const completeCaseSchema = stepOutputSchema.extend(newTermSchema.shape).extend({
   appointConfirm: z.boolean().default(false),
+  endIds: z.array(z.number().int().positive()).default([]),
   note: z.string().trim().max(2000).default(''),
 });
 export type CompleteCaseInput = z.infer<typeof completeCaseSchema>;
@@ -177,6 +190,31 @@ export const OUTPUT_MISSING_WARNING = 'Chưa ghi số và ngày văn bản đã 
 export const reasonSchema = z.object({ reason });
 export const stopCaseSchema = z.object({ mode: z.enum(['SUSPEND', 'TERMINATE']), reason });
 export const openCaseSchema = z.object({ note: z.string().trim().max(2000).default('') });
+const id = z.number({ error: 'Bắt buộc chọn' }).int().positive();
+export const newCaseTargetSchema = z.object({ personId: id, positionId: id, unitId: id });
+export const openNewCaseSchema = newCaseTargetSchema.extend({
+  note: z.string().trim().max(2000).default(''),
+});
+export type NewCaseTarget = z.infer<typeof newCaseTargetSchema>;
+export const newCaseQuerySchema = z.object({
+  q: z.string().trim().max(191).optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(20),
+});
+export type NewCaseQuery = z.infer<typeof newCaseQuerySchema>;
+
+export interface NewCaseRow {
+  caseId: number;
+  appointmentId: number;
+  fullName: string;
+  positionName: string;
+  unitName: string;
+  caseStatus: CaseStatusCode;
+  currentStep: number;
+  currentStepStatus: StepStatusCode | null;
+  createdAt: string;
+}
+
 export const suspensionSchema = z
   .object({
     reasonType: z.enum(
@@ -267,6 +305,7 @@ export interface NewTermDto {
 }
 
 export interface CaseDto {
+  type: CaseTypeCode;
   appointmentId: number;
   /** Nhiệm kỳ mới của bước 8; null khi chưa nhập. */
   newTerm: NewTermDto | null;
@@ -290,7 +329,18 @@ export interface SuspensionDto {
   toDate: string | null;
 }
 
+export interface HoldingDto {
+  appointmentId: number;
+  positionName: string;
+  unitName: string;
+  endDate: string;
+}
+
 export interface ReappointmentDetail {
+  /** NEW: hồ sơ bổ nhiệm mới chưa có quyết định. */
+  caseType: CaseTypeCode;
+  /** Bổ nhiệm mới: các chức vụ người này đang giữ. */
+  holdings: HoldingDto[];
   appointmentId: number;
   personId: number;
   fullName: string;

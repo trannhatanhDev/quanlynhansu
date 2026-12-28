@@ -60,12 +60,13 @@ export const userPermissionsSchema = z.object({
   overrides: z.array(z.object({ code: z.string(), allow: z.boolean().nullable() })),
 });
 
-/** Đơn vị thuộc (khoa, phòng…) hoặc trực thuộc (trung tâm, trường có con dấu riêng…). */
-export const UNIT_TYPES = ['MEMBER', 'AFFILIATED'] as const;
+/** Đơn vị thuộc (khoa, phòng…), trực thuộc (trung tâm, trường có con dấu riêng…) hoặc cấp trên. */
+export const UNIT_TYPES = ['MEMBER', 'AFFILIATED', 'SUPERIOR'] as const;
 export type UnitType = (typeof UNIT_TYPES)[number];
 export const UNIT_TYPE_LABELS: Record<UnitType, string> = {
   MEMBER: 'Đơn vị thuộc',
   AFFILIATED: 'Đơn vị trực thuộc',
+  SUPERIOR: 'Đơn vị cấp trên',
 };
 
 export const unitSchema = z.object({

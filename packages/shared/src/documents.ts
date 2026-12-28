@@ -626,6 +626,7 @@ export const templateInfoSchema = z.object({
   name: text(255),
   docType: text(64),
   stepNo: z.number().int().min(1).max(8).nullable(),
+  caseType: z.enum(['REAPPOINT', 'NEW']).default('REAPPOINT'),
   active: z.boolean().default(true),
 });
 
@@ -672,6 +673,7 @@ export interface TemplateDto {
   name: string;
   docType: string;
   stepNo: number | null;
+  caseType: 'REAPPOINT' | 'NEW';
   active: boolean;
   current: { version: number; format: 'DOCX' | 'XLSX'; fields: TemplateField[] } | null;
 }

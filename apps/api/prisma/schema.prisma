@@ -22,6 +22,8 @@ enum Gender {
 enum AppointmentStatus {
   ACTIVE
   ENDED
+  /// Dự kiến bổ nhiệm mới, chưa có quyết định: không tính là đang giữ, không hiện trong lịch sử.
+  PROPOSED
 }
 
 enum AppointmentStatusDetail {
@@ -234,6 +236,7 @@ model UserUnit {
 enum UnitType {
   MEMBER
   AFFILIATED
+  SUPERIOR
 }
 
 model Unit {
@@ -474,6 +477,8 @@ model Case {
   newTermYears  Int?       @map("new_term_years")
   newEndDate    DateTime?  @map("new_end_date") @db.Date
   newTermLabel  String?    @map("new_term_label") @db.VarChar(32)
+  /// Bổ nhiệm mới: tình trạng các lần bổ nhiệm bị thay đổi khi ra quyết định, để mở lại được.
+  replacedAppointments Json? @map("replaced_appointments")
   /// Lần bổ nhiệm tạo ra khi hoàn thành bước 8.
   resultAppointmentId Int? @map("result_appointment_id")
   createdAt     DateTime   @default(now()) @map("created_at")
@@ -712,6 +717,7 @@ model Template {
   docType   String    @map("doc_type") @db.VarChar(64)
   /// null = dùng chung cho mọi bước.
   stepNo    Int?      @map("step_no")
+  caseType  CaseType  @default(REAPPOINT) @map("case_type")
   active    Boolean   @default(true)
   createdAt DateTime  @default(now()) @map("created_at")
   updatedAt DateTime  @updatedAt @map("updated_at")

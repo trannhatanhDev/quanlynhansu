@@ -13,6 +13,8 @@ import { AppError } from '../lib/app-error.js';
 
 export interface StepState {
   stepNo: number;
+  /** Bổ nhiệm mới: số hiển thị = stepNo - offset. */
+  offset?: number;
   status: StepStatusCode;
   needsReview: boolean;
   evidenceCount: number;
@@ -102,7 +104,9 @@ export function completionWarnings(step: StepState, steps: StepState[] = []): st
   if (step.stepNo === DECISION_STEP) {
     const pending = steps.filter((s) => s.stepNo < DECISION_STEP && s.status !== 'COMPLETED');
     if (pending.length) {
-      warnings.push(`Các bước chưa hoàn thành: ${pending.map((s) => s.stepNo).join(', ')}.`);
+      warnings.push(
+        `Các bước chưa hoàn thành: ${pending.map((s) => s.stepNo - (s.offset ?? 0)).join(', ')}.`,
+      );
     }
   }
   const skipped = (part: StepPartCode) => step.skipped?.includes(part) === true;

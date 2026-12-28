@@ -3,6 +3,8 @@ import {
   LAST_AVAILABLE_STEP,
   MAX_UPLOAD_BYTES,
   REAPPOINT_STEPS,
+  stepOffset,
+  stepsOf,
   STEP_STATUS_LABELS,
   UPLOAD_EXTENSIONS,
   addYearsToIsoDate,
@@ -42,6 +44,7 @@ import { useCan, useMe, useSave } from '../../api/hooks';
 import { DateField } from '../../components/fields';
 import { Icon } from '../../layout/icons';
 import { CreateDocumentModal, DocumentTable } from '../persons/DocumentsPanel';
+import { HoldingPicker } from './HoldingPicker';
 import { MeetingsCard } from './MeetingsCard';
 import { ReasonModal } from './ReasonModal';
 import { DataTable } from '../../components/DataTable';
@@ -184,7 +187,7 @@ function PartToggle({
   );
 }
 
-const INVALIDATE = ['reappointment', 'reappointments', 'documents'];
+const INVALIDATE = ['reappointment', 'reappointments', 'documents', 'new-cases'];
 
 export function StepPanel({
   detail,
@@ -202,6 +205,10 @@ export function StepPanel({
 }) {
   const can = useCan();
   const definition = REAPPOINT_STEPS[step.stepNo - 1]!;
+  // Số bước hiển thị: bổ nhiệm mới đánh số từ 1.
+  const offset = stepOffset(caseData.type);
+  const shownNo = step.stepNo - offset;
+  const total = stepsOf(caseData.type).length;
   const base = `/reappointments/cases/${caseData.id}/steps/${step.stepNo}`;
   // Quy trình đã hoàn thành vẫn bổ sung được hồ sơ của các bước.
   const closed = caseData.status === 'COMPLETED';
@@ -281,10 +288,14 @@ export function StepPanel({
     api.download(`/reappointments/files/${f.id}`, f.originalName),
   );
   const complete = useSave(
-    (confirmation: { confirm: boolean; note: string; appointConfirm?: boolean }) =>
-      api.post(`${base}/complete`, confirmation),
+    (confirmation: {
+      confirm: boolean;
+      note: string;
+      appointConfirm?: boolean;
+      endIds?: number[];
+    }) => api.post(`${base}/complete`, confirmation),
     {
-      success: `Đã hoàn thành bước ${step.stepNo}.`,
+      success: `Đã hoàn thành bước ${shownNo}.`,
       invalidate: INVALIDATE,
       onDone: () => {
         setConfirming(false);
@@ -315,7 +326,7 @@ export function StepPanel({
     enabled: creating,
   });
 
-  const hasPrev = step.stepNo > 1;
+  const hasPrev = shownNo > 1;
   const hasNext = step.stepNo < REAPPOINT_STEPS.length;
   const completed = step.status === 'COMPLETED';
   // Đã phát hành, có minh chứng, cấp trên không từ chối: sang bước sau sẽ tự tick Hoàn thành.
@@ -326,7 +337,7 @@ export function StepPanel({
     step.input.result !== 'DISAGREE';
   const nextHint = !hasNext
     ? ''
-    : `${ready ? 'Tick Hoàn thành bước này, sang ' : ''}Bước ${step.stepNo + 1}: ${REAPPOINT_STEPS[step.stepNo]!.name}`;
+    : `${ready ? 'Tick Hoàn thành bước này, sang ' : ''}Bước ${shownNo + 1}: ${REAPPOINT_STEPS[step.stepNo]!.name}`;
 
   const goToNext = () => {
     if (ready) {
@@ -347,7 +358,7 @@ export function StepPanel({
     <Flex vertical gap={16}>
       <Flex gap={8} align="center" wrap>
         <Typography.Title level={4} style={{ margin: 0 }}>
-          Bước {step.stepNo}: {definition.name}
+          Bước {shownNo}: {definition.name}
         </Typography.Title>
         <Tag color={step.status === 'COMPLETED' ? 'green' : undefined}>
           {STEP_STATUS_LABELS[step.status]}
@@ -774,8 +785,13 @@ export function StepPanel({
           step={step}
           loading={complete.isPending}
           onCancel={() => setConfirming(false)}
-          onConfirm={(note) =>
-            complete.mutate({ confirm: step.warnings.length > 0, note, appointConfirm: true })
+          onConfirm={(note, endIds) =>
+            complete.mutate({
+              confirm: step.warnings.length > 0,
+              note,
+              appointConfirm: true,
+              endIds,
+            })
           }
         />
       )}
@@ -792,7 +808,7 @@ export function StepPanel({
       )}
       {reopening && (
         <ReasonModal
-          title={`Mở lại bước ${step.stepNo}`}
+          title={`Mở lại bước ${shownNo}`}
           loading={reopen.isPending}
           onCancel={() => setReopening(false)}
           onSubmit={(reason) => reopen.mutate(reason)}
@@ -810,6 +826,7 @@ export function StepPanel({
             caseId: caseData.id,
             stepNo: step.stepNo,
             appointmentId: caseData.appointmentId,
+            caseType: caseData.type,
           }}
         />
       )}
@@ -834,21 +851,19 @@ export function StepPanel({
             }}
           >
             {hasPrev ? (
-              <Tooltip title={`Bước ${step.stepNo - 1}: ${REAPPOINT_STEPS[step.stepNo - 2]!.name}`}>
-                <Button onClick={() => onNavigate(step.stepNo - 1)}>
-                  ← Về bước {step.stepNo - 1}
-                </Button>
+              <Tooltip title={`Bước ${shownNo - 1}: ${REAPPOINT_STEPS[step.stepNo - 2]!.name}`}>
+                <Button onClick={() => onNavigate(step.stepNo - 1)}>← Về bước {shownNo - 1}</Button>
               </Tooltip>
             ) : (
               <span />
             )}
             <Typography.Text type="secondary">
-              Bước {step.stepNo}/{REAPPOINT_STEPS.length}
+              Bước {shownNo}/{total}
             </Typography.Text>
             {hasNext ? (
               <Tooltip title={nextHint}>
                 <Button type="primary" loading={complete.isPending} onClick={goToNext}>
-                  Sang bước {step.stepNo + 1} →
+                  Sang bước {shownNo + 1} →
                 </Button>
               </Tooltip>
             ) : (
@@ -959,22 +974,24 @@ function DecisionModal({
   step: CaseStepDto;
   loading: boolean;
   onCancel: () => void;
-  onConfirm: (note: string) => void;
+  onConfirm: (note: string, endIds: number[]) => void;
 }) {
   const [note, setNote] = useState('');
+  const isNew = caseData.type === 'NEW';
+  const [endIds, setEndIds] = useState<number[]>([]);
   const term = caseData.newTerm;
   const missing = !step.output.number || !step.output.date || !term;
   const needNote = step.warnings.length > 0;
   return (
     <Modal
       keyboard={false}
-      title="Xác nhận bổ nhiệm lại"
+      title={isNew ? 'Xác nhận bổ nhiệm' : 'Xác nhận bổ nhiệm lại'}
       open
       onCancel={onCancel}
       okText="Xác nhận, tạo lần bổ nhiệm mới"
       okButtonProps={{ disabled: missing || (needNote && !note.trim()) }}
       confirmLoading={loading}
-      onOk={() => onConfirm(note.trim())}
+      onOk={() => onConfirm(note.trim(), endIds)}
     >
       {missing ? (
         <Alert
@@ -984,10 +1001,14 @@ function DecisionModal({
         />
       ) : (
         <>
-          <Typography.Paragraph>
-            Hoàn thành bước này sẽ <b>kết thúc lần bổ nhiệm hiện tại</b> (đến{' '}
-            {formatVietnameseDate(detail.endDate)}) và <b>tạo lần bổ nhiệm mới</b> trong lịch sử:
-          </Typography.Paragraph>
+          {isNew ? (
+            <HoldingPicker holdings={detail.holdings} value={endIds} onChange={setEndIds} />
+          ) : (
+            <Typography.Paragraph>
+              Hoàn thành bước này sẽ <b>kết thúc lần bổ nhiệm hiện tại</b> (đến{' '}
+              {formatVietnameseDate(detail.endDate)}) và <b>tạo lần bổ nhiệm mới</b> trong lịch sử:
+            </Typography.Paragraph>
+          )}
           <Descriptions
             size="small"
             column={1}

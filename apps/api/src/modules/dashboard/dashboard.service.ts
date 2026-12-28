@@ -77,6 +77,9 @@ export async function loadDeadlineSettings(db: PrismaClient | Prisma.Transaction
 
 const OPEN = ['IN_PROGRESS', 'SUSPENDED'] as const;
 
+/** Truy vấn đã loại lần dự kiến (PROPOSED) nên chỉ còn đang giữ hoặc đã kết thúc. */
+type HeldStatus = 'ACTIVE' | 'ENDED';
+
 async function activeAppointments(
   prisma: PrismaClient,
   actor: Actor,
@@ -147,7 +150,11 @@ function toAlertRow(a: Row, today: string, settings: DeadlineSettings): AlertRow
     flags: [...result.flags, ...(retirementClose ? (['RETIREMENT_CLOSE'] as const) : [])],
     caseStatus: c?.status ?? null,
     currentStep: c?.currentStep ?? null,
-    statusLabel: appointmentStatusLabel({ ...a, processing: c?.status === 'IN_PROGRESS' }),
+    statusLabel: appointmentStatusLabel({
+      ...a,
+      status: a.status as HeldStatus,
+      processing: c?.status === 'IN_PROGRESS',
+    }),
   };
 }
 
@@ -285,7 +292,7 @@ export async function overview(
 export async function personTimeline(prisma: PrismaClient, actor: Actor, personId: number) {
   const person = await findViewable(prisma, actor, personId);
   const rows = await prisma.appointment.findMany({
-    where: { personId, deletedAt: null },
+    where: { personId, deletedAt: null, status: { not: 'PROPOSED' } },
     include: {
       position: true,
       unit: true,
@@ -303,9 +310,10 @@ export async function personTimeline(prisma: PrismaClient, actor: Actor, personI
     unitName: a.unit.name,
     startDate: toIso(a.startDate),
     endDate: toIso(a.endDate),
-    status: a.status,
+    status: a.status as HeldStatus,
     statusLabel: appointmentStatusLabel({
       ...a,
+      status: a.status as HeldStatus,
       processing: a.cases[0]?.status === 'IN_PROGRESS',
     }),
     concurrent: a.concurrent,

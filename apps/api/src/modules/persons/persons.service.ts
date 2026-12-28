@@ -22,11 +22,14 @@ import { expandUnits } from '../auth/access.js';
 
 type Db = Prisma.TransactionClient;
 
+/** Truy vấn đã loại lần dự kiến (PROPOSED) nên chỉ còn đang giữ hoặc đã kết thúc. */
+type HeldStatus = 'ACTIVE' | 'ENDED';
+
 const include = {
   unit: true,
   ratings: { orderBy: { year: 'asc' } },
   appointments: {
-    where: { deletedAt: null },
+    where: { deletedAt: null, status: { not: 'PROPOSED' } },
     include: {
       position: true,
       unit: true,
@@ -94,10 +97,14 @@ const toAppointmentDto = (a: PersonRow['appointments'][number]): AppointmentDto 
   termLabel: a.termLabel,
   decisionDate: toIso(a.decisionDate),
   concurrent: a.concurrent,
-  status: a.status,
+  status: a.status as HeldStatus,
   statusDetail: a.statusDetail,
   statusText: a.statusText,
-  statusLabel: appointmentStatusLabel({ ...a, processing: a.cases.length > 0 }),
+  statusLabel: appointmentStatusLabel({
+    ...a,
+    status: a.status as HeldStatus,
+    processing: a.cases.length > 0,
+  }),
 });
 
 export const toDetail = (actor: Actor, p: PersonRow): PersonDetail => ({
@@ -258,7 +265,11 @@ export async function listPersons(
         positionName: a.position.name,
         unitName: a.unit.name,
         endDate: toIso(a.endDate),
-        statusLabel: appointmentStatusLabel({ ...a, processing: a.cases.length > 0 }),
+        statusLabel: appointmentStatusLabel({
+          ...a,
+          status: a.status as HeldStatus,
+          processing: a.cases.length > 0,
+        }),
       }))
       .sort((a, b) => a.endDate.localeCompare(b.endDate)),
     deactivated: !!p.deactivatedAt,
@@ -380,6 +391,7 @@ export async function addAppointment(
     positionId: input.positionId,
     unitId: input.unitId,
     deletedAt: null,
+    status: { not: 'PROPOSED' as const },
   };
   const startDate = toDate(input.startDate);
   if (await db.appointment.findFirst({ where: { ...same, startDate } })) {

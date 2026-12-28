@@ -395,9 +395,6 @@ export function DashboardPage() {
                         </Card>
                       </Col>
                     </Row>
-                    <Typography.Text type="secondary">
-                      Bổ nhiệm mới: Chưa triển khai.
-                    </Typography.Text>
                   </Flex>
                 )}
               </>

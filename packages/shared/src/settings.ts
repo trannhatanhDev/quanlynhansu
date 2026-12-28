@@ -24,6 +24,11 @@ export const DEFAULT_SETTINGS = [
     description: 'Số tháng tối thiểu đến tuổi nghỉ hưu theo nhiệm kỳ (năm)',
   },
   {
+    key: 'appointment.new_min_months',
+    value: 60,
+    description: 'Bổ nhiệm mới: cảnh báo khi còn dưới số tháng này đến tuổi nghỉ hưu',
+  },
+  {
     key: 'retirement.age_roadmap',
     value: {
       male: { legacyMonths: 720, startYear: 2021, startMonths: 723, stepMonths: 3, maxMonths: 744 },

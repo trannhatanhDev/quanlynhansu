@@ -119,11 +119,20 @@ export function documentRoutes({ prisma, storageDir, pdfConverter, editor }: App
   async function caseContext(
     db: Prisma.TransactionClient,
     actor: Actor,
-    target: { caseId: number; stepNo: number; appointmentId: number; templateStep: number | null },
+    target: {
+      caseId: number;
+      stepNo: number;
+      appointmentId: number;
+      templateStep: number | null;
+      caseType?: 'REAPPOINT' | 'NEW';
+    },
   ) {
     const { row, states, stepId } = await loadCase(db, actor, target.caseId);
     if (row.appointmentId !== target.appointmentId) {
       throw new AppError(400, 'CASE_MISMATCH', 'Quy trình không thuộc lần bổ nhiệm này.');
+    }
+    if (target.caseType && target.caseType !== row.type) {
+      throw new AppError(400, 'TEMPLATE_TYPE', 'Mẫu không dùng cho loại quy trình này.');
     }
     if (target.templateStep !== null && target.templateStep !== target.stepNo) {
       throw new AppError(400, 'TEMPLATE_STEP', 'Mẫu không dùng cho bước này.');
@@ -181,6 +190,7 @@ export function documentRoutes({ prisma, storageDir, pdfConverter, editor }: App
           stepNo: idParam(req.query.stepNo),
           appointmentId: appointment.id,
           templateStep: template.stepNo,
+          caseType: template.caseType,
         }),
       );
       fromCase = {
@@ -276,6 +286,15 @@ export function documentRoutes({ prisma, storageDir, pdfConverter, editor }: App
       ...fromSteps,
       so_hoi_nghi: String(meetingCount),
       ...newTermValues(appointment, fromCase.ngay_ky || '', newTerm),
+      // Bổ nhiệm mới chưa có quyết định, nhiệm kỳ cũ.
+      ...(appointment.status === 'PROPOSED' && {
+        so_qd_cu: '',
+        ky_hieu_qd_cu: '',
+        ngay_qd_cu: '',
+        nhiem_ky: '',
+        tu_ngay: '',
+        den_ngay: '',
+      }),
       ...(meeting ? meetingValues(meeting) : {}),
       ...fromCase,
     };
@@ -314,6 +333,7 @@ export function documentRoutes({ prisma, storageDir, pdfConverter, editor }: App
           stepNo: input.stepNo ?? 0,
           appointmentId: appointment.id,
           templateStep: template.stepNo,
+          caseType: template.caseType,
         }
       : null;
     if (target) await prisma.$transaction((tx) => caseContext(tx, actor, target));

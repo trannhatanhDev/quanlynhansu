@@ -11,10 +11,11 @@ import { useState } from 'react';
 import { api } from '../../api/client';
 import { useSave } from '../../api/hooks';
 import { DateField } from '../../components/fields';
+import { HoldingPicker } from './HoldingPicker';
 
 type Mode = 'SUSPEND' | 'TERMINATE' | 'COMPLETE';
 
-const INVALIDATE = ['reappointment', 'reappointments'];
+const INVALIDATE = ['reappointment', 'reappointments', 'new-cases'];
 const required = [{ required: true, whitespace: true, message: 'Bắt buộc nhập' }];
 const chosen = [{ required: true, message: 'Bắt buộc nhập' }];
 
@@ -37,6 +38,8 @@ export function CloseCaseModal({
     !canStop ? 'COMPLETE' : suspended ? 'TERMINATE' : 'SUSPEND',
   );
   const [form] = Form.useForm();
+  const isNew = caseData.type === 'NEW';
+  const [endIds, setEndIds] = useState<number[]>([]);
   const completing = mode === 'COMPLETE';
   const decision = caseData.steps.find((s) => s.stepNo === DECISION_STEP)!;
   // Số, ngày quyết định nhập ngay trong hộp thoại nên bỏ cảnh báo thiếu phát hành.
@@ -50,6 +53,7 @@ export function CloseCaseModal({
             ...values,
             note: reason ?? '',
             appointConfirm: true,
+            endIds,
           })
         : api.post(`/reappointments/cases/${caseData.id}/stop`, { mode, reason }),
     {
@@ -83,7 +87,7 @@ export function CloseCaseModal({
       ? [
           {
             value: 'COMPLETE',
-            label: 'Hoàn thành hồ sơ (bổ nhiệm lại)',
+            label: `Hoàn thành hồ sơ (${isNew ? 'bổ nhiệm' : 'bổ nhiệm lại'})`,
             disabled: suspended || refused,
           },
         ]
@@ -140,11 +144,18 @@ export function CloseCaseModal({
       >
         {completing && (
           <>
+            {isNew && (
+              <HoldingPicker holdings={detail.holdings} value={endIds} onChange={setEndIds} />
+            )}
             <Alert
               type="info"
               showIcon
               style={{ marginBottom: 12 }}
-              title={`Lần bổ nhiệm hiện tại (đến ${formatVietnameseDate(detail.endDate)}) sẽ kết thúc. Nhiệm kỳ mới bắt đầu từ ngày quyết định.`}
+              title={
+                isNew
+                  ? 'Nhiệm kỳ bắt đầu từ ngày quyết định.'
+                  : `Lần bổ nhiệm hiện tại (đến ${formatVietnameseDate(detail.endDate)}) sẽ kết thúc. Nhiệm kỳ mới bắt đầu từ ngày quyết định.`
+              }
             />
             <Row gutter={12}>
               <Col xs={24} sm={12}>

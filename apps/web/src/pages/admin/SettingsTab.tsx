@@ -44,6 +44,12 @@ function AlertSettingsForm() {
           <InputNumber min={0} max={30} precision={0} />
         </Form.Item>
         <Form.Item
+          name="newMinMonths"
+          label="Bổ nhiệm mới: cảnh báo khi còn dưới số tháng này đến tuổi nghỉ hưu"
+        >
+          <InputNumber min={0} max={240} precision={0} />
+        </Form.Item>
+        <Form.Item
           name="minSuccessors"
           label="Số người kế cận tối thiểu cho mỗi chức vụ (cảnh báo khi thiếu, 0 = không cảnh báo)"
         >

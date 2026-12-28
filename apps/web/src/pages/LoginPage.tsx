@@ -13,7 +13,7 @@ export function LoginPage() {
       <Card style={{ width: '100%', maxWidth: 380 }}>
         <img className="login-mark" src="/logo.png" alt="Logo Trường" />
         <Typography.Title level={3} style={{ textAlign: 'center' }}>
-          Quản lý bổ nhiệm
+          Quản lý nhân sự
         </Typography.Title>
         <Form layout="vertical" onFinish={(values: LoginInput) => login.mutate(values)}>
           <Form.Item

@@ -101,7 +101,12 @@ async function personTarget(db: Db, actor: Actor, personId: number) {
       'Chỉ người phụ trách đơn vị công tác chính mới được xoá hồ sơ này.',
     );
   }
-  return collect(db, ids(person.appointments), personId);
+  // Gồm cả lần dự kiến của hồ sơ bổ nhiệm mới (không nằm trong person.appointments).
+  const appointments = await db.appointment.findMany({
+    where: { personId, deletedAt: null },
+    select: { id: true },
+  });
+  return collect(db, ids(appointments), personId);
 }
 
 async function appointmentTarget(db: Db, actor: Actor, personId: number, appointmentId: number) {

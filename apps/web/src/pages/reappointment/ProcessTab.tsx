@@ -1,6 +1,7 @@
 import {
   CASE_STATUS_LABELS,
   REAPPOINT_STEPS,
+  stepOffset,
   SUSPENSION_REASON_LABELS,
   formatVietnameseDate,
   type CaseDto,
@@ -18,7 +19,7 @@ import { StepNote } from './StepNote';
 import { StepPanel } from './StepPanel';
 import { DataTable } from '../../components/DataTable';
 
-const INVALIDATE = ['reappointment', 'reappointments'];
+const INVALIDATE = ['reappointment', 'reappointments', 'new-cases'];
 const required = [{ required: true, message: 'Bắt buộc nhập' }];
 
 function CaseView({
@@ -34,6 +35,7 @@ function CaseView({
   navigation?: boolean;
 }) {
   const [selected, setSelected] = useState(caseData.currentStep);
+  const offset = stepOffset(caseData.type);
   const step = caseData.steps.find((s) => s.stepNo === selected) ?? caseData.steps[0]!;
   return (
     <Flex vertical gap={16}>
@@ -41,8 +43,8 @@ function CaseView({
         <Steps
           size="small"
           titlePlacement="vertical"
-          current={selected - 1}
-          onChange={(index) => setSelected(index + 1)}
+          current={selected - 1 - offset}
+          onChange={(index) => setSelected(index + 1 + offset)}
           style={{ minWidth: 900 }}
           items={caseData.steps.map((s) => ({
             title: REAPPOINT_STEPS[s.stepNo - 1]!.name,
@@ -167,7 +169,11 @@ export function ProcessTab({ detail }: { detail: ReappointmentDetail }) {
           )}
           <Flex gap={8} wrap justify="space-between" align="center">
             <span>
-              Bước 1 phải xong trước ngày <b>{formatVietnameseDate(current.notifyDue)}</b>
+              {current.notifyDue && (
+                <>
+                  Bước 1 phải xong trước ngày <b>{formatVietnameseDate(current.notifyDue)}</b>
+                </>
+              )}
             </span>
             {(stopper || (processor && current.status === 'IN_PROGRESS')) && (
               <Flex gap={8}>
@@ -197,7 +203,7 @@ export function ProcessTab({ detail }: { detail: ReappointmentDetail }) {
             {eligibility.warnings.map((text) => (
               <Alert key={text} type="warning" showIcon title={text} />
             ))}
-            {processor && (
+            {processor && detail.caseType === 'REAPPOINT' && (
               <Button
                 type="primary"
                 disabled={eligibility.blockers.length > 0}

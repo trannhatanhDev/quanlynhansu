@@ -4,6 +4,9 @@ import {
   type TemplateDto,
   type TemplateField,
   type TemplateVersionDto,
+  type CaseTypeCode,
+  displayStepNo,
+  stepsOf,
 } from '@qlns/shared';
 import { useQuery } from '@tanstack/react-query';
 import {
@@ -26,9 +29,16 @@ import { useSave } from '../../api/hooks';
 import { DataTable } from '../../components/DataTable';
 
 const required = [{ required: true, message: 'Bắt buộc nhập' }];
-const STEPS = [
+const CASE_TYPES = [
+  { value: 'REAPPOINT', label: 'Bổ nhiệm lại' },
+  { value: 'NEW', label: 'Bổ nhiệm mới' },
+];
+const stepOptions = (type: CaseTypeCode) => [
   { value: 0, label: 'Dùng chung' },
-  ...Array.from({ length: 8 }, (_, i) => ({ value: i + 1, label: `Bước ${i + 1}` })),
+  ...stepsOf(type).map((s) => ({
+    value: s.no,
+    label: `Bước ${displayStepNo(type, s.no)}: ${s.name}`,
+  })),
 ];
 
 function fileForm(file: File, info?: object) {
@@ -66,6 +76,7 @@ function InfoModal({
   onImported: (template: TemplateDto) => void;
 }) {
   const [form] = Form.useForm();
+  const caseType: CaseTypeCode = Form.useWatch('caseType', form) ?? 'REAPPOINT';
   const save = useSave(
     ({ file, stepNo, ...values }: Record<string, unknown> & { file?: File; stepNo: number }) => {
       const info = { ...values, stepNo: stepNo || null };
@@ -96,7 +107,9 @@ function InfoModal({
         form={form}
         layout="vertical"
         initialValues={
-          template ? { ...template, stepNo: template.stepNo ?? 0 } : { stepNo: 0, active: true }
+          template
+            ? { ...template, stepNo: template.stepNo ?? 0 }
+            : { stepNo: 0, active: true, caseType: 'REAPPOINT' }
         }
         onFinish={(values) => save.mutate(values)}
       >
@@ -111,8 +124,15 @@ function InfoModal({
         <Form.Item name="docType" label="Loại văn bản" rules={required}>
           <Input />
         </Form.Item>
+        <Form.Item name="caseType" label="Quy trình">
+          <Select
+            options={CASE_TYPES}
+            // Số bước của hai quy trình khác nhau nên chọn lại.
+            onChange={() => form.setFieldValue('stepNo', 0)}
+          />
+        </Form.Item>
         <Form.Item name="stepNo" label="Bước áp dụng">
-          <Select options={STEPS} />
+          <Select options={stepOptions(caseType)} />
         </Form.Item>
         {template ? (
           <Form.Item name="active" label="Đang sử dụng" valuePropName="checked">
@@ -308,9 +328,15 @@ export function TemplatesTab() {
           { title: 'Tên mẫu', dataIndex: 'name' },
           { title: 'Loại', dataIndex: 'docType' },
           {
+            title: 'Quy trình',
+            dataIndex: 'caseType',
+            render: (type: CaseTypeCode) => CASE_TYPES.find((c) => c.value === type)?.label,
+          },
+          {
             title: 'Bước',
             dataIndex: 'stepNo',
-            render: (step: number | null) => step ?? 'Dùng chung',
+            render: (step: number | null, t) =>
+              step === null ? 'Dùng chung' : displayStepNo(t.caseType, step),
           },
           {
             title: 'File',

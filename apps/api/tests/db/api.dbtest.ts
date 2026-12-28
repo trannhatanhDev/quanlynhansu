@@ -2281,7 +2281,7 @@ describe('quản lý quy hoạch theo nhiệm kỳ', () => {
         .send({ name: '2031-2036', fromYear: 2031, toYear: 2036, active: true })
         .expect(201)
     ).body.id;
-    const a = await person('000000000901', 'Người Đang Giữ');
+    const a = await person('000000009871', 'Người Đang Giữ');
     const b = await person('000000000902', 'Người Kế Cận Một');
     ids2.holder = a.id;
     ids2.successor = b.id;
@@ -2701,5 +2701,103 @@ describe('email cảnh báo thời hạn bổ nhiệm', () => {
     mail.failNext = true;
     const failed = await admin.post('/api/email-reports/test').expect(502);
     expect(failed.body.error.message).toContain('SMTP từ chối');
+  });
+});
+
+describe('bổ nhiệm mới', () => {
+  it('mở, chạy 7 bước, tạo chức vụ mới, kết thúc chức vụ được chọn và mở lại được', async () => {
+    const res = await specialist
+      .post('/api/persons')
+      .send(personBody('555000111222', ids.faculty, 'Người Bổ Nhiệm Mới'))
+      .expect(201);
+    const personId = res.body.id as number;
+    const oldId = res.body.appointments[0].id as number;
+    const position = await prisma.position.create({ data: { code: 'MOI', name: 'Chức vụ mới' } });
+    const target = { personId, positionId: position.id, unitId: ids.faculty };
+
+    // Đang giữ đúng chức vụ thì bị chặn; thiếu quy hoạch thì phải ghi lý do.
+    const held = await specialist
+      .post('/api/reappointments/new/check')
+      .send({ ...target, positionId: ids.position })
+      .expect(200);
+    expect(held.body.blockers).toHaveLength(1);
+    await specialist.post('/api/reappointments/new').send(target).expect(409);
+    await manager
+      .post('/api/reappointments/new')
+      .send({ ...target, note: 'x' })
+      .expect(403);
+    const opened = await specialist
+      .post('/api/reappointments/new')
+      .send({ ...target, note: 'Chưa quy hoạch' })
+      .expect(201);
+    const draftId = opened.body.appointmentId as number;
+    await specialist
+      .post('/api/reappointments/new')
+      .send({ ...target, note: 'x' })
+      .expect(409);
+
+    // Lần dự kiến không hiện trong hồ sơ, danh sách đang giữ, timeline.
+    const person = await specialist.get(`/api/persons/${personId}`).expect(200);
+    expect(person.body.appointments).toHaveLength(1);
+    const holding = await specialist.get('/api/reappointments?q=555000111222').expect(200);
+    expect(holding.body.total).toBe(1);
+    const timeline = await specialist.get(`/api/dashboard/persons/${personId}/timeline`);
+    if (timeline.status === 200) expect(timeline.body.items).toHaveLength(1);
+    const listed = await specialist.get('/api/reappointments/new?q=555000111222').expect(200);
+    expect(listed.body.total).toBe(1);
+
+    const url = `/api/reappointments/appointments/${draftId}`;
+    let detail = (await specialist.get(url).expect(200)).body;
+    expect(detail.caseType).toBe('NEW');
+    expect(detail.holdings).toHaveLength(1);
+    expect(detail.current.steps.map((s: { stepNo: number }) => s.stepNo)).toEqual([
+      2, 3, 4, 5, 6, 7, 8,
+    ]);
+    const caseId = detail.current.id as number;
+    expect(detail.current.steps[6].warnings.join(' ')).toContain('1, 2, 3, 4, 5, 6.');
+
+    const decision = {
+      number: 'QĐ-9',
+      symbol: 'QĐ-ĐHĐN',
+      date: '2026-06-01',
+      termYears: 5,
+      endDate: '2031-06-01',
+      appointConfirm: true,
+      note: 'Bổ sung sau',
+    };
+    await specialist
+      .post(`/api/reappointments/cases/${caseId}/complete`)
+      .send({ ...decision, endIds: [oldId] })
+      .expect(204);
+    const after = (await specialist.get(`/api/persons/${personId}`)).body.appointments;
+    const byId = (id: number) => after.find((a: { id: number }) => a.id === id);
+    expect(byId(draftId)).toMatchObject({ status: 'ACTIVE', startDate: '2026-06-01' });
+    expect(byId(oldId)).toMatchObject({ status: 'ENDED', endDate: '2026-06-01' });
+
+    // Chỉ quản trị viên mở lại bước quyết định; dữ liệu trở về như trước.
+    const reopen = `/api/reappointments/cases/${caseId}/steps/8/reopen`;
+    await manager.post(reopen).send({ reason: 'Sai quyết định' }).expect(403);
+    await admin.post(reopen).send({ reason: 'Sai quyết định' }).expect(204);
+    detail = (await specialist.get(url).expect(200)).body;
+    expect(detail.caseType).toBe('NEW');
+    const reverted = (await specialist.get(`/api/persons/${personId}`)).body.appointments;
+    expect(reverted).toHaveLength(1);
+    expect(reverted[0]).toMatchObject({ id: oldId, status: 'ACTIVE', endDate: '2027-01-10' });
+
+    // Hoàn thành lại mà không kết thúc chức vụ cũ: chức vụ cũ thành kiêm nhiệm.
+    await specialist
+      .post(`/api/reappointments/cases/${caseId}/complete`)
+      .send(decision)
+      .expect(204);
+    const both = (await specialist.get(`/api/persons/${personId}`)).body.appointments;
+    expect(both).toHaveLength(2);
+    expect(both.find((a: { id: number }) => a.id === oldId)).toMatchObject({
+      status: 'ACTIVE',
+      concurrent: true,
+    });
+    const history = await prisma.positionHistory.count({
+      where: { personId, deletedAt: null },
+    });
+    expect(history).toBe(2);
   });
 });

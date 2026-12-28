@@ -79,7 +79,7 @@ export function AppLayout({ user }: { user: CurrentUser }) {
       >
         <Link to="/" className="brand">
           <img className="brand-mark" src="/logo.png" alt="Logo Trường" />
-          <span>Quản lý bổ nhiệm</span>
+          <span>Quản lý nhân sự</span>
         </Link>
         <nav className="shell-nav">
           {main.length > 0 && <div className="menu-section">Nghiệp vụ</div>}

@@ -1,6 +1,9 @@
 import {
   completeCaseSchema,
   completeStepSchema,
+  newCaseQuerySchema,
+  newCaseTargetSchema,
+  openNewCaseSchema,
   openCaseSchema,
   reappointmentQuerySchema,
   reasonSchema,
@@ -40,6 +43,22 @@ export function reappointmentRoutes({ prisma, storageDir }: AppContext): Router 
   router.get('/', view, async (req, res) => {
     const query = reappointmentQuerySchema.parse(req.query);
     res.json(await service.listAppointments(prisma, actorOf(req), query));
+  });
+
+  router.get('/new', view, async (req, res) => {
+    const query = newCaseQuerySchema.parse(req.query);
+    res.json(await service.listNewCases(prisma, actorOf(req), query));
+  });
+
+  router.post('/new/check', process, async (req, res) => {
+    const target = newCaseTargetSchema.parse(req.body);
+    res.json(await service.newCaseEligibility(prisma, actorOf(req), target));
+  });
+
+  router.post('/new', process, async (req, res) => {
+    const input = openNewCaseSchema.parse(req.body);
+    const appointmentId = await service.openNewCase(prisma, actorOf(req), input);
+    res.status(201).json({ appointmentId });
   });
 
   router.get('/appointments/:id', view, async (req, res) => {

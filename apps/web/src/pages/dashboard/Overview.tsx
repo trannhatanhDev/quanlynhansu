@@ -78,14 +78,6 @@ export function KpiRow({
         onClick={() => onOpen('inProgress')}
       />
       <Kpi
-        title="Tiếp tục thực hiện nhiệm vụ"
-        value={cards.overdue}
-        note={cards.overdue > 0 ? 'cần xử lý' : 'không có'}
-        icon="alert"
-        color="red"
-        onClick={() => onOpen('overdue')}
-      />
-      <Kpi
         title="Diện kéo dài"
         value={cards.retirementClose}
         note="gần tuổi nghỉ hưu"

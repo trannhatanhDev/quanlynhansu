@@ -111,7 +111,12 @@ export function CreateDocumentModal({
   /** Hội nghị chọn sẵn khi tạo biên bản từ dòng hội nghị. */
   initialMeetingId?: number;
   /** Tạo từ một bước quy trình: cố định lần bổ nhiệm, chỉ liệt kê mẫu của bước. */
-  caseTarget?: { caseId: number; stepNo: number; appointmentId: number };
+  caseTarget?: {
+    caseId: number;
+    stepNo: number;
+    appointmentId: number;
+    caseType: 'REAPPOINT' | 'NEW';
+  };
 }) {
   const [form] = Form.useForm<Values>();
   const [appointmentId, setAppointmentId] = useState(
@@ -225,10 +230,12 @@ export function CreateDocumentModal({
               disabled={!!caseTarget}
               value={appointmentId}
               onChange={setAppointmentId}
-              options={person.appointments.map((a) => ({
-                value: a.id,
-                label: appointmentLabel(a),
-              }))}
+              options={
+                caseTarget?.caseType === 'NEW' &&
+                !person.appointments.some((a) => a.id === appointmentId)
+                  ? [{ value: caseTarget.appointmentId, label: 'Hồ sơ bổ nhiệm mới' }]
+                  : person.appointments.map((a) => ({ value: a.id, label: appointmentLabel(a) }))
+              }
             />
           </Form.Item>
           <Form.Item label="Mẫu văn bản">
@@ -242,7 +249,9 @@ export function CreateDocumentModal({
                 ?.filter(
                   (t) =>
                     t.active &&
-                    (!caseTarget || t.stepNo === null || t.stepNo === caseTarget.stepNo),
+                    (!caseTarget ||
+                      (t.caseType === caseTarget.caseType &&
+                        (t.stepNo === null || t.stepNo === caseTarget.stepNo))),
                 )
                 .map((t) => ({
                   value: t.id,

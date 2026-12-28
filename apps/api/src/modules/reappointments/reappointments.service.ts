@@ -1,6 +1,12 @@
 import {
   DECISION_STEP,
   REAPPOINT_STEPS,
+  stepOffset,
+  stepsOf,
+  type NewCaseQuery,
+  type NewCaseRow,
+  type NewCaseTarget,
+  type Eligibility,
   type CaseDto,
   type CompleteCaseInput,
   type NewTermInput,
@@ -194,10 +200,12 @@ function toState(
   step: CaseRow['steps'][number],
   evidenceCount: number,
   meetings?: MeetingCounts,
+  offset = 0,
 ): StepState {
   const input = step.externalDocs[0];
   return {
     stepNo: step.stepNo,
+    offset,
     status: step.status,
     needsReview: step.needsReview,
     evidenceCount,
@@ -237,10 +245,16 @@ async function toCaseDto(db: Db, row: CaseRow): Promise<CaseDto> {
   );
   const counts = await meetingCounts(db, row.id);
   const states = row.steps.map((s) =>
-    toState(s, files.filter((f) => f.ownerId === s.id).length, s.stepNo === 5 ? counts : undefined),
+    toState(
+      s,
+      files.filter((f) => f.ownerId === s.id).length,
+      s.stepNo === 5 ? counts : undefined,
+      stepOffset(row.type),
+    ),
   );
   return {
     id: row.id,
+    type: row.type,
     appointmentId: row.appointmentId,
     status: row.status,
     currentStep: row.currentStep,
@@ -322,7 +336,12 @@ async function eligibilityOf(db: Db, appointmentId: number) {
       toDate: toIsoOrNull(s.toDate),
     })),
   });
-  if (appointment.status !== 'ACTIVE') {
+  if (appointment.status === 'PROPOSED') {
+    result.warnings = [];
+    result.blockers = [
+      'Hồ sơ bổ nhiệm mới đã đóng. Muốn làm lại hãy mở hồ sơ mới ở trang Bổ nhiệm mới.',
+    ];
+  } else if (appointment.status !== 'ACTIVE') {
     result.blockers.unshift('Lần bổ nhiệm này đã kết thúc.');
   }
   return result;
@@ -345,11 +364,26 @@ export async function getDetail(
   const isCurrent = (c: CaseRow) =>
     c.appointmentId === appointment.id && (OPEN_STATUSES as readonly string[]).includes(c.status);
   const current = cases.find(isCurrent);
+  const isNew = appointment.status === 'PROPOSED';
+  const holdings = isNew
+    ? await prisma.appointment.findMany({
+        where: { personId: person.id, status: 'ACTIVE', deletedAt: null },
+        include: { position: true, unit: true },
+        orderBy: { startDate: 'asc' },
+      })
+    : [];
   const suspensions = await prisma.caseSuspension.findMany({
     where: { appointmentId, deletedAt: null },
     orderBy: { fromDate: 'desc' },
   });
   return {
+    caseType: isNew ? 'NEW' : 'REAPPOINT',
+    holdings: holdings.map((h) => ({
+      appointmentId: h.id,
+      positionName: h.position.name,
+      unitName: h.unit.name,
+      endDate: toIso(h.endDate),
+    })),
     appointmentId,
     personId: person.id,
     fullName: person.fullName,
@@ -369,7 +403,14 @@ export async function getDetail(
     })),
     current: current ? await toCaseDto(prisma, current) : null,
     previous: await Promise.all(
-      cases.filter((c) => !isCurrent(c)).map((c) => toCaseDto(prisma, c)),
+      cases
+        // Hồ sơ bổ nhiệm mới đang mở cho cùng chức vụ có trang riêng.
+        .filter(
+          (c) =>
+            !isCurrent(c) &&
+            !(c.type === 'NEW' && (OPEN_STATUSES as readonly string[]).includes(c.status)),
+        )
+        .map((c) => toCaseDto(prisma, c)),
     ),
   };
 }
@@ -487,7 +528,12 @@ export async function loadCase(db: Db, actor: Actor, caseId: number) {
   );
   const counts = await meetingCounts(db, row.id);
   const states = row.steps.map((s) =>
-    toState(s, files.filter((f) => f.ownerId === s.id).length, s.stepNo === 5 ? counts : undefined),
+    toState(
+      s,
+      files.filter((f) => f.ownerId === s.id).length,
+      s.stepNo === 5 ? counts : undefined,
+      stepOffset(row.type),
+    ),
   );
   const stepId = (stepNo: number) => {
     const step = row.steps.find((s) => s.stepNo === stepNo);
@@ -657,12 +703,19 @@ export async function saveNewTerm(
   });
 }
 
+type Confirmation = {
+  confirm: boolean;
+  note: string;
+  appointConfirm?: boolean;
+  endIds?: number[];
+};
+
 export async function completeStep(
   prisma: PrismaClient,
   actor: Actor,
   caseId: number,
   stepNo: number,
-  confirmation: { confirm: boolean; note: string; appointConfirm?: boolean },
+  confirmation: Confirmation,
 ) {
   await prisma.$transaction((tx) => finishStep(tx, actor, caseId, stepNo, confirmation));
 }
@@ -672,7 +725,7 @@ async function finishStep(
   actor: Actor,
   caseId: number,
   stepNo: number,
-  confirmation: { confirm: boolean; note: string; appointConfirm?: boolean },
+  confirmation: Confirmation,
 ) {
   const { row, states, stepId } = await loadCase(tx, actor, caseId);
   assertCanComplete(row.status, states, stepNo, confirmation);
@@ -683,6 +736,7 @@ async function finishStep(
       row,
       states.find((s) => s.stepNo === stepNo)!,
       confirmation.appointConfirm === true,
+      confirmation.endIds ?? [],
     );
   }
   const warnings = completionWarnings(
@@ -744,6 +798,7 @@ export async function completeCase(
       confirm: input.note !== '',
       note: input.note,
       appointConfirm: input.appointConfirm,
+      endIds: input.endIds,
     });
   });
 }
@@ -754,6 +809,7 @@ async function appointFromDecision(
   row: Awaited<ReturnType<typeof loadCase>>['row'],
   state: StepState,
   confirmed: boolean,
+  endIds: number[],
 ): Promise<number> {
   const { output } = state;
   if (!output.number || !output.date) {
@@ -774,6 +830,18 @@ async function appointFromDecision(
     );
   }
   const old = row.appointment;
+  if (row.type === 'NEW') {
+    if (toIso(row.newEndDate) <= output.date) {
+      throw new AppError(409, 'INVALID_TERM', 'Ngày hết nhiệm kỳ mới phải sau ngày quyết định.');
+    }
+    await appointNew(
+      tx,
+      row,
+      { number: output.number, symbol: output.symbol, date: output.date },
+      endIds,
+    );
+    return old.id;
+  }
   if (output.date <= toIso(old.startDate)) {
     throw new AppError(
       409,
@@ -797,6 +865,111 @@ async function appointFromDecision(
     concurrent: old.concurrent,
     statusDetail: null,
     statusText: null,
+  });
+}
+
+interface Replaced {
+  id: number;
+  status: 'ACTIVE' | 'ENDED';
+  endDate: string;
+  concurrent: boolean;
+}
+
+/**
+ * Quyết định bổ nhiệm mới: lần dự kiến thành "đang giữ". Chức vụ được chọn thì kết thúc
+ * từ ngày quyết định, chức vụ còn giữ lại chuyển thành kiêm nhiệm.
+ */
+async function appointNew(
+  tx: Db,
+  row: Awaited<ReturnType<typeof loadCase>>['row'],
+  decision: { number: string; symbol: string | null; date: string },
+  endIds: number[],
+) {
+  const draft = row.appointment;
+  const held = await tx.appointment.findMany({
+    where: { personId: draft.personId, status: 'ACTIVE', deletedAt: null },
+  });
+  if (endIds.some((id) => !held.some((h) => h.id === id))) {
+    throw new AppError(400, 'UNKNOWN_HOLDING', 'Chức vụ cần kết thúc không còn đang giữ.');
+  }
+  const duplicate = held.find(
+    (h) => h.positionId === draft.positionId && h.unitId === draft.unitId && !endIds.includes(h.id),
+  );
+  if (duplicate) {
+    throw new AppError(409, 'DUPLICATE', 'Người này đang giữ đúng chức vụ, đơn vị này.');
+  }
+  const replaced: Replaced[] = held.map((h) => ({
+    id: h.id,
+    status: h.status as 'ACTIVE',
+    endDate: toIso(h.endDate),
+    concurrent: h.concurrent,
+  }));
+  for (const h of held) {
+    const ending = endIds.includes(h.id);
+    if (ending && decision.date <= toIso(h.startDate)) {
+      throw new AppError(
+        409,
+        'INVALID_DECISION_DATE',
+        'Ngày quyết định phải sau ngày bắt đầu của chức vụ cần kết thúc.',
+      );
+    }
+    await tx.appointment.update({
+      where: { id: h.id },
+      data: ending
+        ? {
+            status: 'ENDED',
+            statusDetail: null,
+            statusText: null,
+            ...(toIso(h.endDate) > decision.date && { endDate: toDate(decision.date) }),
+          }
+        : { concurrent: true },
+    });
+    await syncHistory(tx, h.id);
+  }
+  await tx.appointment.update({
+    where: { id: draft.id },
+    data: {
+      status: 'ACTIVE',
+      startDate: toDate(decision.date),
+      endDate: row.newEndDate!,
+      termYears: row.newTermYears!,
+      decisionNo: decision.number,
+      decisionSymbol: decision.symbol,
+      decisionDate: toDate(decision.date),
+      termLabel: row.newTermLabel,
+    },
+  });
+  await syncHistory(tx, draft.id);
+  // Lịch sử đã bị xoá mềm ở lần mở lại trước thì hiện lại.
+  await tx.positionHistory.updateMany({
+    where: { sourceAppointmentId: draft.id },
+    data: { deletedAt: null },
+  });
+  await tx.case.update({
+    where: { id: row.id },
+    data: { replacedAppointments: replaced as unknown as Prisma.InputJsonValue },
+  });
+}
+
+async function revertNew(tx: Db, row: Awaited<ReturnType<typeof loadCase>>['row']) {
+  await tx.appointment.update({
+    where: { id: row.appointmentId },
+    data: { status: 'PROPOSED', decisionNo: '', decisionSymbol: null },
+  });
+  await tx.positionHistory.updateMany({
+    where: { sourceAppointmentId: row.appointmentId },
+    data: { deletedAt: new Date() },
+  });
+  for (const h of (row.replacedAppointments ?? []) as unknown as Replaced[]) {
+    await tx.appointment.update({
+      where: { id: h.id },
+      data: { status: h.status, endDate: toDate(h.endDate), concurrent: h.concurrent },
+    });
+    await syncHistory(tx, h.id);
+  }
+  await tx.case.update({
+    where: { id: row.id },
+    data: { status: 'IN_PROGRESS', resultAppointmentId: null },
   });
 }
 
@@ -834,7 +1007,8 @@ export async function reopenStep(
       if (actor.roleCode !== 'ADMIN') {
         throw new AppError(403, 'ADMIN_ONLY', 'Chỉ quản trị viên mở lại được bước 8.');
       }
-      await revertDecision(tx, row);
+      if (row.type === 'NEW') await revertNew(tx, row);
+      else await revertDecision(tx, row);
       caseStatus = 'IN_PROGRESS';
     }
     const plan = planReopen(caseStatus, states, stepNo);
@@ -909,4 +1083,149 @@ export async function resumeCase(
     });
     await log(tx, actor, 'resume', caseId, { reason, previousReason: row.stopReason });
   });
+}
+
+// ---------------------------------------------------------------------------
+// Bổ nhiệm mới
+// ---------------------------------------------------------------------------
+
+/** Kiểm tra trước khi mở hồ sơ bổ nhiệm mới. */
+export async function newCaseEligibility(
+  db: Db,
+  actor: Actor,
+  target: NewCaseTarget,
+): Promise<Eligibility> {
+  const person = await findEditable(db, actor, target.personId);
+  const blockers: string[] = [];
+  const warnings: string[] = [];
+  const [position, unit] = await Promise.all([
+    db.position.findFirst({ where: { id: target.positionId, deletedAt: null, active: true } }),
+    db.unit.findFirst({ where: { id: target.unitId, deletedAt: null } }),
+  ]);
+  if (!position) blockers.push('Chức vụ không có trong danh mục đang sử dụng.');
+  if (!unit) blockers.push('Đơn vị không tồn tại.');
+  if (person.deactivatedAt) blockers.push('Hồ sơ đã ngừng sử dụng.');
+  const same = { personId: person.id, positionId: target.positionId, unitId: target.unitId };
+  if (await db.appointment.findFirst({ where: { ...same, status: 'ACTIVE', deletedAt: null } })) {
+    blockers.push('Người này đang giữ đúng chức vụ, đơn vị này.');
+  }
+  const open = await db.case.findFirst({
+    where: {
+      type: 'NEW',
+      deletedAt: null,
+      status: { in: [...OPEN_STATUSES] },
+      appointment: same,
+    },
+  });
+  if (open) blockers.push('Đã có hồ sơ bổ nhiệm mới đang mở cho chức vụ này.');
+
+  const months = await db.setting.findUnique({ where: { key: 'appointment.new_min_months' } });
+  const minMonths = Number(months?.value ?? 60);
+  if (!person.retirementDate) {
+    warnings.push('Hồ sơ chưa có ngày nghỉ hưu nên chưa kiểm tra được điều kiện tuổi.');
+  } else {
+    const limit = new Date(toDate(todayIso()));
+    limit.setUTCMonth(limit.getUTCMonth() + minMonths);
+    if (person.retirementDate < limit) {
+      warnings.push(`Còn dưới ${minMonths} tháng đến tuổi nghỉ hưu.`);
+    }
+  }
+  const planned = await db.planning.findFirst({
+    where: {
+      ...same,
+      deletedAt: null,
+      status: { in: ['PLANNED', 'ADDED'] },
+      term: { toYear: { gte: Number(todayIso().slice(0, 4)) } },
+    },
+  });
+  if (!planned) warnings.push('Người này chưa có trong quy hoạch chức vụ, đơn vị này.');
+  return { blockers, warnings };
+}
+
+export async function openNewCase(
+  prisma: PrismaClient,
+  actor: Actor,
+  input: NewCaseTarget & { note: string },
+): Promise<number> {
+  return prisma.$transaction(async (tx) => {
+    // Khoá dòng hồ sơ để hai người bấm cùng lúc không tạo hai quy trình.
+    await tx.$queryRaw`SELECT id FROM persons WHERE id = ${input.personId} FOR UPDATE`;
+    const { blockers, warnings } = await newCaseEligibility(tx, actor, input);
+    if (blockers.length) throw new AppError(409, 'NOT_ELIGIBLE', blockers.join(' '));
+    if (warnings.length && !input.note) {
+      throw new AppError(409, 'NEEDS_CONFIRMATION', `${warnings.join(' ')} Cần ghi lý do.`);
+    }
+    const termYears = await setting<number>(tx, 'appointment.default_term_years');
+    const today = todayIso();
+    const end = toDate(today);
+    end.setUTCFullYear(end.getUTCFullYear() + termYears);
+    // Lần dự kiến: ngày và số quyết định được ghi khi hoàn thành bước Quyết định.
+    const draft = await tx.appointment.create({
+      data: {
+        personId: input.personId,
+        positionId: input.positionId,
+        unitId: input.unitId,
+        startDate: toDate(today),
+        endDate: end,
+        termYears,
+        decisionNo: '',
+        decisionDate: toDate(today),
+        status: 'PROPOSED',
+      },
+    });
+    const steps = stepsOf('NEW');
+    const created = await tx.case.create({
+      data: {
+        type: 'NEW',
+        appointmentId: draft.id,
+        currentStep: steps[0]!.no,
+        openNote: warnings.length ? input.note : null,
+        steps: { create: steps.map((s) => ({ stepNo: s.no })) },
+      },
+    });
+    await log(tx, actor, 'open', created.id, {
+      type: 'NEW',
+      appointmentId: draft.id,
+      warnings,
+      note: input.note,
+    });
+    return draft.id;
+  });
+}
+
+export async function listNewCases(prisma: PrismaClient, actor: Actor, query: NewCaseQuery) {
+  const persons: Prisma.PersonWhereInput[] = [viewableWhere(actor), { deactivatedAt: null }];
+  if (query.q) {
+    persons.push({ OR: [{ fullName: { contains: query.q } }, { nationalId: query.q }] });
+  }
+  const where: Prisma.CaseWhereInput = {
+    type: 'NEW',
+    deletedAt: null,
+    appointment: { deletedAt: null, person: { AND: persons } },
+  };
+  const [total, rows] = await Promise.all([
+    prisma.case.count({ where }),
+    prisma.case.findMany({
+      where,
+      include: {
+        steps: true,
+        appointment: { include: { person: true, position: true, unit: true } },
+      },
+      orderBy: { id: 'desc' },
+      skip: (query.page - 1) * query.pageSize,
+      take: query.pageSize,
+    }),
+  ]);
+  const items: NewCaseRow[] = rows.map((c) => ({
+    caseId: c.id,
+    appointmentId: c.appointmentId,
+    fullName: c.appointment.person.fullName,
+    positionName: c.appointment.position.name,
+    unitName: c.appointment.unit.name,
+    caseStatus: c.status,
+    currentStep: c.currentStep,
+    currentStepStatus: c.steps.find((s) => s.stepNo === c.currentStep)?.status ?? null,
+    createdAt: c.createdAt.toISOString(),
+  }));
+  return { total, items };
 }
