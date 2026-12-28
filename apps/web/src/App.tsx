@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { Alert, Flex, Spin } from 'antd';
-import { useEffect } from 'react';
+import { useEffect, type ReactElement } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router';
 import { ApiError, setUnauthenticatedHandler } from './api/client';
 import { useMe } from './api/hooks';
@@ -43,17 +43,37 @@ export function App() {
     return <Navigate to="/doi-mat-khau" replace />;
   }
 
+  // Gõ thẳng địa chỉ trang không có quyền: báo rõ thay vì hiện trang trống với số liệu bằng 0.
+  const only = (permission: string, page: ReactElement) =>
+    user.permissions.includes(permission) ? (
+      page
+    ) : (
+      <PlaceholderPage
+        title="Không có quyền truy cập"
+        note="Bạn chưa được cấp quyền xem trang này."
+      />
+    );
+
   return (
     <Routes>
       <Route element={<AppLayout user={user} />}>
-        <Route index element={<DashboardPage />} />
-        <Route path="ho-so" element={<PersonsPage />} />
-        <Route path="ho-so/:id" element={<PersonDetailPage />} />
-        <Route path="bo-nhiem-moi" element={<NewAppointmentPage />} />
-        <Route path="bo-nhiem-moi/:id" element={<ReappointmentDetailPage />} />
-        <Route path="bo-nhiem-lai" element={<ReappointmentListPage />} />
-        <Route path="bo-nhiem-lai/:id" element={<ReappointmentDetailPage />} />
-        <Route path="quy-hoach" element={<PlanningPage />} />
+        <Route index element={only('dashboard:view', <DashboardPage />)} />
+        <Route path="ho-so" element={only('person:view', <PersonsPage />)} />
+        <Route path="ho-so/:id" element={only('person:view', <PersonDetailPage />)} />
+        <Route path="bo-nhiem-moi" element={only('reappointment:view', <NewAppointmentPage />)} />
+        <Route
+          path="bo-nhiem-moi/:id"
+          element={only('reappointment:view', <ReappointmentDetailPage />)}
+        />
+        <Route
+          path="bo-nhiem-lai"
+          element={only('reappointment:view', <ReappointmentListPage />)}
+        />
+        <Route
+          path="bo-nhiem-lai/:id"
+          element={only('reappointment:view', <ReappointmentDetailPage />)}
+        />
+        <Route path="quy-hoach" element={only('planning:view', <PlanningPage />)} />
         <Route path="quan-tri" element={<AdminPage />} />
         <Route path="doi-mat-khau" element={<ChangePasswordPage />} />
         <Route path="*" element={<PlaceholderPage title="Không tìm thấy trang" note="" />} />

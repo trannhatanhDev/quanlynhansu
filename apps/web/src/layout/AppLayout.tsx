@@ -29,6 +29,7 @@ const MENU: { key: string; label: string; icon: IconName; any: string[] }[] = [
 const ADMIN_PERMISSIONS = [
   'account:manage',
   'catalog:manage',
+  'planning_term:manage',
   'template:manage',
   'setting:manage',
   'audit:view',
