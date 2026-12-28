@@ -670,6 +670,8 @@ model Vote {
   agree      Int
   disagree   Int
   conclusion VoteConclusion?
+  /// Lý do khi kết luận khác với tỷ lệ tính từ số phiếu.
+  conclusionNote String?     @map("conclusion_note") @db.VarChar(500)
   createdAt  DateTime        @default(now()) @map("created_at")
   updatedAt  DateTime        @updatedAt @map("updated_at")
   deletedAt  DateTime?       @map("deleted_at")

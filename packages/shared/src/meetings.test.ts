@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { expandQualification } from './documents.js';
 import {
   agreeRatio,
+  conclusionMismatch,
   conclusionWarning,
   formatRatio,
   suggestConclusion,
@@ -31,6 +32,20 @@ describe('kiểm tra số liệu phiếu', () => {
     expect(validateVotes({ ...ok, collected: 19, valid: 18, agree: 16 })).toHaveLength(1);
     expect(validateVotes({ ...ok, invalid: 2 })).not.toEqual([]);
     expect(validateVotes({ ...ok, disagree: 3 })).toHaveLength(1);
+  });
+
+  it('không phát nhiều phiếu hơn số người theo mẫu số của loại hội nghị', () => {
+    const absent = { ...ok, present: 17 };
+    expect(validateVotes({ ...ok, summoned: 18, issued: 19 })).toHaveLength(1);
+    expect(validateVotes(absent, 'PRESENT')).toHaveLength(1);
+    expect(validateVotes(absent, 'SUMMONED')).toEqual([]);
+  });
+
+  it('nhận ra kết luận khác tỷ lệ; chưa đủ căn cứ thì không', () => {
+    expect(conclusionMismatch({ ...ok, conclusion: 'ABOVE_HALF' }, 'PRESENT')).toBe(false);
+    expect(conclusionMismatch({ ...ok, conclusion: 'BELOW_HALF' }, 'PRESENT')).toBe(true);
+    expect(conclusionMismatch({ ...ok, conclusion: 'BELOW_HALF' }, null)).toBe(false);
+    expect(conclusionMismatch({ ...ok, conclusion: null }, 'PRESENT')).toBe(false);
   });
 
   it('schema từ chối số âm, số lẻ và số liệu lệch', () => {

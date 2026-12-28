@@ -38,10 +38,18 @@ export const VOTE_FIELDS: { key: keyof VoteFigures; label: string }[] = [
   { key: 'disagree', label: 'Số phiếu không đồng ý' },
 ];
 
-/** Các ràng buộc giữa số liệu; trả về danh sách lỗi, rỗng là hợp lệ. */
-export function validateVotes(v: VoteFigures): string[] {
+/**
+ * Các ràng buộc giữa số liệu; trả về danh sách lỗi, rỗng là hợp lệ. Loại hội nghị tính tỷ lệ
+ * trên số có mặt thì chỉ người có mặt được phát phiếu; các loại khác chỉ người được triệu tập.
+ */
+export function validateVotes(v: VoteFigures, base: VoteBase | null = null): string[] {
   const errors: string[] = [];
   if (v.present > v.summoned) errors.push('Số có mặt không được lớn hơn số được triệu tập.');
+  if (v.issued > v.summoned) {
+    errors.push('Số phiếu phát ra không được lớn hơn số được triệu tập.');
+  } else if (base === 'PRESENT' && v.issued > v.present) {
+    errors.push('Số phiếu phát ra không được lớn hơn số có mặt.');
+  }
   if (v.collected > v.issued) errors.push('Số phiếu thu về không được lớn hơn số phiếu phát ra.');
   if (v.valid + v.invalid !== v.collected) {
     errors.push('Số phiếu hợp lệ cộng không hợp lệ phải bằng số phiếu thu về.');
@@ -74,6 +82,15 @@ export function suggestConclusion(
   const twice = v.agree * 2;
   if (twice > denominator) return 'ABOVE_HALF';
   return twice === denominator ? 'EQUAL_HALF' : 'BELOW_HALF';
+}
+
+/** Kết luận được chọn khác với tỷ lệ tính từ số phiếu; false khi chưa đủ căn cứ để so. */
+export function conclusionMismatch(
+  v: VoteFigures & { conclusion: VoteConclusionCode | null },
+  base: VoteBase | null,
+): boolean {
+  const suggested = suggestConclusion(v, base);
+  return v.conclusion !== null && suggested !== null && v.conclusion !== suggested;
 }
 
 /** Cảnh báo (không chặn) khi kết quả không vượt quá một nửa. */
@@ -168,6 +185,8 @@ export const voteSchema = z
       .enum(VOTE_CONCLUSIONS)
       .nullish()
       .transform((v) => v ?? null),
+    /** Lý do, bắt buộc khi kết luận khác với tỷ lệ tính từ số phiếu. */
+    conclusionNote: optionalLine(500),
   })
   .superRefine((v, ctx) => {
     for (const message of validateVotes(v)) ctx.addIssue({ code: 'custom', message });
@@ -183,6 +202,7 @@ export interface MemberDto {
 
 export interface VoteDto extends VoteFigures {
   conclusion: VoteConclusionCode | null;
+  conclusionNote: string | null;
 }
 
 export interface MeetingDto {

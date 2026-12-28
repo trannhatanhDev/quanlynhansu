@@ -2,8 +2,10 @@ import {
   VOTE_BASE_LABELS,
   VOTE_CONCLUSION_LABELS,
   agreeRatio,
+  conclusionMismatch,
   formatRatio,
   suggestConclusion,
+  validateVotes,
   type MeetingDto,
   type MeetingInput,
   type MemberDto,
@@ -158,7 +160,10 @@ export async function updateMeeting(
     };
     // Đổi loại hội nghị đổi mẫu số nên kết luận đã xác nhận không còn đúng.
     if (input.meetingTypeId !== meeting.meetingTypeId && meeting.votes[0]) {
-      await tx.vote.update({ where: { id: meeting.votes[0].id }, data: { conclusion: null } });
+      await tx.vote.update({
+        where: { id: meeting.votes[0].id },
+        data: { conclusion: null, conclusionNote: null },
+      });
     }
     await tx.meeting.update({ where: { id }, data: meetingData(input, members) });
     await touchStep(tx, stepId, state);
@@ -182,14 +187,26 @@ export async function deleteMeeting(prisma: PrismaClient, actor: Actor, id: numb
 export async function saveVote(prisma: PrismaClient, actor: Actor, id: number, input: VoteInput) {
   await prisma.$transaction(async (tx) => {
     const { meeting, state, stepId } = await editableMeeting(tx, actor, id);
+    const { ratioBase } = meeting.type;
+    const errors = validateVotes(input, ratioBase);
+    if (errors.length) throw new AppError(400, 'INVALID_VOTES', errors.join(' '));
+    const mismatch = conclusionMismatch(input, ratioBase);
+    if (mismatch && !input.conclusionNote) {
+      throw new AppError(
+        409,
+        'NEEDS_CONCLUSION_REASON',
+        'Kết luận khác với tỷ lệ tính từ số phiếu. Cần ghi lý do.',
+      );
+    }
     const existing = meeting.votes[0];
-    const data = { ...input };
+    // Kết luận khớp số liệu thì không giữ lý do cũ.
+    const data = { ...input, conclusionNote: mismatch ? input.conclusionNote : null };
     if (existing) await tx.vote.update({ where: { id: existing.id }, data });
     else await tx.vote.create({ data: { meetingId: id, ...data } });
     await touchStep(tx, stepId, state);
     await log(tx, actor, 'vote', id, {
-      ...input,
-      suggested: suggestConclusion(input, meeting.type.ratioBase),
+      ...data,
+      suggested: suggestConclusion(input, ratioBase),
     });
   });
 }

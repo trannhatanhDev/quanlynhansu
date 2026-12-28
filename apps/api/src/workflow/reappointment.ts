@@ -37,6 +37,8 @@ export interface MeetingCounts {
   incomplete: number;
   /** Đã đủ kết quả nhưng tỷ lệ đồng ý đúng hoặc dưới 50%. */
   notAbove: number;
+  /** Kết luận đã xác nhận khác với tỷ lệ tính từ số phiếu. */
+  mismatch?: number;
 }
 
 const conflict = (code: string, message: string) => new AppError(409, code, message);
@@ -128,6 +130,9 @@ export function completionWarnings(step: StepState, steps: StepState[] = []): st
     }
     if (meetings.notAbove > 0) {
       warnings.push(`${meetings.notAbove} hội nghị có tỷ lệ đồng ý không vượt quá 50%.`);
+    }
+    if (meetings.mismatch) {
+      warnings.push(`${meetings.mismatch} hội nghị có kết luận khác với tỷ lệ tính từ số phiếu.`);
     }
   }
   return warnings;

@@ -4,6 +4,7 @@ import {
   VOTE_CONCLUSION_LABELS,
   VOTE_FIELDS,
   agreeRatio,
+  conclusionMismatch,
   conclusionWarning,
   formatRatio,
   formatVietnameseDate,
@@ -64,10 +65,18 @@ function ConclusionTag({ meeting }: { meeting: MeetingDto }) {
   const conclusion = meeting.vote?.conclusion;
   if (!meeting.vote) return <Tag>Chưa nhập số liệu</Tag>;
   if (!conclusion) return <Tag color="orange">Chưa xác nhận kết luận</Tag>;
+  const mismatch = conclusionMismatch(meeting.vote, meeting.ratioBase);
   return (
-    <Tag color={conclusion === 'ABOVE_HALF' ? 'green' : 'red'}>
-      {VOTE_CONCLUSION_LABELS[conclusion]}
-    </Tag>
+    <>
+      <Tag color={conclusion === 'ABOVE_HALF' && !mismatch ? 'green' : 'red'}>
+        {VOTE_CONCLUSION_LABELS[conclusion]}
+      </Tag>
+      {mismatch && (
+        <div className="muted">
+          Khác tỷ lệ phiếu. Lý do: {meeting.vote.conclusionNote ?? 'chưa ghi'}
+        </div>
+      )}
+    </>
   );
 }
 
@@ -289,7 +298,10 @@ function MeetingModal({
 // Số liệu phiếu
 // ---------------------------------------------------------------------------
 
-type VoteFormValues = Partial<VoteFigures> & { conclusion?: VoteConclusionCode };
+type VoteFormValues = Partial<VoteFigures> & {
+  conclusion?: VoteConclusionCode;
+  conclusionNote?: string | null;
+};
 
 function VoteModal({ meeting, onClose }: { meeting: MeetingDto; onClose: () => void }) {
   const [form] = Form.useForm<VoteFormValues>();
@@ -304,11 +316,12 @@ function VoteModal({ meeting, onClose }: { meeting: MeetingDto; onClose: () => v
     const complete = VOTE_FIELDS.every(({ key }) => typeof values?.[key] === 'number');
     return complete ? (values as VoteFigures) : null;
   }, [values]);
-  const errors = figures ? validateVotes(figures) : [];
+  const errors = figures ? validateVotes(figures, meeting.ratioBase) : [];
   const ratio = figures ? agreeRatio(figures, meeting.ratioBase) : null;
   const suggested =
     figures && !errors.length ? suggestConclusion(figures, meeting.ratioBase) : null;
   const warning = conclusionWarning(values?.conclusion ?? null);
+  const mismatch = !!suggested && !!values?.conclusion && values.conclusion !== suggested;
 
   return (
     <Modal
@@ -384,6 +397,16 @@ function VoteModal({ meeting, onClose }: { meeting: MeetingDto; onClose: () => v
           <Button size="small" onClick={() => form.setFieldValue('conclusion', suggested)}>
             Dùng kết luận gợi ý: {VOTE_CONCLUSION_LABELS[suggested]}
           </Button>
+        )}
+        {mismatch && (
+          <Form.Item
+            name="conclusionNote"
+            label="Lý do kết luận khác với tỷ lệ tính từ số phiếu"
+            rules={[{ required: true, whitespace: true, message: 'Bắt buộc ghi lý do' }]}
+            style={{ marginTop: 12 }}
+          >
+            <Input.TextArea rows={2} maxLength={500} />
+          </Form.Item>
         )}
         {warning && <Alert type="warning" showIcon style={{ marginTop: 12 }} title={warning} />}
       </Form>

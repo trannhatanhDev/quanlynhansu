@@ -1,6 +1,8 @@
 /** Đọc hội nghị, phiếu của một quy trình và đổi sang dạng trả về cho web. */
 import {
+  conclusionMismatch,
   isMeetingComplete,
+  suggestConclusion,
   type MeetingDto,
   type MemberDto,
   type VoteBase,
@@ -60,6 +62,7 @@ export function toMeetingDto(row: MeetingRow): MeetingDto {
           agree: vote.agree,
           disagree: vote.disagree,
           conclusion: vote.conclusion as VoteConclusionCode | null,
+          conclusionNote: vote.conclusionNote,
         }
       : null,
   };
@@ -84,6 +87,12 @@ export async function meetingCounts(db: Db, caseId: number): Promise<MeetingCoun
   return {
     total: meetings.length,
     incomplete: meetings.length - done.length,
-    notAbove: done.filter((m) => m.vote?.conclusion !== 'ABOVE_HALF').length,
+    // Xét cả tỷ lệ tính từ số phiếu, không chỉ kết luận người xử lý đã chọn.
+    notAbove: done.filter(
+      (m) =>
+        m.vote!.conclusion !== 'ABOVE_HALF' ||
+        (suggestConclusion(m.vote!, m.ratioBase) ?? 'ABOVE_HALF') !== 'ABOVE_HALF',
+    ).length,
+    mismatch: done.filter((m) => conclusionMismatch(m.vote!, m.ratioBase)).length,
   };
 }
