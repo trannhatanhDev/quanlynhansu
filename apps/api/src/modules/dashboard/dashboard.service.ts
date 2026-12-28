@@ -80,6 +80,15 @@ const OPEN = ['IN_PROGRESS', 'SUSPENDED'] as const;
 /** Truy vấn đã loại lần dự kiến (PROPOSED) nên chỉ còn đang giữ hoặc đã kết thúc. */
 type HeldStatus = 'ACTIVE' | 'ENDED';
 
+/** Điều kiện lọc theo đơn vị, gồm cả đơn vị con. */
+async function unitsUnder(prisma: PrismaClient, unitId: number) {
+  const units = await prisma.unit.findMany({
+    where: { deletedAt: null },
+    select: { id: true, parentId: true },
+  });
+  return { in: [...expandUnits([unitId], units)] };
+}
+
 async function activeAppointments(
   prisma: PrismaClient,
   actor: Actor,
@@ -99,13 +108,7 @@ async function activeAppointments(
     }),
     ...extra,
   };
-  if (filters.unitId) {
-    const units = await prisma.unit.findMany({
-      where: { deletedAt: null },
-      select: { id: true, parentId: true },
-    });
-    where.unitId = { in: [...expandUnits([filters.unitId], units)] };
-  }
+  if (filters.unitId) where.unitId = await unitsUnder(prisma, filters.unitId);
   return prisma.appointment.findMany({
     where,
     include: {
@@ -158,18 +161,24 @@ function toAlertRow(a: Row, today: string, settings: DeadlineSettings): AlertRow
   };
 }
 
-/** Danh sách cảnh báo: có mức cảnh báo hoặc cờ, gần hạn nhất lên trên. */
+/**
+ * Danh sách cảnh báo: có mức cảnh báo hoặc cờ, gần hạn nhất lên trên.
+ * `inProgressOnly`: mọi hồ sơ đang bổ nhiệm lại, kể cả chưa đến mốc cảnh báo (khớp thẻ số liệu).
+ */
 export async function alertRows(
   prisma: PrismaClient,
   actor: Actor,
   filters: DashboardFilters,
   today = todayIso(),
+  inProgressOnly = false,
 ): Promise<AlertRow[]> {
   const settings = await loadDeadlineSettings(prisma);
   const rows = await activeAppointments(prisma, actor, filters);
   return rows
     .map((a) => toAlertRow(a, today, settings))
-    .filter((r) => r.level !== null || r.flags.length > 0);
+    .filter((r) =>
+      inProgressOnly ? r.caseStatus === 'IN_PROGRESS' : r.level !== null || r.flags.length > 0,
+    );
 }
 
 const tally = (values: string[], order?: string[]): CountItem[] => {
@@ -197,13 +206,7 @@ async function trendPoints(
     endDate: { gte: new Date(`${from}T00:00:00Z`), lt: new Date(`${to}T00:00:00Z`) },
     ...(filters.positionId && { positionId: filters.positionId }),
   };
-  if (filters.unitId) {
-    const units = await prisma.unit.findMany({
-      where: { deletedAt: null },
-      select: { id: true, parentId: true },
-    });
-    where.unitId = { in: [...expandUnits([filters.unitId], units)] };
-  }
+  if (filters.unitId) where.unitId = await unitsUnder(prisma, filters.unitId);
   const rows = await prisma.appointment.findMany({
     where,
     select: { endDate: true, status: true },
@@ -233,8 +236,13 @@ export async function overview(
   const reappointed = await prisma.case.count({
     where: {
       deletedAt: null,
+      type: 'REAPPOINT',
       status: 'COMPLETED',
-      appointment: { person: { AND: [viewableWhere(actor)] } },
+      appointment: {
+        person: { AND: [viewableWhere(actor)] },
+        ...(filters.positionId && { positionId: filters.positionId }),
+        ...(filters.unitId && { unitId: await unitsUnder(prisma, filters.unitId) }),
+      },
       steps: { some: { stepNo: 8, doneAt: { gte: new Date(`${year}-01-01T00:00:00Z`) } } },
     },
   });

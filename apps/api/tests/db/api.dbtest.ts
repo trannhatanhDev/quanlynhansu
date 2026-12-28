@@ -1775,6 +1775,11 @@ describe('bước 6–8: quyết định tạo lần bổ nhiệm mới', () => 
   });
 
   it('hoàn thành bước 8: kết thúc lần cũ, tạo lần mới theo ngày quyết định, đóng quy trình', async () => {
+    // Trạng thái chuyên viên tự nhập: phải trở lại khi mở lại bước 8.
+    await prisma.appointment.update({
+      where: { id: appointmentId },
+      data: { statusDetail: 'OTHER', statusText: 'Chờ sắp xếp' },
+    });
     await specialist
       .post(url(8, 'complete'))
       .send({ confirm: true, note: 'bỏ qua cảnh báo khi thử', appointConfirm: true })
@@ -1813,7 +1818,12 @@ describe('bước 6–8: quyết định tạo lần bổ nhiệm mới', () => 
     await admin.post(url(8, 'reopen')).send({ reason: 'Nhập nhầm số quyết định' }).expect(204);
     const list = await appointments();
     expect(list).toHaveLength(1);
-    expect(list[0]).toMatchObject({ id: appointmentId, status: 'ACTIVE' });
+    expect(list[0]).toMatchObject({
+      id: appointmentId,
+      status: 'ACTIVE',
+      statusDetail: 'OTHER',
+      statusText: 'Chờ sắp xếp',
+    });
     const history = await prisma.positionHistory.findMany({ where: { personId, deletedAt: null } });
     expect(history).toHaveLength(1);
     expect(history[0]!.toDate).toBeNull();
@@ -2160,6 +2170,28 @@ describe('dashboard, cảnh báo, thông báo, timeline', () => {
     await manager.delete(`/api/files/${list[0].id}`).expect(403);
     await specialist.delete(`/api/files/${list[0].id}`).expect(204);
     expect((await manager.get(url).expect(200)).body).toHaveLength(0);
+  });
+
+  it('đang bổ nhiệm lại: danh sách khớp thẻ số liệu kể cả hồ sơ chưa đến mốc cảnh báo', async () => {
+    await specialist
+      .post(`/api/reappointments/appointments/${people.D!.appointmentId}/open`)
+      .send({ note: 'mở sớm' })
+      .expect(201);
+    const query = `unitId=${ids.office}`;
+    const { cards } = (await specialist.get(`/api/dashboard/overview?${query}`).expect(200)).body;
+    const names = (await alerts(specialist, `${query}&inProgress=1`)).map((r) => r.fullName);
+    expect(names).toEqual(['Cảnh Báo B', 'Cảnh Báo D']);
+    expect(cards.inProgress).toBe(names.length);
+    // Danh sách cảnh báo thường (dùng cho thông báo, email) không đổi.
+    expect((await alerts(specialist)).some((r) => r.fullName === 'Cảnh Báo D')).toBe(false);
+  });
+
+  it('đã bổ nhiệm lại trong năm: theo bộ lọc đơn vị, chức vụ', async () => {
+    const count = async (query: string) =>
+      (await admin.get(`/api/dashboard/overview?${query}`).expect(200)).body.cards
+        .reappointedThisYear as number;
+    expect(await count(`unitId=${ids.faculty}&positionId=${ids.position}`)).toBeGreaterThan(0);
+    expect(await count(`unitId=${ids.office}`)).toBe(0);
   });
 });
 
@@ -2756,6 +2788,10 @@ describe('bổ nhiệm mới', () => {
     const caseId = detail.current.id as number;
     expect(detail.current.steps[6].warnings.join(' ')).toContain('1, 2, 3, 4, 5, 6.');
 
+    await prisma.appointment.update({
+      where: { id: oldId },
+      data: { statusDetail: 'OTHER', statusText: 'Chờ sắp xếp' },
+    });
     const decision = {
       number: 'QĐ-9',
       symbol: 'QĐ-ĐHĐN',
@@ -2773,6 +2809,10 @@ describe('bổ nhiệm mới', () => {
     const byId = (id: number) => after.find((a: { id: number }) => a.id === id);
     expect(byId(draftId)).toMatchObject({ status: 'ACTIVE', startDate: '2026-06-01' });
     expect(byId(oldId)).toMatchObject({ status: 'ENDED', endDate: '2026-06-01' });
+    // Bổ nhiệm mới không được tính vào số đã bổ nhiệm lại trong năm.
+    const cards = async (query: string) =>
+      (await specialist.get(`/api/dashboard/overview?${query}`).expect(200)).body.cards;
+    expect((await cards(`positionId=${position.id}`)).reappointedThisYear).toBe(0);
 
     // Chỉ quản trị viên mở lại bước quyết định; dữ liệu trở về như trước.
     const reopen = `/api/reappointments/cases/${caseId}/steps/8/reopen`;
@@ -2782,7 +2822,13 @@ describe('bổ nhiệm mới', () => {
     expect(detail.caseType).toBe('NEW');
     const reverted = (await specialist.get(`/api/persons/${personId}`)).body.appointments;
     expect(reverted).toHaveLength(1);
-    expect(reverted[0]).toMatchObject({ id: oldId, status: 'ACTIVE', endDate: '2027-01-10' });
+    expect(reverted[0]).toMatchObject({
+      id: oldId,
+      status: 'ACTIVE',
+      endDate: '2027-01-10',
+      statusDetail: 'OTHER',
+      statusText: 'Chờ sắp xếp',
+    });
 
     // Hoàn thành lại mà không kết thúc chức vụ cũ: chức vụ cũ thành kiêm nhiệm.
     await specialist

@@ -5,7 +5,8 @@ import {
   type AlertSettings,
 } from '@qlns/shared';
 import ExcelJS from 'exceljs';
-import { Router } from 'express';
+import { Router, type Request } from 'express';
+import type { PrismaClient } from '../../generated/prisma/client.js';
 import { audit } from '../../lib/audit.js';
 import { actorOf, idParam, type AppContext } from '../../lib/context.js';
 import { requirePermission } from '../../middleware/auth.js';
@@ -72,6 +73,10 @@ export function alertSettingsRoutes({ prisma }: AppContext): Router {
   return router;
 }
 
+/** Dùng chung cho danh sách và file Excel để hai nơi luôn khớp nhau. */
+const alertsFor = (prisma: PrismaClient, req: Request) =>
+  alertRows(prisma, actorOf(req), parseFilters(req.query), undefined, req.query.inProgress === '1');
+
 export function dashboardRoutes({ prisma }: AppContext): Router {
   const router = Router();
   const view = requirePermission('dashboard:view');
@@ -81,12 +86,12 @@ export function dashboardRoutes({ prisma }: AppContext): Router {
   });
 
   router.get('/alerts', view, async (req, res) => {
-    res.json(await alertRows(prisma, actorOf(req), parseFilters(req.query)));
+    res.json(await alertsFor(prisma, req));
   });
 
   router.get('/alerts/export', view, requirePermission('file:export'), async (req, res) => {
     const actor = actorOf(req);
-    const rows = await alertRows(prisma, actor, parseFilters(req.query));
+    const rows = await alertsFor(prisma, req);
     const workbook = new ExcelJS.Workbook();
     const sheet = workbook.addWorksheet('Cảnh báo hết nhiệm kỳ');
     sheet.addRow([

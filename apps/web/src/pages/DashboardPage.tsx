@@ -112,17 +112,18 @@ function AlertsTable({
   filters: { unitId?: number; positionId?: number; year?: number };
   cardFilter: CardFilter;
 }) {
+  // Hồ sơ đang bổ nhiệm lại có thể chưa đến mốc cảnh báo nên phải hỏi riêng máy chủ.
+  const search = `${query(filters)}${cardFilter === 'inProgress' ? '&inProgress=1' : ''}`;
   const alerts = useQuery({
-    queryKey: ['dashboard', 'alerts', filters],
-    queryFn: () => api.get<AlertRow[]>(`/dashboard/alerts?${query(filters)}`),
+    queryKey: ['dashboard', 'alerts', search],
+    queryFn: () => api.get<AlertRow[]>(`/dashboard/alerts?${search}`),
   });
   const exportExcel = useSave(() =>
-    api.download(`/dashboard/alerts/export?${query(filters)}`, 'canh-bao-het-nhiem-ky.xlsx'),
+    api.download(`/dashboard/alerts/export?${search}`, 'canh-bao-het-nhiem-ky.xlsx'),
   );
   const rows = (alerts.data ?? []).filter((r) => {
     if (cardFilter === 'expiring') return r.level && r.level !== 'OVERDUE';
     if (cardFilter === 'overdue') return r.level === 'OVERDUE';
-    if (cardFilter === 'inProgress') return r.caseStatus === 'IN_PROGRESS';
     if (cardFilter === 'retirement') return r.flags.includes('RETIREMENT_CLOSE');
     return true;
   });

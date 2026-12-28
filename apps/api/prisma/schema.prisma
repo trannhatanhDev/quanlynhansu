@@ -477,7 +477,7 @@ model Case {
   newTermYears  Int?       @map("new_term_years")
   newEndDate    DateTime?  @map("new_end_date") @db.Date
   newTermLabel  String?    @map("new_term_label") @db.VarChar(32)
-  /// Bổ nhiệm mới: tình trạng các lần bổ nhiệm bị thay đổi khi ra quyết định, để mở lại được.
+  /// Tình trạng các lần bổ nhiệm trước khi ra quyết định thay đổi, để mở lại được.
   replacedAppointments Json? @map("replaced_appointments")
   /// Lần bổ nhiệm tạo ra khi hoàn thành bước 8.
   resultAppointmentId Int? @map("result_appointment_id")

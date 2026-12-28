@@ -19,7 +19,7 @@ import {
   type StepResult,
   type SuspensionInput,
 } from '@qlns/shared';
-import type { Prisma, PrismaClient } from '../../generated/prisma/client.js';
+import type { Appointment, Prisma, PrismaClient } from '../../generated/prisma/client.js';
 import { AppError } from '../../lib/app-error.js';
 import { audit } from '../../lib/audit.js';
 import { inScope, type Actor } from '../../lib/context.js';
@@ -852,6 +852,7 @@ async function appointFromDecision(
   if (toIso(row.newEndDate) <= output.date) {
     throw new AppError(409, 'INVALID_TERM', 'Ngày hết nhiệm kỳ mới phải sau ngày quyết định.');
   }
+  await saveReplaced(tx, row.id, [old]);
   return addAppointment(tx, old.personId, {
     positionId: old.positionId,
     unitId: old.unitId,
@@ -873,6 +874,25 @@ interface Replaced {
   status: 'ACTIVE' | 'ENDED';
   endDate: string;
   concurrent: boolean;
+  /** Bản ghi lưu trước khi có hai trường này thì không khôi phục trạng thái chọn tay. */
+  statusDetail?: Appointment['statusDetail'];
+  statusText?: string | null;
+}
+
+/** Lưu tình trạng các lần bổ nhiệm sắp bị thay đổi để mở lại bước Quyết định khôi phục được. */
+async function saveReplaced(tx: Db, caseId: number, appointments: Appointment[]) {
+  const replaced: Replaced[] = appointments.map((a) => ({
+    id: a.id,
+    status: a.status as Replaced['status'],
+    endDate: toIso(a.endDate),
+    concurrent: a.concurrent,
+    statusDetail: a.statusDetail,
+    statusText: a.statusText,
+  }));
+  await tx.case.update({
+    where: { id: caseId },
+    data: { replacedAppointments: replaced as unknown as Prisma.InputJsonValue },
+  });
 }
 
 /**
@@ -898,12 +918,7 @@ async function appointNew(
   if (duplicate) {
     throw new AppError(409, 'DUPLICATE', 'Người này đang giữ đúng chức vụ, đơn vị này.');
   }
-  const replaced: Replaced[] = held.map((h) => ({
-    id: h.id,
-    status: h.status as 'ACTIVE',
-    endDate: toIso(h.endDate),
-    concurrent: h.concurrent,
-  }));
+  await saveReplaced(tx, row.id, held);
   for (const h of held) {
     const ending = endIds.includes(h.id);
     if (ending && decision.date <= toIso(h.startDate)) {
@@ -945,10 +960,6 @@ async function appointNew(
     where: { sourceAppointmentId: draft.id },
     data: { deletedAt: null },
   });
-  await tx.case.update({
-    where: { id: row.id },
-    data: { replacedAppointments: replaced as unknown as Prisma.InputJsonValue },
-  });
 }
 
 async function revertNew(tx: Db, row: Awaited<ReturnType<typeof loadCase>>['row']) {
@@ -963,7 +974,13 @@ async function revertNew(tx: Db, row: Awaited<ReturnType<typeof loadCase>>['row'
   for (const h of (row.replacedAppointments ?? []) as unknown as Replaced[]) {
     await tx.appointment.update({
       where: { id: h.id },
-      data: { status: h.status, endDate: toDate(h.endDate), concurrent: h.concurrent },
+      data: {
+        status: h.status,
+        endDate: toDate(h.endDate),
+        concurrent: h.concurrent,
+        statusDetail: h.statusDetail,
+        statusText: h.statusText,
+      },
     });
     await syncHistory(tx, h.id);
   }
@@ -984,7 +1001,12 @@ async function revertDecision(tx: Db, row: Awaited<ReturnType<typeof loadCase>>[
       data: { deletedAt: now },
     });
   }
-  await tx.appointment.update({ where: { id: row.appointmentId }, data: { status: 'ACTIVE' } });
+  const replaced = (row.replacedAppointments ?? []) as unknown as Replaced[];
+  const old = replaced.find((r) => r.id === row.appointmentId);
+  await tx.appointment.update({
+    where: { id: row.appointmentId },
+    data: { status: 'ACTIVE', statusDetail: old?.statusDetail, statusText: old?.statusText },
+  });
   await syncHistory(tx, row.appointmentId);
   await tx.case.update({
     where: { id: row.id },
