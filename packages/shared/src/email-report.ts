@@ -13,10 +13,32 @@ export interface EmailReportData {
     inProgress: number;
     reappointedThisYear: number;
     retirementClose: number;
+    /** Thư gửi trước khi có số liệu bổ nhiệm mới thì không có hai mục này. */
+    newInProgress?: number;
+    newThisYear?: number;
   };
   /** Số hồ sơ đang xử lý theo bước 1–8. */
   steps: { label: string; count: number }[];
   alerts: AlertRow[];
+  /** Số hồ sơ bổ nhiệm mới đang xử lý theo bước 1–7. */
+  newSteps?: { label: string; count: number }[];
+  /** Bước hoàn thành trong RECENT_STEP_DAYS ngày qua, mới nhất trước. */
+  recentSteps?: RecentStep[];
+}
+
+/** Số ngày của mục "Bước vừa hoàn thành" trong thư. */
+export const RECENT_STEP_DAYS = 7;
+
+export interface RecentStep {
+  caseType: 'REAPPOINT' | 'NEW';
+  fullName: string;
+  positionName: string;
+  unitName: string;
+  /** Ví dụ "Bước 3: Xin chủ trương ĐHĐN". */
+  step: string;
+  doneBy: string;
+  /** ISO, thời điểm tick Hoàn thành. */
+  doneAt: string;
 }
 
 export interface EmailRecipient {

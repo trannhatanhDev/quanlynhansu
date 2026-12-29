@@ -11,6 +11,7 @@ import { createServer, type Server } from 'node:http';
 import { createApp } from '../../src/app.js';
 import { signJwt, verifyJwt } from '../../src/modules/documents/editor.js';
 import type { MailMessage } from '../../src/mailer/mailer.js';
+import { buildReportExcel, renderReportHtml } from '../../src/mailer/report.js';
 import { enqueueAutoReports, processQueue } from '../../src/mailer/queue.js';
 import { toDate, todayIso } from '../../src/lib/date.js';
 import { createPrismaClient } from '../../src/lib/prisma.js';
@@ -2145,7 +2146,7 @@ describe('dashboard, cảnh báo, thông báo, timeline', () => {
     await workbook.xlsx.load(res.body as ExcelJS.Buffer);
     const sheet = workbook.getWorksheet('Cảnh báo hết nhiệm kỳ')!;
     expect(sheet.rowCount).toBe(4);
-    expect(sheet.getRow(2).getCell(7).value).toBe('Quá hạn');
+    expect(sheet.getRow(2).getCell(7).value).toBe('Tiếp tục thực hiện nhiệm vụ');
   });
 
   it('job cảnh báo: thông báo đúng người, không tạo trùng, chỉ đọc của mình', async () => {
@@ -2157,7 +2158,7 @@ describe('dashboard, cảnh báo, thông báo, timeline', () => {
 
     const mine = (await specialist.get('/api/notifications').expect(200)).body;
     const titles = mine.items.map((n: { title: string }) => n.title);
-    expect(titles).toContain('Quá hạn: Cảnh Báo C');
+    expect(titles).toContain('Tiếp tục thực hiện nhiệm vụ: Cảnh Báo C');
     expect(titles).toContain('Trễ hạn thông báo: Cảnh Báo B');
     expect(titles.some((t: string) => t.includes('Cảnh Báo E'))).toBe(false);
     const theirs = (await outsider.get('/api/notifications').expect(200)).body;
@@ -2917,6 +2918,24 @@ describe('email cảnh báo thời hạn bổ nhiệm', () => {
       'quanly@example.test',
     );
     expect(res.body.data.alerts.length).toBeGreaterThan(0);
+    // Bước vừa hoàn thành: ghi ai tick, chỉ trong 7 ngày và trong phạm vi đơn vị.
+    const { recentSteps, cards, newSteps } = res.body.data;
+    expect(recentSteps.length).toBeGreaterThan(0);
+    expect(recentSteps[0]).toMatchObject({ step: expect.stringMatching(/^Bước \d: ./) });
+    expect(recentSteps[0].doneBy).toBeTruthy();
+    expect(cards.newInProgress).toBe(0);
+    expect(newSteps).toHaveLength(7);
+    const step = await prisma.caseStep.findFirstOrThrow({
+      where: { status: 'COMPLETED', case: { deletedAt: null } },
+      orderBy: [{ doneAt: 'desc' }, { id: 'desc' }],
+    });
+    await prisma.caseStep.update({
+      where: { id: step.id },
+      data: { doneAt: new Date(Date.now() - 8 * 86_400_000) },
+    });
+    const later = await specialist.get('/api/email-reports/preview').expect(200);
+    expect(later.body.data.recentSteps).toHaveLength(recentSteps.length - 1);
+    await prisma.caseStep.update({ where: { id: step.id }, data: { doneAt: step.doneAt } });
     await manager.get('/api/email-reports/preview').expect(403);
     await manager
       .post('/api/email-reports')
@@ -2954,10 +2973,24 @@ describe('email cảnh báo thời hạn bổ nhiệm', () => {
     expect(message.subject).toContain('Cảnh báo thời hạn bổ nhiệm');
     expect(message.html).toContain('Nhờ anh chị xem giúp');
     expect(message.html).toContain('Sắp Hết Nhiệm Kỳ');
+    expect(message.html).toContain('Bước hoàn thành trong 7 ngày qua');
+    expect(message.html).toContain('Đang bổ nhiệm mới');
+    expect(message.html).not.toMatch(/quá hạn/i);
     expect(message.attachments?.[0]?.filename).toMatch(/\.xlsx$/);
     const book = new ExcelJS.Workbook();
     await book.xlsx.load(message.attachments![0]!.content as never);
     expect(book.getWorksheet('Cảnh báo')!.rowCount).toBeGreaterThan(1);
+    expect(book.getWorksheet('Bước vừa hoàn thành')!.rowCount).toBeGreaterThan(1);
+    // Thư lưu trước khi có các mục mới vẫn dựng lại được.
+    const legacy = structuredClone(preview.data);
+    delete legacy.recentSteps;
+    delete legacy.newSteps;
+    delete legacy.cards.newInProgress;
+    delete legacy.cards.newThisYear;
+    const { html } = renderReportHtml(legacy, { senderName: 'x' });
+    expect(html).not.toContain('undefined');
+    expect(html).not.toContain('Bước hoàn thành trong');
+    expect((await buildReportExcel(legacy)).length).toBeGreaterThan(0);
   });
 
   it('lỗi gửi: hẹn thử lại rồi gửi được; quá số lần thì thất bại', async () => {

@@ -1,5 +1,6 @@
 import {
   EMAIL_STATUS_LABELS,
+  RECENT_STEP_DAYS,
   formatVietnameseDate,
   type EmailLogItem,
   type EmailReportPreview,
@@ -34,6 +35,7 @@ function SendModal({ onClose }: { onClose: () => void }) {
     },
   );
   const recipients = data?.recipients ?? [];
+  const recentSteps = data?.data.recentSteps ?? [];
   const chosen = selected ?? recipients.map((r) => r.id);
   return (
     <Modal
@@ -104,10 +106,23 @@ function SendModal({ onClose }: { onClose: () => void }) {
             </div>
             <div>
               Đang giữ chức vụ <b>{data.data.cards.total}</b> · Sắp hết nhiệm kỳ{' '}
-              <b>{data.data.cards.expiring}</b> · Quá hạn <b>{data.data.cards.overdue}</b> · Đang
-              làm quy trình <b>{data.data.cards.inProgress}</b>
+              <b>{data.data.cards.expiring}</b> · Tiếp tục thực hiện nhiệm vụ{' '}
+              <b>{data.data.cards.overdue}</b> · Đang bổ nhiệm lại{' '}
+              <b>{data.data.cards.inProgress}</b> · Đang bổ nhiệm mới{' '}
+              <b>{data.data.cards.newInProgress ?? 0}</b>
             </div>
-            <div className="muted">
+            <div style={{ marginTop: 8 }}>
+              Bước hoàn thành trong {RECENT_STEP_DAYS} ngày qua: <b>{recentSteps.length}</b>
+            </div>
+            {recentSteps.slice(0, 5).map((s) => (
+              <div key={`${s.doneAt}${s.fullName}${s.step}`} className="muted">
+                {dateTime(s.doneAt)}: {s.fullName}, {s.step} ({s.doneBy})
+              </div>
+            ))}
+            {recentSteps.length > 5 && (
+              <div className="muted">… và {recentSteps.length - 5} bước khác</div>
+            )}
+            <div style={{ marginTop: 8 }}>
               Bảng {data.data.alerts.length} hồ sơ cần cảnh báo trong thư; Excel chi tiết đính kèm.
               Không kèm file minh chứng hay dữ liệu quy hoạch.
             </div>

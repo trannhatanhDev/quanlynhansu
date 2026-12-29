@@ -129,7 +129,7 @@ Tham chiếu Nghị định 259/2026/NĐ-CP, Điều 34–40 (viên chức quả
 
 **B. Cảnh báo hết hạn nhiệm kỳ**
 - Cảnh báo sớm **ít nhất 90 ngày** trước ngày hết nhiệm kỳ. Mặc định 3 mức: 180 ngày (chuẩn bị), 120 ngày (sắp đến hạn thông báo), 90 ngày (khẩn). Cấu hình được, mức khẩn không nhỏ hơn 90.
-- Quá mốc 90 ngày mà chưa phát hành `CV01`: gắn cờ "Trễ hạn thông báo". Quá ngày hết nhiệm kỳ chưa có quyết định: "Quá hạn".
+- Quá mốc 90 ngày mà chưa phát hành `CV01`: gắn cờ "Trễ hạn thông báo". Quá ngày hết nhiệm kỳ chưa có quyết định: mức "Tiếp tục thực hiện nhiệm vụ" (giao diện, thông báo, email không dùng chữ "Quá hạn").
 - Bảng cảnh báo: họ tên, chức vụ, đơn vị, ngày hết nhiệm kỳ, số ngày còn lại, bước hiện tại, màu mức cảnh báo; có nút mở quy trình bổ nhiệm lại.
 - Job chạy hằng ngày, hiển thị thông báo trong app. Email: gửi thủ công bằng nút (mục 4.6), và có thể bật **gửi tự động** (Quản trị → Cấu hình → Email cảnh báo): mỗi Lãnh đạo một thư riêng trong phạm vi mình phụ trách, chỉ khi có hồ sơ cần cảnh báo, tối đa một thư mỗi ngày, hằng ngày hoặc mỗi thứ Hai, gửi sau 7 giờ sáng.
 
@@ -155,11 +155,11 @@ Mọi mục lọc được theo đơn vị, chức vụ, năm/nhiệm kỳ; bấ
 - Người nhận: Lãnh đạo đang hoạt động, phụ trách đơn vị trong phạm vi báo cáo; lấy từ tài khoản, không nhập địa chỉ tự do.
 - Mỗi Lãnh đạo một thư riêng, chỉ có số liệu các đơn vị vừa thuộc phạm vi người gửi vừa do người đó phụ trách. Lịch sử gửi chỉ hiện thư mình gửi, gửi cho mình hoặc cho người có phạm vi nằm trong phạm vi của mình (ADMIN xem tất cả).
 - Dữ liệu lấy **tại thời điểm bấm gửi**; ghi rõ ngày giờ chốt số liệu.
-- Nội dung: số liệu tổng quan; hồ sơ quá hạn, trễ thông báo, sắp hết nhiệm kỳ (180/120/90 ngày); tiến độ từng hồ sơ bổ nhiệm lại theo bước; các bước vừa hoàn thành, ai tick; link vào app.
+- Nội dung: số liệu tổng quan; hồ sơ quá hạn, trễ thông báo, sắp hết nhiệm kỳ (180/120/90 ngày); tiến độ hồ sơ bổ nhiệm lại, bổ nhiệm mới theo bước; các bước hoàn thành trong 7 ngày qua, ai tick; link vào app.
 - Đính kèm Excel chi tiết. Không kèm file minh chứng, phiếu chi tiết và dữ liệu quy hoạch.
 - Gửi qua hàng đợi, thử lại khi lỗi; hiển thị trạng thái đã gửi/thất bại. "Đã gửi" nghĩa là máy chủ thư đã nhận.
 - Chặn bấm đúp và gửi lặp trong 5 phút (cấu hình được). Lưu lịch sử: người gửi, người nhận, thời điểm, bản chụp số liệu, kết quả.
-- Triển khai: SMTP (`SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD`, `MAIL_FROM`, `APP_URL` trong `.env`; bỏ trống `SMTP_HOST` thì nút gửi báo "chưa cấu hình"). Hàng đợi quét mỗi phút, thử tối đa 3 lần (chờ 2 rồi 10 phút). Nút "Lịch sử gửi email" ở Dashboard; nút "Gửi thử cho tôi" ở Quản trị → Cấu hình. Nội dung gồm số liệu tổng quan, tiến độ theo bước và bảng hồ sơ cần cảnh báo (chưa có mục "bước vừa hoàn thành, ai tick").
+- Triển khai: SMTP (`SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD`, `MAIL_FROM`, `APP_URL` trong `.env`; bỏ trống `SMTP_HOST` thì nút gửi báo "chưa cấu hình"). Hàng đợi quét mỗi phút, thử tối đa 3 lần (chờ 2 rồi 10 phút). Nút "Lịch sử gửi email" ở Dashboard; nút "Gửi thử cho tôi" ở Quản trị → Cấu hình. Nội dung gồm số liệu tổng quan, tiến độ theo bước, bước hoàn thành trong 7 ngày qua (thân thư tối đa 30 dòng, đủ trong Excel) và bảng hồ sơ cần cảnh báo.
 - Soạn thảo Word ngay trên web: nút "Soạn thảo" ở bảng văn bản mở file .docx trong khung ONLYOFFICE Document Server (container `onlyoffice`, chỉ truy cập qua nginx của web ở `/onlyoffice/`). `POST /api/documents/:id/edit-session` (cần quyền sửa hồ sơ, bước chưa khóa) trả cấu hình ký JWT; Document Server lấy file và gửi bản đã sửa về `/editor/files/:id/{contents,callback}` bằng mã truy cập ngắn hạn (8 giờ, gắn một văn bản, một người dùng) và callback ký JWT bằng `ONLYOFFICE_JWT_SECRET` (đặt trong `.env`, bỏ trống thì tắt tính năng). Nút Lưu gọi `POST /api/documents/:id/force-save` (lệnh forcesave, chờ callback status 6); đóng trình soạn thảo thì Document Server gửi status 2. Trước khi lưu, giao diện chờ trình soạn thảo gửi hết chữ vừa gõ; bấm Đóng thì tự lưu phần còn lại. Mỗi lần lưu ghi đè file, xoá PDF/A cũ (nội dung không đổi thì giữ nguyên); "Lưu và xuất PDF/A" lưu rồi chuyển lại PDF/A bằng LibreOffice. Ghi nhật ký mở, sửa. Khóa phiên đang mở lưu ở `documents.editor_key`, khởi động lại API không làm mất bản đang sửa. Mỗi lần ghi đều kiểm tra lại quyền và bước chưa khóa (bị từ chối thì ghi nhật ký `edit_rejected`); trước khi hoàn thành bước, hệ thống tự lưu các văn bản của bước còn đang mở. Khoảng 1–2 GB RAM (đo thực tế ~0,9–1 GB). Mã: `modules/documents/editor.ts`, `pages/persons/DocumentEditor.tsx`.
 - Email gửi qua lớp `mailer` có thể thay thế: SMTP (`nodemailer`) hoặc Microsoft Graph. Cấu hình và secrets trong `.env`; có nút gửi thử cho ADMIN. Môi trường phát triển dùng máy chủ thư giả (Mailpit).
 
@@ -194,7 +194,7 @@ Mọi mục lọc được theo đơn vị, chức vụ, năm/nhiệm kỳ; bấ
 Không xóa cứng; dùng `deleted_at`.
 
 ## 6. Sinh văn bản từ mẫu Word, Excel
-- Trang **Quản trị → Mẫu văn bản**: mỗi mã mẫu (`CV01`, `TT02`, `TT03`, `KH04`, `BB05_*`, `TH05`, `TT06`, `TT07`, `QD08`) một dòng, có nút **Import**, Tải về, Xem trường, Lịch sử phiên bản. Cần quyền quản lý mẫu (mặc định chỉ ADMIN) để import.
+- Trang **Quản trị → Mẫu văn bản**: mỗi mã mẫu (`CV01`, `TT02`, `TT03`, `KH04`, `BB05_*`, `TH05`, `TT06`, `TT07`, `QD08`) một dòng, có nút **Nhập mẫu**, Tải về, Xem trường, Lịch sử phiên bản. Cần quyền quản lý mẫu (mặc định chỉ ADMIN) để import.
 - **Tự bổ sung mẫu mới** (không cần sửa code): nút "Thêm mẫu" nhập mã (không trùng), tên, loại văn bản, bước áp dụng (1–8 hoặc "dùng chung"), file `.docx`/`.xlsx`. Danh sách mã ở trên chỉ là dữ liệu khởi tạo, không hard-code.
   - Một bước có thể có nhiều mẫu; tab quy trình liệt kê mọi mẫu đang dùng của bước đó để chọn tạo.
   - Placeholder ngoài từ điển: người import đặt nhãn, kiểu (chữ, ngày, số), bắt buộc hay không; khi tạo văn bản, form hiện ô để nhập tay. Báo cho người import biết để phát hiện lỗi gõ sai tên trường.
@@ -281,7 +281,7 @@ Làm từng giai đoạn; xong thì chạy test, tóm tắt và **dừng chờ x
 - [x] P5: bước 6–8, cập nhật lịch sử bổ nhiệm.
 - [x] P6: quy tắc thời hạn, cảnh báo, dashboard tổng quan, timeline.
 - [x] P6b: quản lý quy hoạch theo nhiệm kỳ.
-- [x] P6c: email báo cáo cho Lãnh đạo, lịch sử gửi. Còn lại: mục "bước vừa hoàn thành, ai tick"; gửi qua Microsoft Graph.
+- [x] P6c: email báo cáo cho Lãnh đạo, lịch sử gửi. Còn lại: gửi qua Microsoft Graph (chỉ khi không dùng được SMTP).
 - [x] P7: audit log, backup, hướng dẫn triển khai.
 - [x] P8: quy trình bổ nhiệm mới 7 bước (mục 4.2a). Còn lại: mẫu văn bản riêng (người dùng tự nhập ở Quản trị).
 

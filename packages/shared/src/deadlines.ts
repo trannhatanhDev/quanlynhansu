@@ -6,7 +6,8 @@ export const ALERT_LEVEL_LABELS = {
   PREPARE: 'Chuẩn bị',
   NOTIFY: 'Sắp đến hạn thông báo',
   URGENT: 'Khẩn',
-  OVERDUE: 'Quá hạn',
+  // Quá ngày hết nhiệm kỳ mà chưa có quyết định mới (mục 4.1).
+  OVERDUE: 'Tiếp tục thực hiện nhiệm vụ',
 } as const;
 export type AlertLevel = keyof typeof ALERT_LEVEL_LABELS;
 
