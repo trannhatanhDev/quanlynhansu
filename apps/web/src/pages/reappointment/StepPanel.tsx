@@ -36,12 +36,14 @@ import {
   Tooltip,
   Typography,
   Upload,
+  type FormInstance,
 } from 'antd';
-import { useRef, useState } from 'react';
+import { useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react';
 import { FileViewer, canView } from '../../components/FileViewer';
 import { api } from '../../api/client';
 import { useCan, useMe, useSave } from '../../api/hooks';
 import { DateField } from '../../components/fields';
+import { useUnsaved } from '../../components/unsaved';
 import { Icon } from '../../layout/icons';
 import { CreateDocumentModal, DocumentTable } from '../persons/DocumentsPanel';
 import { HoldingPicker } from './HoldingPicker';
@@ -53,12 +55,15 @@ import { DataTable } from '../../components/DataTable';
 function Section({
   n,
   done,
+  skipped,
   last,
   children,
 }: {
   n: number;
-  /** Đã thực hiện: hiện dấu tick xanh thay cho số. */
+  /** Người xử lý đã tick Hoàn thành: hiện dấu tick xanh thay cho số. */
   done?: boolean;
+  /** Đã chọn Bỏ qua: số trên nền xám. */
+  skipped?: boolean;
   last?: boolean;
   children: React.ReactNode;
 }) {
@@ -70,7 +75,7 @@ function Section({
             width: 28,
             height: 28,
             borderRadius: '50%',
-            background: done ? '#17a679' : '#316aff',
+            background: done ? '#17a679' : skipped ? '#6b7489' : '#316aff',
             color: '#fff',
             fontWeight: 600,
             display: 'flex',
@@ -134,11 +139,14 @@ function PartToggle({
   base,
   step,
   part,
+  hasData,
   disabled,
 }: {
   base: string;
   step: CaseStepDto;
   part: StepPartCode;
+  /** Đã nhập hoặc tải lên nhưng chưa tick thì nhắc, không coi là xong. */
+  hasData: boolean;
   disabled: boolean;
 }) {
   const current = step.parts[part];
@@ -150,6 +158,7 @@ function PartToggle({
   );
   return (
     <Flex gap={12} align="center" wrap>
+      {!current && hasData && <Tag color="blue">Đã có dữ liệu</Tag>}
       {current && (
         <Tooltip
           title={`${current.by ?? ''} lúc ${new Date(current.at).toLocaleString('vi-VN')}${
@@ -189,17 +198,28 @@ function PartToggle({
 
 const INVALIDATE = ['reappointment', 'reappointments', 'documents', 'new-cases'];
 
+/** Chạy việc tiếp theo ngay, hoặc hỏi trước nếu bước còn dữ liệu chưa lưu. */
+export type StepGuard = (proceed: () => void) => void;
+
+type FormValues = Record<string, unknown>;
+
+/** So giá trị các ô với bản đã lưu; ô trống, null và chưa nhập là như nhau. */
+const differs = (values: FormValues, saved: object) =>
+  Object.entries(values).some(([k, v]) => (v ?? '') !== ((saved as FormValues)[k] ?? ''));
+
 export function StepPanel({
   detail,
   caseData,
   step,
   readOnly,
+  guardRef,
   onNavigate,
 }: {
   detail: ReappointmentDetail;
   caseData: CaseDto;
   step: CaseStepDto;
   readOnly: boolean;
+  guardRef?: Ref<StepGuard>;
   /** Chuyển sang xem bước khác; không truyền thì không hiện thanh chuyển bước. */
   onNavigate?: (stepNo: number) => void;
 }) {
@@ -251,10 +271,16 @@ export function StepPanel({
       setInputKey((k) => k + 1);
     },
   });
+  const outputForm = useRef<FormInstance>(null);
+  const termForm = useRef<FormInstance>(null);
   const issue = useSave((values: object) => api.put(`${base}/output`, values), {
     success: 'Đã ghi nhận phát hành.',
     invalidate: INVALIDATE,
   });
+  const saveTerm = useSave(
+    (values: object) => api.put(`/reappointments/cases/${caseData.id}/new-term`, values),
+    { success: 'Đã lưu nhiệm kỳ mới.', invalidate: INVALIDATE },
+  );
   const upload = useSave(
     (files: File[]) => {
       const body = new FormData();
@@ -339,6 +365,62 @@ export function StepPanel({
     ? ''
     : `${ready ? 'Tick Hoàn thành bước này, sang ' : ''}Bước ${shownNo + 1}: ${REAPPOINT_STEPS[step.stepNo]!.name}`;
 
+  // Ký hiệu và kết quả điền sẵn không tính là đã nhập.
+  const inputFilled = (values: FormValues) =>
+    Object.entries(values).some(
+      ([k, v]) =>
+        v !== undefined &&
+        v !== null &&
+        v !== '' &&
+        !(k === 'symbol' && v === defaultSymbol) &&
+        !(k === 'result' && v === 'AGREE'),
+    );
+  const outputInitial = definition.defaultOutputSymbol
+    ? { ...step.output, symbol: step.output.symbol || definition.defaultOutputSymbol }
+    : step.output;
+  const termInitial = caseData.newTerm ?? { termYears: 5 };
+
+  const inputDirty = () => {
+    if (!editable || !definition.input) return false;
+    const values = inputForm.getFieldsValue() as FormValues;
+    return inputFilled(values) && differs(values, step.input);
+  };
+  const dirty = (form: FormInstance | null, saved: object) =>
+    editable && !!form && differs(form.getFieldsValue() as FormValues, saved);
+  const outputDirty = () => dirty(outputForm.current, outputInitial);
+  const termDirty = () => dirty(termForm.current, termInitial);
+
+  const guard = useUnsaved({
+    pending: () => [
+      ...(inputDirty() ? [`Bước ${shownNo}: văn bản đầu vào`] : []),
+      ...(outputDirty()
+        ? [
+            `Bước ${shownNo}: số, ngày văn bản ban hành${
+              step.output.date ? '' : ' (lưu sẽ đánh dấu đã phát hành)'
+            }`,
+          ]
+        : []),
+      ...(termDirty() ? [`Bước ${shownNo}: nhiệm kỳ mới`] : []),
+    ],
+    save: async () => {
+      // Kiểm tra mọi ô trước để không lưu dở dang một phần.
+      const input = inputDirty() ? ((await inputForm.validateFields()) as object) : null;
+      const output = outputDirty()
+        ? ((await outputForm.current!.validateFields()) as object)
+        : null;
+      const term = termDirty() ? ((await termForm.current!.validateFields()) as object) : null;
+      if (input) await saveInput.mutateAsync(input);
+      if (output) await issue.mutateAsync(output);
+      if (term) await saveTerm.mutateAsync(term);
+    },
+    discard: () => {
+      if (definition.input) inputForm.resetFields();
+      outputForm.current?.resetFields();
+      termForm.current?.resetFields();
+    },
+  });
+  useImperativeHandle(guardRef, () => guard, [guard]);
+
   const goToNext = () => {
     if (ready) {
       goNext.current = true;
@@ -351,8 +433,18 @@ export function StepPanel({
     else complete.mutate({ confirm: false, note: '' });
   };
 
+  // Hoàn thành sẽ khoá các ô của bước nên hỏi trước; sau khi lưu phải dùng dữ liệu mới nhất.
+  const actions = useRef({ goToNext, tick });
+  useEffect(() => {
+    actions.current = { goToNext, tick };
+  });
+
   let sectionNo = 0;
   const next = () => ++sectionNo;
+  const partState = (part: StepPartCode) => ({
+    done: step.parts[part]?.state === 'DONE',
+    skipped: step.parts[part]?.state === 'SKIPPED',
+  });
 
   return (
     <Flex vertical gap={16}>
@@ -379,11 +471,19 @@ export function StepPanel({
 
       <div>
         {definition.input && (
-          <Section n={next()} done={!!(step.input.number || step.input.date || step.parts.INPUT)}>
+          <Section n={next()} {...partState('INPUT')}>
             <Card
               size="small"
               title={`Văn bản đầu vào: ${definition.input}`}
-              extra={<PartToggle base={base} step={step} part="INPUT" disabled={!editable} />}
+              extra={
+                <PartToggle
+                  base={base}
+                  step={step}
+                  part="INPUT"
+                  hasData={!!(step.input.number || step.input.date || step.inputFile)}
+                  disabled={!editable}
+                />
+              }
             >
               <Form
                 form={inputForm}
@@ -397,16 +497,7 @@ export function StepPanel({
                 }}
                 disabled={!editable}
                 onFinish={(values) => {
-                  // Ký hiệu và kết quả điền sẵn không tính là đã nhập.
-                  const filled = Object.entries(values).some(
-                    ([k, v]) =>
-                      v !== undefined &&
-                      v !== null &&
-                      v !== '' &&
-                      !(k === 'symbol' && v === defaultSymbol) &&
-                      !(k === 'result' && v === 'AGREE'),
-                  );
-                  if (filled) saveInput.mutate(values);
+                  if (inputFilled(values as FormValues)) saveInput.mutate(values);
                 }}
                 style={{ rowGap: 8 }}
               >
@@ -569,7 +660,7 @@ export function StepPanel({
         )}
 
         {step.stepNo === 5 && (
-          <Section n={next()} done={step.status === 'ISSUED' || completed}>
+          <Section n={next()} done={completed}>
             <MeetingsCard
               caseId={caseData.id}
               editable={editable}
@@ -583,11 +674,19 @@ export function StepPanel({
         )}
 
         {(editable || (documents.data?.length ?? 0) > 0) && (
-          <Section n={next()} done={(documents.data?.length ?? 0) > 0 || !!step.parts.DRAFT}>
+          <Section n={next()} {...partState('DRAFT')}>
             <Card
               size="small"
               title="Soạn văn bản của bước"
-              extra={<PartToggle base={base} step={step} part="DRAFT" disabled={!editable} />}
+              extra={
+                <PartToggle
+                  base={base}
+                  step={step}
+                  part="DRAFT"
+                  hasData={(documents.data?.length ?? 0) > 0}
+                  disabled={!editable}
+                />
+              }
             >
               {editable && (
                 <Button
@@ -613,10 +712,12 @@ export function StepPanel({
         )}
 
         {step.stepNo === DECISION_STEP && (
-          <Section n={next()} done={!!caseData.newTerm}>
+          <Section n={next()} done={completed}>
             <NewTermCard
               retirementDate={detail.retirementDate}
-              base={`/reappointments/cases/${caseData.id}`}
+              formRef={termForm}
+              save={saveTerm.mutate}
+              saving={saveTerm.isPending}
               caseData={caseData}
               step={step}
               editable={editable}
@@ -624,22 +725,27 @@ export function StepPanel({
           </Section>
         )}
 
-        <Section n={next()} done={!!step.output.date || !!step.parts.OUTPUT}>
+        <Section n={next()} {...partState('OUTPUT')}>
           <Card
             size="small"
             title={definition.outputTitle ?? 'Ban hành văn bản'}
-            extra={<PartToggle base={base} step={step} part="OUTPUT" disabled={!editable} />}
+            extra={
+              <PartToggle
+                base={base}
+                step={step}
+                part="OUTPUT"
+                hasData={!!step.output.date}
+                disabled={!editable}
+              />
+            }
           >
             <Form
               key={JSON.stringify(step.output)}
+              ref={outputForm}
               name="step-output"
               layout="inline"
               disabled={!editable}
-              initialValues={
-                definition.defaultOutputSymbol
-                  ? { ...step.output, symbol: step.output.symbol || definition.defaultOutputSymbol }
-                  : step.output
-              }
+              initialValues={outputInitial}
               onFinish={(values) => issue.mutate(values)}
               style={{ rowGap: 8 }}
             >
@@ -673,11 +779,19 @@ export function StepPanel({
           </Card>
         </Section>
 
-        <Section n={next()} done={step.files.length > 0 || !!step.parts.EVIDENCE}>
+        <Section n={next()} {...partState('EVIDENCE')}>
           <Card
             size="small"
             title="Minh chứng (gồm bản đã ký)"
-            extra={<PartToggle base={base} step={step} part="EVIDENCE" disabled={!editable} />}
+            extra={
+              <PartToggle
+                base={base}
+                step={step}
+                part="EVIDENCE"
+                hasData={step.files.length > 0}
+                disabled={!editable}
+              />
+            }
           >
             {attachable && (
               <Flex gap={8} align="center" wrap style={{ marginBottom: 12 }}>
@@ -756,7 +870,7 @@ export function StepPanel({
               disabled={!editable || step.input.result === 'DISAGREE'}
               onChange={() => {
                 goNext.current = false;
-                tick();
+                guard(() => actions.current.tick());
               }}
             >
               Hoàn thành
@@ -863,7 +977,11 @@ export function StepPanel({
             </Typography.Text>
             {hasNext ? (
               <Tooltip title={nextHint}>
-                <Button type="primary" loading={complete.isPending} onClick={goToNext}>
+                <Button
+                  type="primary"
+                  loading={complete.isPending}
+                  onClick={() => guard(() => actions.current.goToNext())}
+                >
                   Sang bước {shownNo + 1} →
                 </Button>
               </Tooltip>
@@ -885,23 +1003,23 @@ export function StepPanel({
 
 /** Nhiệm kỳ mới: từ ngày lấy theo ngày quyết định; nhập thời hạn, ngày hết nhiệm kỳ, nhiệm kỳ. */
 function NewTermCard({
-  base,
+  formRef,
+  save,
+  saving,
   caseData,
   retirementDate,
   step,
   editable,
 }: {
   retirementDate: string | null;
-  base: string;
+  formRef: Ref<FormInstance>;
+  save: (values: object) => void;
+  saving: boolean;
   caseData: CaseDto;
   step: CaseStepDto;
   editable: boolean;
 }) {
   const [form] = Form.useForm();
-  const save = useSave((values: object) => api.put(`${base}/new-term`, values), {
-    success: 'Đã lưu nhiệm kỳ mới.',
-    invalidate: INVALIDATE,
-  });
   const decisionDate = step.output.date;
   const initial = caseData.newTerm ?? { termYears: 5, endDate: undefined, termLabel: undefined };
   // Gợi ý ngày hết nhiệm kỳ và nhiệm kỳ theo ngày quyết định; vẫn sửa được.
@@ -915,7 +1033,13 @@ function NewTermCard({
     });
   };
   return (
-    <Card size="small" title="Nhiệm kỳ mới (tạo lần bổ nhiệm khi hoàn thành bước)">
+    <Card
+      size="small"
+      title="Nhiệm kỳ mới (tạo lần bổ nhiệm khi hoàn thành bước)"
+      extra={
+        caseData.newTerm && step.status !== 'COMPLETED' && <Tag color="blue">Đã có dữ liệu</Tag>
+      }
+    >
       <Typography.Paragraph type="secondary">
         Ngày bắt đầu nhiệm kỳ mới lấy theo ngày quyết định:{' '}
         <b>
@@ -928,12 +1052,13 @@ function NewTermCard({
       <Form
         key={JSON.stringify(caseData.newTerm)}
         form={form}
+        ref={formRef}
         name="new-term"
         layout="inline"
         disabled={!editable}
         initialValues={initial}
         onValuesChange={suggest}
-        onFinish={(values) => save.mutate(values)}
+        onFinish={(values) => save(values)}
         style={{ rowGap: 8 }}
       >
         <Form.Item
@@ -954,7 +1079,7 @@ function NewTermCard({
           <Input maxLength={32} style={{ width: 130 }} />
         </Form.Item>
         {editable && (
-          <Button htmlType="submit" loading={save.isPending}>
+          <Button htmlType="submit" loading={saving}>
             Lưu
           </Button>
         )}

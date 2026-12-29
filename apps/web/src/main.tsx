@@ -5,8 +5,9 @@ import 'dayjs/locale/vi';
 import dayjs from 'dayjs';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { BrowserRouter } from 'react-router';
+import { createBrowserRouter, RouterProvider } from 'react-router';
 import { App } from './App';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import '@fontsource/open-sans/400.css';
 import '@fontsource/open-sans/500.css';
 import '@fontsource/open-sans/600.css';
@@ -16,6 +17,18 @@ import './styles.css';
 dayjs.locale('vi');
 
 const queryClient = new QueryClient();
+
+// Dùng data router để hỏi trước khi rời trang còn dữ liệu chưa lưu (useBlocker).
+const router = createBrowserRouter([
+  {
+    path: '*',
+    element: (
+      <ErrorBoundary>
+        <App />
+      </ErrorBoundary>
+    ),
+  },
+]);
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
@@ -49,11 +62,9 @@ createRoot(document.getElementById('root')!).render(
       }}
     >
       <QueryClientProvider client={queryClient}>
-        <BrowserRouter>
-          <AntdApp>
-            <App />
-          </AntdApp>
-        </BrowserRouter>
+        <AntdApp>
+          <RouterProvider router={router} />
+        </AntdApp>
       </QueryClientProvider>
     </ConfigProvider>
   </StrictMode>,

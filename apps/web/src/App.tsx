@@ -4,6 +4,7 @@ import { useEffect, type ReactElement } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router';
 import { ApiError, setUnauthenticatedHandler } from './api/client';
 import { useMe } from './api/hooks';
+import { UnsavedProvider } from './components/unsaved';
 import { AppLayout } from './layout/AppLayout';
 import { AdminPage } from './pages/admin/AdminPage';
 import { ChangePasswordPage } from './pages/ChangePasswordPage';
@@ -55,29 +56,31 @@ export function App() {
     );
 
   return (
-    <Routes>
-      <Route element={<AppLayout user={user} />}>
-        <Route index element={only('dashboard:view', <DashboardPage />)} />
-        <Route path="ho-so" element={only('person:view', <PersonsPage />)} />
-        <Route path="ho-so/:id" element={only('person:view', <PersonDetailPage />)} />
-        <Route path="bo-nhiem-moi" element={only('reappointment:view', <NewAppointmentPage />)} />
-        <Route
-          path="bo-nhiem-moi/:id"
-          element={only('reappointment:view', <ReappointmentDetailPage />)}
-        />
-        <Route
-          path="bo-nhiem-lai"
-          element={only('reappointment:view', <ReappointmentListPage />)}
-        />
-        <Route
-          path="bo-nhiem-lai/:id"
-          element={only('reappointment:view', <ReappointmentDetailPage />)}
-        />
-        <Route path="quy-hoach" element={only('planning:view', <PlanningPage />)} />
-        <Route path="quan-tri" element={<AdminPage />} />
-        <Route path="doi-mat-khau" element={<ChangePasswordPage />} />
-        <Route path="*" element={<PlaceholderPage title="Không tìm thấy trang" note="" />} />
-      </Route>
-    </Routes>
+    <UnsavedProvider>
+      <Routes>
+        <Route element={<AppLayout user={user} />}>
+          <Route index element={only('dashboard:view', <DashboardPage />)} />
+          <Route path="ho-so" element={only('person:view', <PersonsPage />)} />
+          <Route path="ho-so/:id" element={only('person:view', <PersonDetailPage />)} />
+          <Route path="bo-nhiem-moi" element={only('reappointment:view', <NewAppointmentPage />)} />
+          <Route
+            path="bo-nhiem-moi/:id"
+            element={only('reappointment:view', <ReappointmentDetailPage />)}
+          />
+          <Route
+            path="bo-nhiem-lai"
+            element={only('reappointment:view', <ReappointmentListPage />)}
+          />
+          <Route
+            path="bo-nhiem-lai/:id"
+            element={only('reappointment:view', <ReappointmentDetailPage />)}
+          />
+          <Route path="quy-hoach" element={only('planning:view', <PlanningPage />)} />
+          <Route path="quan-tri" element={<AdminPage />} />
+          <Route path="doi-mat-khau" element={<ChangePasswordPage />} />
+          <Route path="*" element={<PlaceholderPage title="Không tìm thấy trang" note="" />} />
+        </Route>
+      </Routes>
+    </UnsavedProvider>
   );
 }

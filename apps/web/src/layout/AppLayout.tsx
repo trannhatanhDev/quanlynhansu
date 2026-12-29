@@ -4,6 +4,7 @@ import { useEffect, useState, type CSSProperties } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router';
 import { api } from '../api/client';
 import { useSave } from '../api/hooks';
+import { ErrorBoundary } from '../components/ErrorBoundary';
 import { NotificationBell } from '../pages/dashboard/NotificationBell';
 import { Icon, initials, type IconName } from './icons';
 
@@ -146,7 +147,9 @@ export function AppLayout({ user }: { user: CurrentUser }) {
           </div>
         </Layout.Header>
         <Layout.Content className="shell-content">
-          <Outlet />
+          <ErrorBoundary resetKey={pathname}>
+            <Outlet />
+          </ErrorBoundary>
         </Layout.Content>
       </Layout>
     </Layout>

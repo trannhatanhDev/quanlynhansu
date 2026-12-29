@@ -1,15 +1,30 @@
 import {
+  ALERT_FLAG_LABELS,
   CASE_STATUS_LABELS,
   REAPPOINT_STEPS,
   stepOffset,
   SUSPENSION_REASON_LABELS,
   formatVietnameseDate,
+  vietnamToday,
   type CaseDto,
   type ReappointmentDetail,
   type SuspensionDto,
 } from '@qlns/shared';
-import { Alert, Button, Card, Collapse, Flex, Form, Input, Modal, Select, Steps, Tag } from 'antd';
-import { useState } from 'react';
+import {
+  Alert,
+  Button,
+  Card,
+  Collapse,
+  Flex,
+  Form,
+  Input,
+  Modal,
+  Select,
+  Steps,
+  Tag,
+  Typography,
+} from 'antd';
+import { useRef, useState } from 'react';
 import { api } from '../../api/client';
 import { useCan, useSave } from '../../api/hooks';
 import { DateField } from '../../components/fields';
@@ -17,7 +32,7 @@ import { CloseCaseModal } from './CloseCaseModal';
 import { DossierCard } from './DossierCard';
 import { ReasonModal } from './ReasonModal';
 import { StepNote } from './StepNote';
-import { StepPanel } from './StepPanel';
+import { StepPanel, type StepGuard } from './StepPanel';
 import { DataTable } from '../../components/DataTable';
 
 const INVALIDATE = ['reappointment', 'reappointments', 'new-cases'];
@@ -37,6 +52,13 @@ function CaseView({
 }) {
   const can = useCan();
   const [selected, setSelected] = useState(caseData.currentStep);
+  // Bước đang xem còn dữ liệu chưa lưu thì hỏi trước khi chuyển.
+  const guard = useRef<StepGuard>(null);
+  const select = (stepNo: number) => {
+    if (stepNo === step.stepNo) return;
+    if (guard.current) guard.current(() => setSelected(stepNo));
+    else setSelected(stepNo);
+  };
   const offset = stepOffset(caseData.type);
   const step = caseData.steps.find((s) => s.stepNo === selected) ?? caseData.steps[0]!;
   return (
@@ -46,7 +68,7 @@ function CaseView({
           size="small"
           titlePlacement="vertical"
           current={selected - 1 - offset}
-          onChange={(index) => setSelected(index + 1 + offset)}
+          onChange={(index) => select(index + 1 + offset)}
           style={{ minWidth: 900 }}
           items={caseData.steps.map((s) => ({
             title: REAPPOINT_STEPS[s.stepNo - 1]!.name,
@@ -73,7 +95,8 @@ function CaseView({
         caseData={caseData}
         step={step}
         readOnly={readOnly}
-        onNavigate={navigation ? setSelected : undefined}
+        guardRef={guard}
+        onNavigate={navigation ? select : undefined}
       />
       <DossierCard
         caseData={caseData}
@@ -157,6 +180,13 @@ export function ProcessTab({ detail }: { detail: ReappointmentDetail }) {
   const { current, eligibility } = detail;
   const processor = can('reappointment:process') && detail.inEditScope;
   const stopper = can('reappointment:reopen') && detail.inEditScope;
+  // Đúng ngày hạn vẫn còn kịp; qua ngày hạn mà chưa phát hành mới là trễ.
+  const notice = current?.steps.find((s) => s.stepNo === 1)?.status;
+  const noticeLate =
+    !!current?.notifyDue &&
+    notice !== 'ISSUED' &&
+    notice !== 'COMPLETED' &&
+    vietnamToday() > current.notifyDue;
 
   const open = useSave(
     (note: string) =>
@@ -181,9 +211,12 @@ export function ProcessTab({ detail }: { detail: ReappointmentDetail }) {
           <Flex gap={8} wrap justify="space-between" align="center">
             <span>
               {current.notifyDue && (
-                <>
-                  Bước 1 phải xong trước ngày <b>{formatVietnameseDate(current.notifyDue)}</b>
-                </>
+                <Flex gap={8} wrap align="center">
+                  <Typography.Text type={noticeLate ? 'danger' : undefined}>
+                    Bước 1 phải xong chậm nhất ngày <b>{formatVietnameseDate(current.notifyDue)}</b>
+                  </Typography.Text>
+                  {noticeLate && <Tag color="red">{ALERT_FLAG_LABELS.NOTICE_LATE}</Tag>}
+                </Flex>
               )}
             </span>
             {(stopper || (processor && current.status === 'IN_PROGRESS')) && (
