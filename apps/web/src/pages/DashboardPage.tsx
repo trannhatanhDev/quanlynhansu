@@ -405,11 +405,11 @@ export function DashboardPage() {
                   <Select
                     value={cardFilter}
                     onChange={setCardFilter}
-                    style={{ width: 240 }}
+                    style={{ width: 320 }}
                     options={[
                       { value: 'all', label: 'Tất cả cảnh báo' },
                       { value: 'expiring', label: 'Sắp hết nhiệm kỳ' },
-                      { value: 'overdue', label: 'Tiếp tục thực hiện nhiệm vụ' },
+                      { value: 'overdue', label: 'Quá hạn (tiếp tục thực hiện nhiệm vụ)' },
                       { value: 'inProgress', label: 'Đang bổ nhiệm lại' },
                       { value: 'retirement', label: 'Thuộc diện kéo dài' },
                     ]}

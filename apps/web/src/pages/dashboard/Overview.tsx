@@ -55,6 +55,14 @@ export function KpiRow({
   return (
     <div className="kpi-row">
       <Kpi
+        title="Quá hạn"
+        value={cards.overdue}
+        note={cards.overdue > 0 ? 'chưa có quyết định mới' : 'không có'}
+        icon="alert"
+        color="red"
+        onClick={() => onOpen('overdue')}
+      />
+      <Kpi
         title="Giữ chức vụ"
         value={cards.total}
         note={`${cards.reappointedThisYear} bổ nhiệm lại năm nay`}
