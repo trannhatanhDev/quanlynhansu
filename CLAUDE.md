@@ -119,7 +119,7 @@ Tham chiếu Nghị định 259/2026/NĐ-CP, Điều 34–40 (viên chức quả
 
 ### 4.5. Dashboard thống kê nhân sự
 **A. Tổng quan**
-- Thẻ số liệu: tổng người giữ chức vụ; sắp hết nhiệm kỳ; quá hạn; đang bổ nhiệm lại; đã bổ nhiệm lại trong năm.
+- Thẻ số liệu: tổng người giữ chức vụ; sắp hết nhiệm kỳ; đang bổ nhiệm lại; đã bổ nhiệm lại trong năm. Không có thẻ "Quá hạn": người quá hạn chưa có quyết định bổ nhiệm mới được tính là tiếp tục thực hiện nhiệm vụ (mục 4.1), xem bằng bộ lọc ở tab Cảnh báo.
 - Thống kê theo đơn vị, chức vụ, giới tính, độ tuổi, trình độ.
 - Biểu đồ: số hồ sơ theo bước (1–8); số hết nhiệm kỳ theo tháng/quý.
 - Chưa có số liệu bổ nhiệm mới trên dashboard. "Đã bổ nhiệm lại trong năm" chỉ đếm hồ sơ bổ nhiệm lại, theo bộ lọc đơn vị, chức vụ. Danh sách "Đang bổ nhiệm lại" gồm cả hồ sơ chưa đến mốc cảnh báo.

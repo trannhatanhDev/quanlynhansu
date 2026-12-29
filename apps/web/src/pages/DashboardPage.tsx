@@ -49,7 +49,7 @@ const TABS = ['overview', 'alerts', 'timeline', 'planning'] as const;
 const CARD_FILTERS: { value: CardFilter; label: string }[] = [
   { value: 'all', label: 'Tất cả cảnh báo' },
   { value: 'expiring', label: 'Sắp hết nhiệm kỳ' },
-  { value: 'overdue', label: 'Quá hạn (tiếp tục thực hiện nhiệm vụ)' },
+  { value: 'overdue', label: 'Tiếp tục thực hiện nhiệm vụ' },
   { value: 'inProgress', label: 'Đang bổ nhiệm lại' },
   { value: 'retirement', label: 'Thuộc diện kéo dài' },
 ];
