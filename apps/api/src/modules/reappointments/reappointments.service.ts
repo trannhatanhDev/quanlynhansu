@@ -28,7 +28,12 @@ import { AppError } from '../../lib/app-error.js';
 import { audit } from '../../lib/audit.js';
 import { inScope, type Actor } from '../../lib/context.js';
 import { todayIso, toDate, toDateOrNull, toIso, toIsoOrNull } from '../../lib/date.js';
-import { checkEligibility, daysBetween } from '../../rules/eligibility.js';
+import {
+  checkEligibility,
+  daysBetween,
+  openBlocks,
+  type EligibilityInput,
+} from '../../rules/eligibility.js';
 import {
   afterActivity,
   assertCanComplete,
@@ -124,6 +129,7 @@ export async function listAppointments(
         person: true,
         position: true,
         unit: true,
+        suspensions: { where: { deletedAt: null } },
         cases: {
           where: { deletedAt: null, status: { in: [...OPEN_STATUSES] } },
           include: { steps: true },
@@ -138,6 +144,10 @@ export async function listAppointments(
   const missing = await missingEvidence(
     prisma,
     rows.map((a) => a.id),
+  );
+  const minMonthsByTerm = await setting<Record<string, number>>(
+    prisma,
+    'retirement.min_months_by_term',
   );
   const stepOfCase = (c: (typeof rows)[number]['cases'][number] | undefined) =>
     c?.steps.find((s) => s.stepNo === c.currentStep);
@@ -156,6 +166,7 @@ export async function listAppointments(
     currentStepNeedsReview: stepOfCase(a.cases[0])?.needsReview ?? false,
     inEditScope: inScope(actor, a.person.unitId),
     previousIncomplete: missing.has(a.id),
+    openBlocks: openBlocks(eligibilityInput(a, today, minMonthsByTerm)),
   }));
   return { total, items };
 }
@@ -348,23 +359,33 @@ async function findAppointment(db: Db, actor: Actor, appointmentId: number, edit
   return { appointment, person };
 }
 
+function eligibilityInput(
+  a: Prisma.AppointmentGetPayload<{ include: { person: true; suspensions: true } }>,
+  today: string,
+  minMonthsByTerm: Record<string, number>,
+): EligibilityInput {
+  return {
+    today,
+    endDate: toIso(a.endDate),
+    termYears: a.termYears,
+    retirementDate: toIsoOrNull(a.person.retirementDate),
+    minMonthsByTerm,
+    suspensions: a.suspensions.map((s) => ({
+      reasonType: s.reasonType,
+      fromDate: toIso(s.fromDate),
+      toDate: toIsoOrNull(s.toDate),
+    })),
+  };
+}
+
 async function eligibilityOf(db: Db, appointmentId: number) {
   const appointment = await db.appointment.findUniqueOrThrow({
     where: { id: appointmentId },
     include: { person: true, suspensions: { where: { deletedAt: null } } },
   });
-  const result = checkEligibility({
-    today: todayIso(),
-    endDate: toIso(appointment.endDate),
-    termYears: appointment.termYears,
-    retirementDate: toIsoOrNull(appointment.person.retirementDate),
-    minMonthsByTerm: await setting(db, 'retirement.min_months_by_term'),
-    suspensions: appointment.suspensions.map((s) => ({
-      reasonType: s.reasonType,
-      fromDate: toIso(s.fromDate),
-      toDate: toIsoOrNull(s.toDate),
-    })),
-  });
+  const result = checkEligibility(
+    eligibilityInput(appointment, todayIso(), await setting(db, 'retirement.min_months_by_term')),
+  );
   if (appointment.status === 'PROPOSED') {
     result.warnings = [];
     result.blockers = [

@@ -1104,6 +1104,12 @@ describe('quy trình bổ nhiệm lại', () => {
   it('diện kéo dài và tạm hoãn bị chặn; thiếu ngày nghỉ hưu phải ghi lý do', async () => {
     const near = await newAppointment('000000000503', { retirementDate: '2028-01-01' });
     await specialist.post(`/api/reappointments/appointments/${near}/open`).send({}).expect(409);
+    // Danh sách báo trước lý do, không phải bấm mở mới biết.
+    const blocksOf = async (nationalId: string) =>
+      (
+        await specialist.get(`/api/reappointments?q=${nationalId}`).expect(200)
+      ).body.items[0].openBlocks.map((b: { code: string }) => b.code);
+    expect(await blocksOf('000000000503')).toEqual(['RETIREMENT_CLOSE']);
 
     const paused = await newAppointment('000000000504');
     await specialist
@@ -1112,8 +1118,10 @@ describe('quy trình bổ nhiệm lại', () => {
       .expect(201);
     const res = await specialist.post(`/api/reappointments/appointments/${paused}/open`).send({});
     expect(res.body.error.message).toContain('tạm hoãn');
+    expect(await blocksOf('000000000504')).toEqual(['SUSPENDED']);
 
     const unknown = await newAppointment('000000000505', { retirementDate: null });
+    expect(await blocksOf('000000000505')).toEqual([]);
     const open = `/api/reappointments/appointments/${unknown}/open`;
     await specialist.post(open).send({}).expect(409);
     await specialist.post(open).send({ note: 'Bổ sung ngày nghỉ hưu sau' }).expect(201);

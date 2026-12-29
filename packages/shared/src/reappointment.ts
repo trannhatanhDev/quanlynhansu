@@ -291,6 +291,17 @@ export const reappointmentQuerySchema = z.object({
 export type ReappointmentQuery = z.infer<typeof reappointmentQuerySchema>;
 export type SuspensionInput = z.infer<typeof suspensionSchema>;
 
+export const OPEN_BLOCK_LABELS = {
+  SUSPENDED: 'Đang tạm hoãn',
+  RETIREMENT_REACHED: 'Đã đến tuổi nghỉ hưu',
+  RETIREMENT_CLOSE: 'Thuộc diện kéo dài',
+} as const;
+/** Lý do không mở được quy trình bổ nhiệm lại. */
+export interface OpenBlock {
+  code: keyof typeof OPEN_BLOCK_LABELS;
+  text: string;
+}
+
 export interface ReappointmentRow {
   appointmentId: number;
   personId: number;
@@ -310,6 +321,8 @@ export interface ReappointmentRow {
   inEditScope: boolean;
   /** Quy trình đã tạo lần bổ nhiệm này còn bước chưa tick hoặc thiếu minh chứng. */
   previousIncomplete: boolean;
+  /** Rỗng khi mở được quy trình (có thể vẫn còn cảnh báo). */
+  openBlocks: OpenBlock[];
 }
 
 export interface Eligibility {
