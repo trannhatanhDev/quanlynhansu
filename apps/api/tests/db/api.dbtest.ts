@@ -941,6 +941,23 @@ describe('mẫu và văn bản', () => {
     await specialist.post(`/api/documents/${documentId}/force-save`).expect(204);
     expect(await fileText()).toContain('Lưu bằng nút Lưu');
     expect(commands.at(-1)).toMatchObject({ c: 'forcesave', key: reopened.document.key });
+
+    // Xuất PDF/A rồi đóng: Document Server gửi lại đúng bản đã lưu thì PDF/A vẫn còn.
+    const hasPdf = async () =>
+      (await manager.get(`/api/documents?personId=${personId}`).expect(200)).body[0].hasPdf;
+    const close = () =>
+      request(app)
+        .post(`/editor/files/${documentId}/callback?token=${access2}`)
+        .send({ token: signJwt(body(2), EDITOR_SECRET) })
+        .expect(200, { error: 0 });
+    await specialist.post(`/api/documents/${documentId}/pdf`).expect(204);
+    await close();
+    expect(await hasPdf()).toBe(true);
+    // Có gõ thêm sau khi xuất thì PDF/A cũ phải bỏ.
+    fakeDocument = paragraph('Gõ thêm sau khi xuất');
+    await close();
+    expect(await hasPdf()).toBe(false);
+    expect(await fileText()).toContain('Gõ thêm sau khi xuất');
   });
 
   it('chức danh, xếp loại: lưu, sửa theo năm, xoá khi để trống, tự điền vào văn bản', async () => {

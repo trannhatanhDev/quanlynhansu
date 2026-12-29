@@ -5,11 +5,26 @@ import PizZip from 'pizzip';
 import { describe, expect, it } from 'vitest';
 import { renderDocx, scanDocx } from '../src/documents/docx.js';
 import { assertListsSupported, describeFields } from '../src/documents/placeholders.js';
+import { sameOfficeContent } from '../src/documents/same-content.js';
 import { formatValues } from '../src/documents/values.js';
 import { renderXlsx, scanXlsx, shiftFormula } from '../src/documents/xlsx.js';
 import { makeCv01, makeDocx, textOf } from './helpers/office.js';
 
 const CV01 = makeCv01();
+
+describe('So nội dung file Office', () => {
+  const file = (text: string, editedAt: string) => {
+    const zip = new PizZip(makeDocx(`<w:p><w:r><w:t>${text}</w:t></w:r></w:p>`));
+    zip.file('docProps/core.xml', `<sua-luc>${editedAt}</sua-luc>`);
+    return zip.generate({ type: 'nodebuffer', compression: 'DEFLATE' });
+  };
+
+  it('chỉ khác giờ sửa thì coi là giống; khác chữ hoặc file hỏng thì coi là khác', () => {
+    expect(sameOfficeContent(file('Một', '08:00'), file('Một', '09:00'))).toBe(true);
+    expect(sameOfficeContent(file('Một', '08:00'), file('Hai', '08:00'))).toBe(false);
+    expect(sameOfficeContent(file('Một', '08:00'), Buffer.from('PK hỏng'))).toBe(false);
+  });
+});
 
 describe('Word', () => {
   it('nhận trường bị Word tách thành nhiều đoạn, giữ định dạng, không còn placeholder', () => {

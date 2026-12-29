@@ -10,6 +10,7 @@ import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Router } from 'express';
+import { sameOfficeContent } from '../../documents/same-content.js';
 import type { PrismaClient } from '../../generated/prisma/client.js';
 import { AppError } from '../../lib/app-error.js';
 import { audit } from '../../lib/audit.js';
@@ -242,12 +243,16 @@ export function editorRoutes({ prisma, storageDir, editor }: AppContext): Router
     return content;
   }
 
-  /** Ghi đè file của văn bản bằng bản vừa sửa; bản PDF/A cũ không còn khớp nên bị xoá. */
+  /**
+   * Ghi đè file của văn bản bằng bản vừa sửa; bản PDF/A cũ không còn khớp nên bị xoá. Khi đóng
+   * phiên, Document Server gửi lại cả bản đã lưu trước đó: nội dung y hệt thì giữ nguyên PDF/A.
+   */
   async function replaceContent(
     document: NonNullable<Awaited<ReturnType<typeof load>>['document']>,
     actor: Actor,
     content: Buffer,
   ) {
+    if (sameOfficeContent(await loadFile(storageDir, document.file.path), content)) return;
     const extension = document.file.path.endsWith('.xlsx') ? 'xlsx' : 'docx';
     const path = await saveFile(storageDir, 'generated', extension, content);
     try {

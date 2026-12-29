@@ -562,7 +562,13 @@ export function documentRoutes({ prisma, storageDir, pdfConverter, editor }: App
         lang: 'vi',
         callbackUrl: `${settings.baseUrl}/editor/files/${id}/callback?token=${access}`,
         user: { id: String(actor.userId), name: actor.fullName },
-        customization: { forcesave: true, autosave: true, compactHeader: true },
+        customization: {
+          forcesave: true,
+          autosave: true,
+          compactHeader: true,
+          // Không có từ điển tiếng Việt: để bật thì cả trang bị gạch đỏ.
+          features: { spellcheck: { mode: false } },
+        },
       },
     };
     res.json({

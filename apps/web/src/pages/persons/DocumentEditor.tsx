@@ -22,6 +22,12 @@ declare global {
 }
 
 const HOLDER = 'qlns-word-editor';
+/** Chữ vừa gõ cần một khoảng ngắn để trình soạn thảo báo "có thay đổi". */
+const SETTLE_MS = 400;
+/** Thời gian chờ tối đa để trình soạn thảo gửi hết thay đổi về máy chủ. */
+const SYNC_WAIT_MS = 15_000;
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** Nạp script của trình soạn thảo một lần cho cả trang. */
 function loadScript(src: string): Promise<void> {
@@ -44,8 +50,13 @@ export function DocumentEditor({ doc, onClose }: { doc: DocumentDto; onClose: ()
   const client = useQueryClient();
   const [error, setError] = useState<string>();
   const [ready, setReady] = useState(false);
-  const [modified, setModified] = useState(false);
-  const [busy, setBusy] = useState<'save' | 'pdf'>();
+  /** Có thay đổi chưa ghi vào file của văn bản. */
+  const [unsaved, setUnsaved] = useState(false);
+  /** Trình soạn thảo còn thay đổi chưa gửi về máy chủ soạn thảo. */
+  const sending = useRef(false);
+  /** Số lần thay đổi, để biết người dùng có gõ thêm trong lúc đang lưu hay không. */
+  const edits = useRef(0);
+  const [busy, setBusy] = useState<'save' | 'pdf' | 'close'>();
   const editor = useRef<DocEditor>(null);
 
   useEffect(() => {
@@ -61,7 +72,13 @@ export function DocumentEditor({ doc, onClose }: { doc: DocumentDto; onClose: ()
           height: '100%',
           events: {
             onAppReady: () => setReady(true),
-            onDocumentStateChange: (event: { data: boolean }) => setModified(event.data),
+            onDocumentStateChange: (event: { data: boolean }) => {
+              sending.current = event.data;
+              if (event.data) {
+                edits.current += 1;
+                setUnsaved(true);
+              }
+            },
             onError: (event: { data?: { errorDescription?: string } }) =>
               setError(event.data?.errorDescription ?? 'Trình soạn thảo gặp lỗi.'),
           },
@@ -79,14 +96,28 @@ export function DocumentEditor({ doc, onClose }: { doc: DocumentDto; onClose: ()
 
   const refresh = () => void client.invalidateQueries({ queryKey: ['documents'] });
 
-  /** Lưu ngay bản đang sửa; chờ máy chủ ghi xong. */
-  const save = () => api.post(`/documents/${doc.id}/force-save`);
+  /**
+   * Lưu ngay bản đang sửa; chờ máy chủ ghi xong. Phải đợi trình soạn thảo gửi hết chữ vừa gõ,
+   * nếu không máy chủ soạn thảo báo "không có gì để lưu" và bản lưu thiếu phần cuối.
+   */
+  const save = async () => {
+    await sleep(SETTLE_MS);
+    const deadline = Date.now() + SYNC_WAIT_MS;
+    while (sending.current) {
+      if (Date.now() > deadline) {
+        throw new Error('Trình soạn thảo chưa gửi xong thay đổi nên chưa lưu được. Hãy thử lại.');
+      }
+      await sleep(100);
+    }
+    const saved = edits.current;
+    await api.post(`/documents/${doc.id}/force-save`);
+    if (edits.current === saved) setUnsaved(false);
+  };
 
   const onSave = async () => {
     setBusy('save');
     try {
       await save();
-      setModified(false);
       refresh();
       void message.success('Đã lưu văn bản.');
     } catch (e) {
@@ -100,7 +131,6 @@ export function DocumentEditor({ doc, onClose }: { doc: DocumentDto; onClose: ()
     setBusy('pdf');
     try {
       await save();
-      setModified(false);
       await api.post(`/documents/${doc.id}/pdf`);
       refresh();
       void message.success('Đã lưu và xuất PDF/A.');
@@ -111,16 +141,27 @@ export function DocumentEditor({ doc, onClose }: { doc: DocumentDto; onClose: ()
     }
   };
 
-  const close = () => {
+  /** Đóng thì tự lưu phần còn lại, để danh sách văn bản hiện đúng ngay (bản PDF/A cũ đã bỏ). */
+  const close = async () => {
     const finish = () => {
       refresh();
       onClose();
     };
-    if (!modified) return finish();
+    if (!unsaved) return finish();
+    setBusy('close');
+    try {
+      await save();
+      void message.success('Đã lưu văn bản.');
+      return finish();
+    } catch {
+      // Không lưu được: hỏi người dùng bên dưới.
+    } finally {
+      setBusy(undefined);
+    }
     modal.confirm({
-      title: 'Văn bản có thay đổi chưa lưu',
+      title: 'Chưa lưu được văn bản',
       content:
-        'Bấm "Lưu" trước khi đóng. Nếu đóng bây giờ, hệ thống vẫn giữ các thay đổi gần nhất mà trình soạn thảo kịp tự lưu.',
+        'Nếu đóng bây giờ, hệ thống chỉ giữ các thay đổi gần nhất mà trình soạn thảo kịp tự lưu.',
       okText: 'Đóng',
       cancelText: 'Quay lại soạn thảo',
       onOk: finish,
@@ -135,14 +176,16 @@ export function DocumentEditor({ doc, onClose }: { doc: DocumentDto; onClose: ()
       centered
       title={`Soạn thảo: ${doc.fileName}`}
       width="min(1280px, 96vw)"
-      onCancel={close}
+      onCancel={() => !busy && void close()}
       footer={
         <Flex justify="space-between" align="center">
           <span style={{ opacity: 0.65 }}>
-            {modified ? 'Có thay đổi chưa lưu.' : 'Chưa có thay đổi.'}
+            {unsaved ? 'Có thay đổi chưa lưu.' : 'Mọi thay đổi đã được lưu.'}
           </span>
           <Flex gap={8}>
-            <Button onClick={close}>Đóng</Button>
+            <Button disabled={!!busy} loading={busy === 'close'} onClick={() => void close()}>
+              Đóng
+            </Button>
             <Button disabled={!ready || !!busy} loading={busy === 'save'} onClick={onSave}>
               Lưu
             </Button>
