@@ -1,8 +1,9 @@
 import type { AlertSettings, SignerSetting } from '@qlns/shared';
 import { useQuery } from '@tanstack/react-query';
-import { Alert, Button, Divider, Form, Input, InputNumber, Select, Spin, Typography } from 'antd';
+import { Alert, Button, Divider, Form, Input, InputNumber, Spin, Typography } from 'antd';
 import { api } from '../../api/client';
 import { useSave } from '../../api/hooks';
+import { DatesField } from '../../components/fields';
 import { EmailSettingsForm } from './EmailSettings';
 
 function AlertSettingsForm() {
@@ -58,9 +59,9 @@ function AlertSettingsForm() {
         <Form.Item
           name="holidays"
           label="Ngày nghỉ lễ (không tính là ngày làm việc)"
-          extra="Gõ ngày dạng YYYY-MM-DD rồi Enter, ví dụ 2027-01-01."
+          extra="Chọn từng ngày để thêm vào danh sách; bấm × để bỏ."
         >
-          <Select mode="tags" tokenSeparators={[',', ' ']} open={false} placeholder="2027-01-01" />
+          <DatesField />
         </Form.Item>
         <Button type="primary" htmlType="submit" loading={save.isPending}>
           Lưu cấu hình cảnh báo

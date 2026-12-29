@@ -27,6 +27,7 @@ import { useState } from 'react';
 import { api } from '../../api/client';
 import { useSave } from '../../api/hooks';
 import { DataTable } from '../../components/DataTable';
+import { RowMenu } from '../../components/RowMenu';
 
 const required = [{ required: true, message: 'Bắt buộc nhập' }];
 const CASE_TYPES = [
@@ -325,11 +326,12 @@ export function TemplatesTab() {
         scroll={{ x: true }}
         columns={[
           { title: 'Mã', dataIndex: 'code' },
-          { title: 'Tên mẫu', dataIndex: 'name' },
-          { title: 'Loại', dataIndex: 'docType' },
+          { title: 'Tên mẫu', dataIndex: 'name', minWidth: 220 },
+          { title: 'Loại', dataIndex: 'docType', minWidth: 90 },
           {
             title: 'Quy trình',
             dataIndex: 'caseType',
+            minWidth: 100,
             render: (type: CaseTypeCode) => CASE_TYPES.find((c) => c.value === type)?.label,
           },
           {
@@ -355,7 +357,7 @@ export function TemplatesTab() {
           {
             title: '',
             render: (_, t) => (
-              <Flex gap={4}>
+              <Flex gap={4} align="center">
                 <Upload
                   accept=".docx,.xlsx"
                   showUploadList={false}
@@ -368,20 +370,26 @@ export function TemplatesTab() {
                     Import
                   </Button>
                 </Upload>
-                <Button type="link" size="small" disabled={!t.current} onClick={() => setFields(t)}>
-                  Xem trường
-                </Button>
-                <Button
-                  type="link"
-                  size="small"
-                  disabled={!t.current}
-                  onClick={() => setHistory(t)}
-                >
-                  Tải về, lịch sử
-                </Button>
                 <Button type="link" size="small" onClick={() => setEditing(t)}>
                   Sửa
                 </Button>
+                <RowMenu
+                  subject={t.code}
+                  actions={[
+                    {
+                      key: 'fields',
+                      label: 'Xem trường',
+                      disabled: !t.current,
+                      onClick: () => setFields(t),
+                    },
+                    {
+                      key: 'history',
+                      label: 'Tải về, lịch sử phiên bản',
+                      disabled: !t.current,
+                      onClick: () => setHistory(t),
+                    },
+                  ]}
+                />
               </Flex>
             ),
           },

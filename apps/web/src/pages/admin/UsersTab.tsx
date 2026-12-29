@@ -13,6 +13,7 @@ import { api } from '../../api/client';
 import { useSave } from '../../api/hooks';
 import { UnitSelect } from '../../components/fields';
 import { DataTable } from '../../components/DataTable';
+import { RowMenu } from '../../components/RowMenu';
 
 const required = { required: true, message: 'Bắt buộc nhập' };
 const passwordRules = [
@@ -195,7 +196,7 @@ export function UsersTab() {
         scroll={{ x: true }}
         columns={[
           { title: 'Tên đăng nhập', dataIndex: 'username' },
-          { title: 'Họ và tên', dataIndex: 'fullName' },
+          { title: 'Họ và tên', dataIndex: 'fullName', minWidth: 170 },
           { title: 'Email', dataIndex: 'email' },
           { title: 'Vai trò', dataIndex: 'roleCode', render: (r: RoleCode) => ROLE_NAMES[r] },
           {
@@ -219,9 +220,12 @@ export function UsersTab() {
                 <Button type="link" size="small" onClick={() => setPermissions(u)}>
                   Phân quyền
                 </Button>
-                <Button type="link" size="small" onClick={() => setResetting(u)}>
-                  Đặt lại mật khẩu
-                </Button>
+                <RowMenu
+                  subject={u.fullName}
+                  actions={[
+                    { key: 'reset', label: 'Đặt lại mật khẩu', onClick: () => setResetting(u) },
+                  ]}
+                />
               </Flex>
             ),
           },

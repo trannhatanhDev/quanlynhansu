@@ -12,8 +12,9 @@ import {
   type TreeSelectProps,
   Flex,
   Radio,
+  Tag,
 } from 'antd';
-import dayjs from 'dayjs';
+import dayjs, { type Dayjs } from 'dayjs';
 import { useQualifications, useUnits } from '../api/hooks';
 
 /** DatePicker nhận và trả chuỗi YYYY-MM-DD, hiển thị ngày/tháng/năm. */
@@ -36,6 +37,37 @@ export function DateField({
       value={value ? dayjs(value) : null}
       onChange={(date) => onChange?.(date ? date.format('YYYY-MM-DD') : null)}
     />
+  );
+}
+
+/** Danh sách ngày; nhận và trả mảng chuỗi YYYY-MM-DD xếp tăng dần. Chọn ngày nào ghi nhận ngay. */
+export function DatesField({
+  id,
+  value = [],
+  onChange,
+}: {
+  id?: string;
+  value?: string[];
+  onChange?: (value: string[]) => void;
+}) {
+  return (
+    <Flex gap={8} wrap align="center">
+      {value.map((day) => (
+        <Tag key={day} closable onClose={() => onChange?.(value.filter((d) => d !== day))}>
+          {dayjs(day).format('DD/MM/YYYY')}
+        </Tag>
+      ))}
+      <DatePicker
+        id={id}
+        format="DD/MM/YYYY"
+        placeholder="Thêm ngày"
+        value={null}
+        onChange={(date: Dayjs | null) => {
+          const day = date?.format('YYYY-MM-DD');
+          if (day && !value.includes(day)) onChange?.([...value, day].sort());
+        }}
+      />
+    </Flex>
   );
 }
 
