@@ -100,6 +100,22 @@ function RatingRows({
   );
 }
 
+/** Mẫu áp dụng cho một bước của quy trình (gồm mẫu dùng chung). */
+const forStep = (t: TemplateDto, target: { stepNo: number; caseType: string }) =>
+  t.active && t.caseType === target.caseType && (t.stepNo === null || t.stepNo === target.stepNo);
+
+/** Bước có mẫu nào đã có file để tạo văn bản hay chưa; undefined khi chưa tải xong. */
+export function useStepHasTemplate(stepNo: number, caseType: string): boolean | undefined {
+  const templates = useQuery({
+    queryKey: ['templates'],
+    queryFn: () => api.get<TemplateDto[]>('/templates'),
+  });
+  return templates.data?.some((t) => forStep(t, { stepNo, caseType }) && !!t.current);
+}
+
+/** Các trường thường để trống tới khi văn bản được cấp số, ký. */
+const BLANK_UNTIL_ISSUED = new Set(['so_van_ban', 'ky_hieu_van_ban', 'ngay_ky', 'ngay_thang_ky']);
+
 export function CreateDocumentModal({
   person,
   onClose,
@@ -166,6 +182,10 @@ export function CreateDocumentModal({
   const inSlots = new Set<string>(slots.flatMap((s) => [s.year, s.rating]));
   const firstRatingField = fields.find((f) => inSlots.has(f.name))?.name;
   const missingMeeting = needsMeeting && !meetingId;
+  // Trường không bắt buộc còn trống: vẫn xuất được nhưng phải nhắc, câu văn sẽ bị hụt.
+  const blanks = review
+    ? fields.filter((f) => !review[f.name]?.trim() && !BLANK_UNTIL_ISSUED.has(f.name))
+    : [];
 
   return (
     <Modal
@@ -206,6 +226,15 @@ export function CreateDocumentModal({
             ]
       }
     >
+      {review && blanks.length > 0 && (
+        <Alert
+          type="warning"
+          showIcon
+          style={{ marginBottom: 12 }}
+          title={`Còn ${blanks.length} trường để trống, chỗ đó trong văn bản sẽ không có chữ`}
+          description={blanks.map((f) => labelOf(f, review)).join('; ')}
+        />
+      )}
       {review ? (
         <Descriptions
           column={1}
@@ -246,13 +275,7 @@ export function CreateDocumentModal({
               value={templateId}
               onChange={setTemplateId}
               options={templates.data
-                ?.filter(
-                  (t) =>
-                    t.active &&
-                    (!caseTarget ||
-                      (t.caseType === caseTarget.caseType &&
-                        (t.stepNo === null || t.stepNo === caseTarget.stepNo))),
-                )
+                ?.filter((t) => (caseTarget ? forStep(t, caseTarget) : t.active))
                 .map((t) => ({
                   value: t.id,
                   label: `${t.code} – ${t.name}${t.current ? '' : ' (chưa có file mẫu)'}`,

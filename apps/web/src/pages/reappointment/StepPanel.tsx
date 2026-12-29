@@ -45,7 +45,7 @@ import { useCan, useMe, useSave } from '../../api/hooks';
 import { DateField } from '../../components/fields';
 import { useUnsaved } from '../../components/unsaved';
 import { Icon } from '../../layout/icons';
-import { CreateDocumentModal, DocumentTable } from '../persons/DocumentsPanel';
+import { CreateDocumentModal, DocumentTable, useStepHasTemplate } from '../persons/DocumentsPanel';
 import { HoldingPicker } from './HoldingPicker';
 import { MeetingsCard } from './MeetingsCard';
 import { ReasonModal } from './ReasonModal';
@@ -254,6 +254,7 @@ export function StepPanel({
   const [confirming, setConfirming] = useState(false);
   const [reopening, setReopening] = useState(false);
   const [creating, setCreating] = useState(false);
+  const hasTemplate = useStepHasTemplate(step.stepNo, caseData.type);
   // Tạo biên bản cho một hội nghị (bước 5).
   const [meetingId, setMeetingId] = useState<number>();
   const goNext = useRef(false);
@@ -665,6 +666,7 @@ export function StepPanel({
               caseId={caseData.id}
               editable={editable}
               canExport={can('file:export')}
+              hasTemplate={!!hasTemplate}
               onCreateDocument={(id) => {
                 setMeetingId(id);
                 setCreating(true);
@@ -689,14 +691,22 @@ export function StepPanel({
               }
             >
               {editable && (
-                <Button
-                  onClick={() => {
-                    setMeetingId(undefined);
-                    setCreating(true);
-                  }}
-                >
-                  Tạo văn bản của bước
-                </Button>
+                <Flex align="center" gap={8} wrap>
+                  <Button
+                    disabled={!hasTemplate}
+                    onClick={() => {
+                      setMeetingId(undefined);
+                      setCreating(true);
+                    }}
+                  >
+                    Tạo văn bản của bước
+                  </Button>
+                  {hasTemplate === false && (
+                    <span className="muted">
+                      Bước này chưa có mẫu văn bản. Quản trị nhập mẫu ở Quản trị → Mẫu văn bản.
+                    </span>
+                  )}
+                </Flex>
               )}
               {(documents.data?.length ?? 0) > 0 && (
                 <div style={{ marginTop: editable ? 12 : 0 }}>

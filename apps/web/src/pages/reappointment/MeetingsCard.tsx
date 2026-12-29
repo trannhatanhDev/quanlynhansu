@@ -120,7 +120,7 @@ export function PersonSelect({
     label: p.fullName,
     unit: p.unitName,
   }));
-  return (
+  const select = (
     <Select
       {...rest}
       labelInValue
@@ -142,6 +142,12 @@ export function PersonSelect({
       )}
       notFoundContent="Không tìm thấy hồ sơ"
     />
+  );
+  if (!multiple) return select;
+  // Ô chọn nhiều người coi phím Tab như Enter: đang trỏ vào người vừa chọn thì bỏ chọn người đó.
+  // Chặn lại để Tab chỉ chuyển sang ô kế tiếp.
+  return (
+    <div onKeyDownCapture={(event) => event.key === 'Tab' && event.stopPropagation()}>{select}</div>
   );
 }
 
@@ -422,11 +428,14 @@ export function MeetingsCard({
   caseId,
   editable,
   canExport,
+  hasTemplate,
   onCreateDocument,
 }: {
   caseId: number;
   editable: boolean;
   canExport: boolean;
+  /** Bước đã có mẫu văn bản dùng được. */
+  hasTemplate: boolean;
   /** Mở hộp thoại tạo biên bản cho một hội nghị. */
   onCreateDocument: (meetingId: number) => void;
 }) {
@@ -504,7 +513,12 @@ export function MeetingsCard({
                   <Button type="link" size="small" onClick={() => setVoting(m)}>
                     Số liệu phiếu
                   </Button>
-                  <Button type="link" size="small" onClick={() => onCreateDocument(m.id)}>
+                  <Button
+                    type="link"
+                    size="small"
+                    disabled={!hasTemplate}
+                    onClick={() => onCreateDocument(m.id)}
+                  >
                     Tạo biên bản
                   </Button>
                   <RowMenu
