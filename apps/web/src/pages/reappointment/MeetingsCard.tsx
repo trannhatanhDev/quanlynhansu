@@ -27,7 +27,6 @@ import {
   Input,
   InputNumber,
   Modal,
-  Popconfirm,
   Radio,
   Select,
   Space,
@@ -39,6 +38,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { api } from '../../api/client';
 import { useSave } from '../../api/hooks';
 import { DataTable } from '../../components/DataTable';
+import { RowMenu } from '../../components/RowMenu';
 
 const INVALIDATE = ['meetings', 'reappointment', 'reappointments'];
 const TIME_FORMAT = 'YYYY-MM-DDTHH:mm';
@@ -481,9 +481,9 @@ export function MeetingsCard({
         dataSource={rows}
         pagination={false}
         scroll={{ x: true }}
-        locale={{ emptyText: 'Chưa có hội nghị. Thêm các hội nghị theo Kế hoạch.' }}
+        emptyLine="Chưa có hội nghị. Thêm các hội nghị theo Kế hoạch."
         columns={[
-          { title: 'Hội nghị', dataIndex: 'typeName' },
+          { title: 'Hội nghị', dataIndex: 'typeName', minWidth: 200 },
           { title: 'Thời gian', render: (_, m) => heldText(m.heldAt) },
           { title: 'Địa điểm', dataIndex: 'location' },
           {
@@ -498,32 +498,30 @@ export function MeetingsCard({
           { title: 'Kết luận', render: (_, m) => <ConclusionTag meeting={m} /> },
           {
             title: '',
-            render: (_, m) => (
-              <Space size={0} wrap>
-                {editable && (
+            render: (_, m) =>
+              editable && (
+                <Flex align="center">
                   <Button type="link" size="small" onClick={() => setVoting(m)}>
                     Số liệu phiếu
                   </Button>
-                )}
-                {editable && (
-                  <Button type="link" size="small" onClick={() => setEditing(m)}>
-                    Sửa
-                  </Button>
-                )}
-                {editable && (
                   <Button type="link" size="small" onClick={() => onCreateDocument(m.id)}>
                     Tạo biên bản
                   </Button>
-                )}
-                {editable && (
-                  <Popconfirm title="Xoá hội nghị này?" onConfirm={() => remove.mutate(m.id)}>
-                    <Button type="link" size="small" danger>
-                      Xoá
-                    </Button>
-                  </Popconfirm>
-                )}
-              </Space>
-            ),
+                  <RowMenu
+                    subject={m.typeName}
+                    actions={[
+                      { key: 'edit', label: 'Sửa', onClick: () => setEditing(m) },
+                      {
+                        key: 'delete',
+                        label: 'Xoá',
+                        danger: true,
+                        confirm: 'Xoá hội nghị này?',
+                        onClick: () => remove.mutate(m.id),
+                      },
+                    ]}
+                  />
+                </Flex>
+              ),
           },
         ]}
       />

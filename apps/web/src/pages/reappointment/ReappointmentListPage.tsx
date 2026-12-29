@@ -1,20 +1,21 @@
 import {
   ALERT_LEVEL_LABELS,
   CASE_STATUS_LABELS,
+  OPEN_BLOCK_LABELS,
   REAPPOINT_STEPS,
   formatVietnameseDate,
   type AlertLevel,
   type ReappointmentRow,
 } from '@qlns/shared';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { Alert, DatePicker, Flex, Input, Select, Tag, Typography } from 'antd';
+import { Alert, DatePicker, Flex, Input, Select, Tag, Tooltip, Typography } from 'antd';
 import dayjs from 'dayjs';
 import { Link, useLocation, useSearchParams } from 'react-router';
 import { api } from '../../api/client';
 import { useCan, usePositions } from '../../api/hooks';
 import { UnitSelect } from '../../components/fields';
 import { DataTable } from '../../components/DataTable';
-import { LEVEL_COLORS } from '../../components/alert-level';
+import { LevelTag } from '../../components/LevelTag';
 import { OpenCaseButton } from './OpenCaseButton';
 import { StepNote } from './StepNote';
 
@@ -22,7 +23,12 @@ function progress(row: ReappointmentRow, canOpen: boolean, from: string) {
   if (!row.caseStatus || !row.currentStep) {
     return (
       <Flex vertical gap={4} align="start">
-        {canOpen && row.inEditScope ? (
+        {row.openBlocks.map((block) => (
+          <Tooltip key={block.code} title={block.text}>
+            <Tag color="purple">{OPEN_BLOCK_LABELS[block.code]}</Tag>
+          </Tooltip>
+        ))}
+        {row.openBlocks.length > 0 ? null : canOpen && row.inEditScope ? (
           <OpenCaseButton row={row} from={from} />
         ) : (
           <Tag>Chưa mở quy trình</Tag>
@@ -140,6 +146,7 @@ export function ReappointmentListPage() {
           {
             title: 'Họ và tên',
             dataIndex: 'fullName',
+            minWidth: 150,
             render: (name: string, row) => (
               <Link
                 to={`/bo-nhiem-lai/${row.appointmentId}?tab=thong-tin`}
@@ -150,21 +157,21 @@ export function ReappointmentListPage() {
             ),
           },
           { title: 'Chức vụ', dataIndex: 'positionName' },
-          { title: 'Đơn vị', dataIndex: 'unitName' },
+          { title: 'Đơn vị', dataIndex: 'unitName', minWidth: 140 },
           { title: 'Hết nhiệm kỳ', dataIndex: 'endDate', render: formatVietnameseDate },
           {
-            title: 'Số ngày còn lại',
+            title: 'Còn lại',
             dataIndex: 'daysLeft',
-            render: (days: number) => (days < 0 ? `Đã hết ${-days} ngày` : days),
+            render: (days: number) => (days < 0 ? `Quá ${-days} ngày` : `${days} ngày`),
           },
           {
             title: 'Mức cảnh báo',
             dataIndex: 'level',
-            render: (level: AlertLevel | null) =>
-              level && <Tag color={LEVEL_COLORS[level]}>{ALERT_LEVEL_LABELS[level]}</Tag>,
+            render: (level: AlertLevel | null) => level && <LevelTag level={level} />,
           },
           {
             title: 'Bước hiện tại',
+            minWidth: 150,
             render: (_, row) => progress(row, can('reappointment:process'), location.search),
           },
         ]}

@@ -814,6 +814,7 @@ export function StepPanel({
             <DataTable<StepFileDto>
               size="small"
               rowKey="id"
+              emptyLine="Chưa có file"
               dataSource={step.files}
               pagination={false}
               scroll={{ x: true }}

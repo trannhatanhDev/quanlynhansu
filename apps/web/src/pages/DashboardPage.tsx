@@ -1,10 +1,10 @@
 import {
   ALERT_FLAG_LABELS,
-  ALERT_LEVEL_LABELS,
   PLANNING_STATUS_LABELS,
   type AlertRow,
   type PlanningSummary,
   type DashboardOverview,
+  type PersonDetail,
   type PersonListItem,
   formatVietnameseDate,
   REAPPOINT_STEPS,
@@ -26,7 +26,7 @@ import {
   Typography,
 } from 'antd';
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router';
+import { Link, useNavigate, useSearchParams } from 'react-router';
 import { api } from '../api/client';
 import { useCan, useSave, usePositions } from '../api/hooks';
 import { EmailReportButtons } from './dashboard/EmailReport';
@@ -41,9 +41,18 @@ import {
 } from './dashboard/Overview';
 import { TimelineView } from './dashboard/TimelineView';
 import { DataTable } from '../components/DataTable';
-import { LEVEL_COLORS } from '../components/alert-level';
+import { LevelTag } from '../components/LevelTag';
 
 type CardFilter = KpiFilter;
+
+const TABS = ['overview', 'alerts', 'timeline', 'planning'] as const;
+const CARD_FILTERS: { value: CardFilter; label: string }[] = [
+  { value: 'all', label: 'Tất cả cảnh báo' },
+  { value: 'expiring', label: 'Sắp hết nhiệm kỳ' },
+  { value: 'overdue', label: 'Quá hạn (tiếp tục thực hiện nhiệm vụ)' },
+  { value: 'inProgress', label: 'Đang bổ nhiệm lại' },
+  { value: 'retirement', label: 'Thuộc diện kéo dài' },
+];
 
 function Filters({
   value,
@@ -105,6 +114,7 @@ function AlertsTable({
   filters: { unitId?: number; positionId?: number; year?: number };
   cardFilter: CardFilter;
 }) {
+  const can = useCan();
   // Hồ sơ đang bổ nhiệm lại có thể chưa đến mốc cảnh báo nên phải hỏi riêng máy chủ.
   const search = `${query(filters)}${cardFilter === 'inProgress' ? '&inProgress=1' : ''}`;
   const alerts = useQuery({
@@ -138,10 +148,11 @@ function AlertsTable({
           {
             title: 'Họ và tên',
             dataIndex: 'fullName',
+            minWidth: 150,
             render: (name: string, r) => <Link to={`/ho-so/${r.personId}`}>{name}</Link>,
           },
           { title: 'Chức vụ', dataIndex: 'positionName' },
-          { title: 'Đơn vị', dataIndex: 'unitName' },
+          { title: 'Đơn vị', dataIndex: 'unitName', minWidth: 130 },
           { title: 'Trạng thái', dataIndex: 'statusLabel' },
           { title: 'Hết nhiệm kỳ', dataIndex: 'endDate', render: formatVietnameseDate },
           {
@@ -153,7 +164,7 @@ function AlertsTable({
             title: 'Mức',
             render: (_, r) => (
               <Flex gap={4} wrap>
-                {r.level && <Tag color={LEVEL_COLORS[r.level]}>{ALERT_LEVEL_LABELS[r.level]}</Tag>}
+                {r.level && <LevelTag level={r.level} />}
                 {r.flags.map((f) => (
                   <Tag key={f} color={f === 'RETIREMENT_CLOSE' ? 'purple' : 'red'}>
                     {ALERT_FLAG_LABELS[f]}
@@ -164,6 +175,7 @@ function AlertsTable({
           },
           {
             title: 'Bước hiện tại',
+            minWidth: 160,
             render: (_, r) =>
               r.currentStep ? (
                 <>
@@ -175,7 +187,17 @@ function AlertsTable({
           },
           {
             title: '',
-            render: (_, r) => <Link to={`/bo-nhiem-lai/${r.appointmentId}`}>Mở quy trình</Link>,
+            // Bảng nhiều cột: nút vào quy trình luôn thấy, không phải cuộn ngang.
+            fixed: 'right',
+            render: (_, r) => (
+              <Link to={`/bo-nhiem-lai/${r.appointmentId}`} style={{ whiteSpace: 'nowrap' }}>
+                {r.caseStatus
+                  ? 'Xem quy trình'
+                  : can('reappointment:process') && !r.flags.includes('RETIREMENT_CLOSE')
+                    ? 'Mở quy trình'
+                    : 'Xem chi tiết'}
+              </Link>
+            ),
           },
         ]}
       />
@@ -237,8 +259,13 @@ function PlanningTab({
   );
 }
 
-function PersonTimelineTab() {
-  const [personId, setPersonId] = useState<number>();
+function PersonTimelineTab({
+  personId,
+  onChange,
+}: {
+  personId?: number;
+  onChange: (personId?: number) => void;
+}) {
   const [search, setSearch] = useState('');
   const found = useQuery({
     queryKey: ['person-pick', search],
@@ -247,6 +274,18 @@ function PersonTimelineTab() {
         `/persons?pageSize=20${search ? `&q=${encodeURIComponent(search)}` : ''}`,
       ),
   });
+  const options = (found.data?.items ?? []).map((p) => ({
+    value: p.id,
+    label: `${p.fullName} – ${p.unitName}`,
+  }));
+  // Mở lại từ địa chỉ trang: người đã chọn có thể không nằm trong kết quả đang tìm.
+  const missing = personId !== undefined && !options.some((o) => o.value === personId);
+  const chosen = useQuery({
+    queryKey: ['person', String(personId)],
+    queryFn: () => api.get<PersonDetail>(`/persons/${personId}`),
+    enabled: missing,
+    retry: false,
+  });
   return (
     <Flex vertical gap={16}>
       <Select
@@ -254,12 +293,10 @@ function PersonTimelineTab() {
         placeholder="Gõ họ tên để chọn người xem timeline"
         style={{ maxWidth: 420 }}
         value={personId}
-        onChange={setPersonId}
+        onChange={onChange}
         loading={found.isFetching}
-        options={(found.data?.items ?? []).map((p) => ({
-          value: p.id,
-          label: `${p.fullName} – ${p.unitName}`,
-        }))}
+        options={options}
+        labelRender={({ label }) => label ?? chosen.data?.fullName ?? 'Đang tải…'}
       />
       {personId ? <TimelineView personId={personId} /> : <Empty description="Chọn một người" />}
     </Flex>
@@ -269,19 +306,38 @@ function PersonTimelineTab() {
 export function DashboardPage() {
   const can = useCan();
   const navigate = useNavigate();
-  const [filters, setFilters] = useState<{ unitId?: number; positionId?: number; year?: number }>(
-    {},
-  );
-  const [tab, setTab] = useState('overview');
-  const [cardFilter, setCardFilter] = useState<CardFilter>('all');
+  // Tab và bộ lọc nằm trên URL để tải lại hoặc quay lại trang vẫn giữ nguyên.
+  const [params, setParams] = useSearchParams();
+  const update = (changes: Record<string, string | number | null | undefined>) =>
+    setParams(
+      (current) => {
+        const next = new URLSearchParams(current);
+        for (const [key, value] of Object.entries(changes)) {
+          if (value === undefined || value === null) next.delete(key);
+          else next.set(key, String(value));
+        }
+        return next;
+      },
+      { replace: true },
+    );
+  const numberParam = (key: string) => Number(params.get(key)) || undefined;
+  const filters = {
+    unitId: numberParam('unitId'),
+    positionId: numberParam('positionId'),
+    year: numberParam('year'),
+  };
+  const setFilters = ({ unitId, positionId, year }: Partial<typeof filters>) =>
+    update({ unitId, positionId, year });
+  const tab = TABS.find((t) => t === params.get('tab')) ?? 'overview';
+  const cardFilter = CARD_FILTERS.find((o) => o.value === params.get('hien'))?.value ?? 'all';
+  const showCard = (card: CardFilter) => (card === 'all' ? undefined : card);
   const overview = useQuery({
     queryKey: ['dashboard', 'overview', filters],
     queryFn: () => api.get<DashboardOverview>(`/dashboard/overview?${query(filters)}`),
   });
 
   const open = (card: CardFilter) => {
-    setCardFilter(card);
-    setTab('alerts');
+    update({ tab: 'alerts', hien: showCard(card) });
   };
   const alerts = useQuery({
     queryKey: ['dashboard', 'alerts', filters],
@@ -317,8 +373,10 @@ export function DashboardPage() {
       <Tabs
         activeKey={tab}
         onChange={(key) => {
-          setTab(key);
-          if (key === 'alerts') setCardFilter('all');
+          update({
+            tab: key === 'overview' ? undefined : key,
+            ...(key === 'alerts' && { hien: undefined }),
+          });
         }}
         items={[
           {
@@ -404,22 +462,25 @@ export function DashboardPage() {
                   <Typography.Text>Hiển thị:</Typography.Text>
                   <Select
                     value={cardFilter}
-                    onChange={setCardFilter}
+                    onChange={(card) => update({ hien: showCard(card) })}
                     style={{ width: 320 }}
-                    options={[
-                      { value: 'all', label: 'Tất cả cảnh báo' },
-                      { value: 'expiring', label: 'Sắp hết nhiệm kỳ' },
-                      { value: 'overdue', label: 'Quá hạn (tiếp tục thực hiện nhiệm vụ)' },
-                      { value: 'inProgress', label: 'Đang bổ nhiệm lại' },
-                      { value: 'retirement', label: 'Thuộc diện kéo dài' },
-                    ]}
+                    options={CARD_FILTERS}
                   />
                 </Flex>
                 <AlertsTable filters={filters} cardFilter={cardFilter} />
               </>
             ),
           },
-          { key: 'timeline', label: 'Timeline cá nhân', children: <PersonTimelineTab /> },
+          {
+            key: 'timeline',
+            label: 'Timeline cá nhân',
+            children: (
+              <PersonTimelineTab
+                personId={numberParam('nguoi')}
+                onChange={(nguoi) => update({ nguoi })}
+              />
+            ),
+          },
           ...(can('planning:view')
             ? [
                 {

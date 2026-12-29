@@ -257,21 +257,32 @@ button.kpi:focus-visible {
   font-weight: 500;
   white-space: nowrap;
 }
-.chip-good {
-  background: #e3f6e8;
-  color: #146c2e;
-}
-.chip-warn {
-  background: #fff3e0;
-  color: #9a4d00;
-}
-.chip-bad {
-  background: #fdebec;
-  color: #b42318;
-}
 .chip-plain {
   background: #f1f2f5;
   color: #4b5563;
+}
+
+/* Mức cảnh báo: xanh, vàng, cam đậm, đỏ; càng gấp càng đậm */
+.level-prepare {
+  background: #e6efff;
+  color: #1d4ed8;
+}
+.level-notify {
+  background: #fff3bf;
+  color: #6b4a00;
+}
+.level-urgent {
+  background: #ffb877;
+  color: #5c2100;
+}
+.level-overdue {
+  background: #c81e1e;
+  color: #fff;
+}
+
+/* Tiêu đề cột không xuống dòng để cột không bị bóp hẹp; bảng rộng thì cuộn ngang */
+.shell .ant-table-thead > tr > th {
+  white-space: nowrap;
 }
 
 /* Biểu đồ cột theo tháng */

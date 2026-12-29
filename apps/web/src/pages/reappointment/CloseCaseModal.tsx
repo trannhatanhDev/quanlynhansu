@@ -17,34 +17,29 @@ import { useSave } from '../../api/hooks';
 import { DateField } from '../../components/fields';
 import { HoldingPicker } from './HoldingPicker';
 
-type Mode = 'SUSPEND' | 'TERMINATE' | 'COMPLETE';
+type StopMode = 'SUSPEND' | 'TERMINATE';
 
 const INVALIDATE = ['reappointment', 'reappointments', 'new-cases'];
 const required = [{ required: true, whitespace: true, message: 'Bắt buộc nhập' }];
 const chosen = [{ required: true, message: 'Bắt buộc nhập' }];
 
-/** Tạm dừng, kết thúc hoặc hoàn thành hồ sơ; hoàn thành thì tạo lần bổ nhiệm mới. */
+/** Hoàn thành hồ sơ (tạo lần bổ nhiệm mới), hoặc dừng hồ sơ: tạm dừng hay kết thúc. */
 export function CloseCaseModal({
   detail,
   caseData,
-  canStop,
-  canComplete,
+  completing,
   onClose,
 }: {
   detail: ReappointmentDetail;
   caseData: CaseDto;
-  canStop: boolean;
-  canComplete: boolean;
+  completing: boolean;
   onClose: () => void;
 }) {
   const suspended = caseData.status === 'SUSPENDED';
-  const [mode, setMode] = useState<Mode>(
-    !canStop ? 'COMPLETE' : suspended ? 'TERMINATE' : 'SUSPEND',
-  );
+  const [mode, setMode] = useState<StopMode>(suspended ? 'TERMINATE' : 'SUSPEND');
   const [form] = Form.useForm();
   const isNew = caseData.type === 'NEW';
   const [endIds, setEndIds] = useState<number[]>([]);
-  const completing = mode === 'COMPLETE';
   const decision = caseData.steps.find((s) => s.stepNo === DECISION_STEP)!;
   // Quyết định, nhiệm kỳ mới nhập ngay trong hộp thoại nên cảnh báo tính lại theo ô đang nhập.
   const dateWarnings = (date?: string | null, endDate?: string | null) => [
@@ -100,50 +95,37 @@ export function CloseCaseModal({
     form.setFieldsValue({ endDate: end, termLabel: `${date.slice(0, 4)}-${end.slice(0, 4)}` });
   };
 
-  const options = [
-    ...(canStop
-      ? [
-          { value: 'SUSPEND', label: 'Tạm dừng (mở tiếp được)', disabled: suspended },
-          { value: 'TERMINATE', label: 'Kết thúc hồ sơ (không bổ nhiệm)' },
-        ]
-      : []),
-    ...(canComplete
-      ? [
-          {
-            value: 'COMPLETE',
-            label: `Hoàn thành hồ sơ (${isNew ? 'bổ nhiệm' : 'bổ nhiệm lại'})`,
-            disabled: suspended || refused,
-          },
-        ]
-      : []),
-  ];
-
   return (
     <Modal
       keyboard={false}
-      title="Tạm dừng / Hoàn thành"
+      title={
+        completing
+          ? `Hoàn thành hồ sơ (${isNew ? 'bổ nhiệm' : 'bổ nhiệm lại'})`
+          : 'Tạm dừng / Kết thúc hồ sơ'
+      }
       open
       onCancel={onClose}
       okText={completing ? 'Xác nhận, tạo lần bổ nhiệm mới' : 'Xác nhận'}
+      okButtonProps={{
+        disabled: completing && refused,
+        danger: !completing && mode === 'TERMINATE',
+      }}
       confirmLoading={save.isPending}
       onOk={() => form.submit()}
     >
-      <Radio.Group
-        vertical
-        style={{ marginBottom: 12 }}
-        value={mode}
-        onChange={(e) => setMode(e.target.value)}
-        options={options}
-      />
-      {canComplete && suspended && (
-        <Alert
-          type="info"
-          showIcon
+      {!completing && (
+        <Radio.Group
+          vertical
           style={{ marginBottom: 12 }}
-          title="Muốn hoàn thành hồ sơ đang tạm dừng thì mở tiếp hồ sơ trước."
+          value={mode}
+          onChange={(e) => setMode(e.target.value)}
+          options={[
+            { value: 'SUSPEND', label: 'Tạm dừng (mở tiếp được)', disabled: suspended },
+            { value: 'TERMINATE', label: 'Kết thúc hồ sơ (không bổ nhiệm)' },
+          ]}
         />
       )}
-      {canComplete && refused && (
+      {completing && refused && (
         <Alert
           type="warning"
           showIcon

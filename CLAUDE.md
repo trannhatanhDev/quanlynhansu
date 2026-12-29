@@ -84,7 +84,7 @@ Quy tắc chung:
   - Ngày bắt đầu nhiệm kỳ mới lấy theo **ngày quyết định**; ở bước 8 nhập thời hạn (mặc định 5 năm), ngày hết nhiệm kỳ (gợi ý = ngày quyết định + thời hạn), nhiệm kỳ (ví dụ 2027-2032). Giữ cờ kiêm nhiệm của lần cũ.
   - Ngày quyết định ở tương lai hoặc trước ngày mở quy trình: cảnh báo, phải xác nhận và ghi lý do (dễ gõ nhầm năm). Chức vụ ngừng dùng giữa chừng vẫn hoàn thành được quy trình đã mở. Dời ngày hết nhiệm kỳ khi quy trình đang mở thì hạn bước 1 dời theo.
   - Trước khi hoàn thành có **hộp thoại xác nhận** nêu rõ lần bổ nhiệm sẽ kết thúc và lần mới sẽ tạo. Lần cũ chuyển "đã kết thúc", quy trình đóng ("hoàn thành").
-  - Nút **"Tạm dừng / Hoàn thành"** có lựa chọn "Hoàn thành hồ sơ" (quyền xử lý): bắt buộc nhập số, ngày quyết định, thời hạn, ngày hết nhiệm kỳ rồi hoàn thành bước 8 theo đúng các quy tắc trên. Hồ sơ đang tạm dừng phải mở tiếp trước.
+  - Nút **"Hoàn thành hồ sơ"** (quyền xử lý), tách riêng với nút "Tạm dừng / Kết thúc" (quyền dừng hồ sơ): bắt buộc nhập số, ngày quyết định, thời hạn, ngày hết nhiệm kỳ rồi hoàn thành bước 8 theo đúng các quy tắc trên. Hồ sơ đang tạm dừng phải mở tiếp trước.
   - Chỉ **ADMIN** mở lại bước 8 đã hoàn thành; việc này hoàn tác lần bổ nhiệm vừa tạo (xoá mềm), khôi phục lần cũ (kể cả trạng thái đã chọn tay) và mở lại quy trình. Bị chặn khi lần vừa tạo đã kết thúc, đã có quyết định sau hoặc đang có quy trình bổ nhiệm lại.
   - Bước 7 và 8 có kết quả đồng ý / không đồng ý của cấp trên như bước 3, 4. Bước 6 không có văn bản đầu vào: ý kiến Đảng ủy được upload làm minh chứng, số và ngày ghi ở đầu vào bước 7.
 

@@ -173,7 +173,7 @@ function SuspensionModal({
 export function ProcessTab({ detail }: { detail: ReappointmentDetail }) {
   const can = useCan();
   const [opening, setOpening] = useState(false);
-  const [closing, setClosing] = useState(false);
+  const [closing, setClosing] = useState<'complete' | 'stop'>();
   const [resuming, setResuming] = useState(false);
   // undefined: đóng; null: thêm mới
   const [suspension, setSuspension] = useState<SuspensionDto | null | undefined>();
@@ -220,13 +220,20 @@ export function ProcessTab({ detail }: { detail: ReappointmentDetail }) {
               )}
             </span>
             {(stopper || (processor && current.status === 'IN_PROGRESS')) && (
-              <Flex gap={8}>
+              <Flex gap={8} wrap>
                 {stopper && current.status === 'SUSPENDED' && (
                   <Button onClick={() => setResuming(true)}>Mở tiếp</Button>
                 )}
-                <Button color="green" variant="solid" onClick={() => setClosing(true)}>
-                  Tạm dừng / Hoàn thành
-                </Button>
+                {stopper && (
+                  <Button danger onClick={() => setClosing('stop')}>
+                    {current.status === 'SUSPENDED' ? 'Kết thúc hồ sơ' : 'Tạm dừng / Kết thúc'}
+                  </Button>
+                )}
+                {processor && current.status === 'IN_PROGRESS' && (
+                  <Button type="primary" ghost onClick={() => setClosing('complete')}>
+                    Hoàn thành hồ sơ
+                  </Button>
+                )}
               </Flex>
             )}
           </Flex>
@@ -269,6 +276,7 @@ export function ProcessTab({ detail }: { detail: ReappointmentDetail }) {
         <DataTable<SuspensionDto>
           size="small"
           rowKey="id"
+          emptyLine="Chưa ghi tạm hoãn lần nào"
           dataSource={detail.suspensions}
           pagination={false}
           scroll={{ x: true }}
@@ -322,9 +330,8 @@ export function ProcessTab({ detail }: { detail: ReappointmentDetail }) {
         <CloseCaseModal
           detail={detail}
           caseData={current}
-          canStop={stopper}
-          canComplete={processor}
-          onClose={() => setClosing(false)}
+          completing={closing === 'complete'}
+          onClose={() => setClosing(undefined)}
         />
       )}
       {resuming && (

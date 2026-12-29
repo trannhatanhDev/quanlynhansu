@@ -1,7 +1,6 @@
 /** Phần đầu trang tổng quan: thẻ số liệu, thống kê theo tháng, trạng thái nhiệm kỳ, cơ cấu. */
 import {
   ALERT_FLAG_LABELS,
-  ALERT_LEVEL_LABELS,
   type AlertRow,
   type CountItem,
   type DashboardOverview,
@@ -12,10 +11,9 @@ import { Link } from 'react-router';
 import { Icon, initials, type IconName } from '../../layout/icons';
 import { PALETTE } from './Charts';
 import { DataTable } from '../../components/DataTable';
+import { LevelTag } from '../../components/LevelTag';
 
 export type KpiFilter = 'all' | 'expiring' | 'overdue' | 'inProgress' | 'retirement';
-
-type Tone = 'good' | 'warn' | 'bad' | 'plain';
 
 function Kpi(props: {
   title: string;
@@ -183,13 +181,6 @@ export function MonthlyStatistics({ trend }: { trend: DashboardOverview['trend']
   );
 }
 
-const TONE_OF_LEVEL: Record<string, Tone> = {
-  PREPARE: 'plain',
-  NOTIFY: 'warn',
-  URGENT: 'warn',
-  OVERDUE: 'bad',
-};
-
 export function TermStatusTable({
   rows,
   loading,
@@ -230,13 +221,14 @@ export function TermStatusTable({
           },
           {
             title: 'Trạng thái',
-            render: (_, r) => (
-              <span className={`chip chip-${r.level ? TONE_OF_LEVEL[r.level] : 'plain'}`}>
-                {r.level
-                  ? ALERT_LEVEL_LABELS[r.level]
-                  : r.flags.map((f) => ALERT_FLAG_LABELS[f]).join(', ')}
-              </span>
-            ),
+            render: (_, r) =>
+              r.level ? (
+                <LevelTag level={r.level} />
+              ) : (
+                <span className="chip chip-plain">
+                  {r.flags.map((f) => ALERT_FLAG_LABELS[f]).join(', ')}
+                </span>
+              ),
           },
         ]}
       />
