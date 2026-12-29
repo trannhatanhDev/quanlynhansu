@@ -40,7 +40,7 @@ export function DictionaryTab() {
             </li>
             <li>
               Trường ngoài bảng này (ví dụ{' '}
-              <Typography.Text code>{'{noi_dung_them}'}</Typography.Text>) được phép: khi import mẫu
+              <Typography.Text code>{'{noi_dung_them}'}</Typography.Text>) được phép: khi nhập mẫu
               bạn khai báo nhãn, kiểu; người tạo văn bản nhập tay.
             </li>
             <li>

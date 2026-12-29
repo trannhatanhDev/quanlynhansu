@@ -69,17 +69,19 @@ function Filters({
   const { data: positions = [] } = usePositions();
   const year = new Date().getFullYear();
   return (
-    <Flex gap={8} wrap style={{ marginBottom: 16 }}>
+    <Flex className="filters" gap={8} wrap style={{ marginBottom: 16 }}>
       <div style={{ width: 260 }}>
         <UnitSelect
           value={value.unitId}
           onChange={(unitId) => onChange({ ...value, unitId })}
+          aria-label="Lọc theo đơn vị"
           placeholder="Lọc theo đơn vị"
         />
       </div>
       <Select
         allowClear
         showSearch={{ optionFilterProp: 'label' }}
+        aria-label="Lọc theo chức vụ"
         placeholder="Lọc theo chức vụ"
         style={{ width: 220 }}
         value={value.positionId}
@@ -89,6 +91,7 @@ function Filters({
       {!hideYear && (
         <Select
           allowClear
+          aria-label="Năm hết nhiệm kỳ"
           placeholder="Năm hết nhiệm kỳ"
           style={{ width: 170 }}
           value={value.year}
@@ -262,7 +265,7 @@ function PlanningTab({
               <Statistic
                 title="Chưa có người kế cận"
                 value={s?.gaps ?? 0}
-                styles={{ content: { color: '#d46b08' } }}
+                styles={{ content: { color: '#b45309' } }}
               />
               <Link to="/quy-hoach">Mở màn hình quản lý quy hoạch</Link>
             </Flex>
@@ -308,7 +311,8 @@ function PersonTimelineTab({
     <Flex vertical gap={16}>
       <Select
         showSearch={{ filterOption: false, onSearch: setSearch }}
-        placeholder="Gõ họ tên để chọn người xem timeline"
+        aria-label="Chọn người"
+        placeholder="Gõ họ tên để chọn người cần xem"
         style={{ maxWidth: 420 }}
         value={personId}
         onChange={onChange}
@@ -558,9 +562,10 @@ export function DashboardPage() {
             children: (
               <>
                 <Filters value={filters} onChange={setFilters} />
-                <Flex gap={8} align="center" wrap style={{ marginBottom: 8 }}>
+                <Flex className="filters" gap={8} align="center" wrap style={{ marginBottom: 8 }}>
                   <Typography.Text>Hiển thị:</Typography.Text>
                   <Select
+                    aria-label="Hiển thị"
                     value={cardFilter}
                     onChange={(card) => update({ hien: showCard(card) })}
                     style={{ width: 320 }}
@@ -573,7 +578,7 @@ export function DashboardPage() {
           },
           {
             key: 'timeline',
-            label: 'Timeline cá nhân',
+            label: 'Quá trình giữ chức vụ',
             children: (
               <PersonTimelineTab
                 personId={numberParam('nguoi')}

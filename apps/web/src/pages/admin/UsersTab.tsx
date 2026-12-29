@@ -203,9 +203,9 @@ export function UsersTab() {
             title: 'Trạng thái',
             render: (_, u) =>
               !u.active ? (
-                <Tag color="red">Đã khoá</Tag>
+                <Tag color="red">Đã khóa</Tag>
               ) : u.locked ? (
-                <Tag color="orange">Tạm khoá do sai mật khẩu</Tag>
+                <Tag color="orange">Tạm khóa do sai mật khẩu</Tag>
               ) : (
                 <Tag color="green">Hoạt động</Tag>
               ),

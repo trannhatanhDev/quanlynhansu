@@ -68,7 +68,7 @@ export function DeleteButton({ url, title, success, onDeleted, children }: Props
         open={open}
         title={title}
         okText="Xoá"
-        cancelText="Huỷ"
+        cancelText="Hủy"
         okButtonProps={{ danger: true, disabled: !preview.data }}
         confirmLoading={busy}
         onOk={() => void remove()}

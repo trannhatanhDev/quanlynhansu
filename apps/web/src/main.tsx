@@ -38,11 +38,16 @@ createRoot(document.getElementById('root')!).render(
       modal={{ mask: { closable: false } }}
       theme={{
         token: {
-          colorPrimary: '#316aff',
-          colorInfo: '#316aff',
-          colorLink: '#316aff',
+          colorPrimary: '#2458e0',
+          colorInfo: '#2458e0',
+          colorLink: '#2458e0',
+          colorError: '#cf1322',
           colorText: '#1c2f47',
           colorTextHeading: '#0c243c',
+          // Chữ phụ và chữ gợi ý đủ tương phản (≥ 4,5:1) trên nền trắng và nền trang.
+          colorTextDescription: '#5b667a',
+          colorTextTertiary: '#5b667a',
+          colorTextPlaceholder: '#667085',
           colorBgLayout: '#f8f9fc',
           colorBorderSecondary: '#eef0f6',
           borderRadius: 8,
@@ -54,7 +59,7 @@ createRoot(document.getElementById('root')!).render(
           Menu: {
             itemHeight: 42,
             itemBorderRadius: 8,
-            itemSelectedBg: '#316aff',
+            itemSelectedBg: '#2458e0',
             itemSelectedColor: '#fff',
             itemHoverBg: '#f1f5ff',
           },

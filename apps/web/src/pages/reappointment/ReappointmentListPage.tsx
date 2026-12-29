@@ -85,9 +85,10 @@ export function ReappointmentListPage() {
   return (
     <>
       <Typography.Title level={3}>Quản lý quy trình bổ nhiệm lại</Typography.Title>
-      <Flex gap={8} wrap style={{ marginBottom: 16 }}>
+      <Flex className="filters" gap={8} wrap style={{ marginBottom: 16 }}>
         <Input.Search
           allowClear
+          aria-label="Họ tên hoặc đủ 12 số CCCD"
           placeholder="Họ tên hoặc đủ 12 số CCCD"
           defaultValue={params.get('q') ?? ''}
           onSearch={(q) => setFilter({ q: q.trim() })}
@@ -97,12 +98,14 @@ export function ReappointmentListPage() {
           <UnitSelect
             value={numberParam('unitId')}
             onChange={(unitId) => setFilter({ unitId })}
+            aria-label="Lọc theo đơn vị"
             placeholder="Lọc theo đơn vị"
           />
         </div>
         <Select
           allowClear
           showSearch={{ optionFilterProp: 'label' }}
+          aria-label="Lọc theo chức vụ"
           placeholder="Lọc theo chức vụ"
           style={{ width: 220 }}
           value={numberParam('positionId')}
@@ -111,6 +114,7 @@ export function ReappointmentListPage() {
         />
         <Select
           allowClear
+          aria-label="Lọc theo mức cảnh báo"
           placeholder="Lọc theo mức cảnh báo"
           style={{ width: 210 }}
           value={params.get('level') ?? undefined}
@@ -121,6 +125,7 @@ export function ReappointmentListPage() {
         />
         <DatePicker
           picker="year"
+          aria-label="Năm hết nhiệm kỳ"
           placeholder="Năm hết nhiệm kỳ"
           style={{ width: 190 }}
           value={numberParam('year') ? dayjs(`${numberParam('year')}-01-01`) : null}

@@ -223,9 +223,10 @@ export function PersonsPage() {
         ]}
       />
 
-      <Flex gap={8} wrap align="center" style={{ marginBottom: 16 }}>
+      <Flex className="filters" gap={8} wrap align="center" style={{ marginBottom: 16 }}>
         <Input.Search
           allowClear
+          aria-label="Họ tên hoặc đủ 12 số CCCD"
           placeholder="Họ tên hoặc đủ 12 số CCCD"
           key={params.get('q') ?? ''}
           defaultValue={params.get('q') ?? ''}
@@ -236,6 +237,7 @@ export function PersonsPage() {
           <UnitSelect
             value={numberParam('unitId')}
             onChange={(unitId) => setFilter({ unitId })}
+            aria-label="Lọc theo đơn vị"
             placeholder="Lọc theo đơn vị"
           />
         </div>
@@ -243,6 +245,7 @@ export function PersonsPage() {
           <Select
             allowClear
             showSearch={{ optionFilterProp: 'label' }}
+            aria-label="Lọc theo chức vụ"
             placeholder="Lọc theo chức vụ"
             style={{ width: 220 }}
             value={numberParam('positionId')}
@@ -251,6 +254,7 @@ export function PersonsPage() {
           />
         )}
         <Select
+          aria-label="Tình trạng hồ sơ"
           style={{ width: 170 }}
           value={params.get('state') ?? 'active'}
           onChange={(state) => setFilter({ state })}

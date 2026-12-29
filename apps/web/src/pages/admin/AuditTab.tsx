@@ -62,10 +62,11 @@ export function AuditTab() {
       <Typography.Text type="secondary">
         Nhật ký chỉ đọc, không sửa hay xoá được. Mật khẩu và số CCCD không được ghi vào nhật ký.
       </Typography.Text>
-      <Flex gap={8} wrap>
+      <Flex className="filters" gap={8} wrap>
         <Select
           allowClear
           showSearch={{ optionFilterProp: 'label' }}
+          aria-label="Hành động"
           placeholder="Hành động"
           style={{ width: 200 }}
           onChange={(action) => change({ action })}
@@ -74,6 +75,7 @@ export function AuditTab() {
         <Select
           allowClear
           showSearch={{ optionFilterProp: 'label' }}
+          aria-label="Đối tượng"
           placeholder="Đối tượng"
           style={{ width: 180 }}
           onChange={(resource) => change({ resource })}
@@ -81,11 +83,13 @@ export function AuditTab() {
         />
         <Input.Search
           allowClear
+          aria-label="Mã đối tượng"
           placeholder="Mã đối tượng"
           style={{ width: 160 }}
           onSearch={(resourceId) => change({ resourceId: resourceId.trim() })}
         />
         <DatePicker.RangePicker
+          aria-label="Khoảng ngày"
           format="DD/MM/YYYY"
           onChange={(range) =>
             change({

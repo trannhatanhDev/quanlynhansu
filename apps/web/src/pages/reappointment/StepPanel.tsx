@@ -75,7 +75,7 @@ function Section({
             width: 28,
             height: 28,
             borderRadius: '50%',
-            background: done ? '#17a679' : skipped ? '#6b7489' : '#316aff',
+            background: done ? '#17a679' : skipped ? '#6b7489' : '#2458e0',
             color: '#fff',
             fontWeight: 600,
             display: 'flex',
@@ -115,7 +115,7 @@ function LockedInput({
       onChange={(e) => onChange?.(e.target.value)}
       readOnly={!unlocked}
       disabled={disabled}
-      style={unlocked ? undefined : { color: '#8c94a8', background: '#f5f6fa' }}
+      style={unlocked ? undefined : { color: '#5b667a', background: '#f5f6fa' }}
       autoFocus={unlocked}
       suffix={
         !unlocked && !disabled ? (
@@ -971,7 +971,7 @@ export function StepPanel({
               right: 0,
               left: 'var(--sider-width, 0px)',
               zIndex: 12,
-              padding: '10px 24px',
+              padding: '10px 16px',
               background: '#fff',
               borderTop: '1px solid #f0f0f0',
               boxShadow: '0 -2px 8px rgba(0, 0, 0, 0.08)',

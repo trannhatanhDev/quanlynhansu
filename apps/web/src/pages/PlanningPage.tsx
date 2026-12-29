@@ -126,9 +126,10 @@ export function PlanningPage() {
   return (
     <>
       <Typography.Title level={3}>Quy hoạch chức vụ</Typography.Title>
-      <Flex gap={8} wrap style={{ marginBottom: 16 }}>
+      <Flex className="filters" gap={8} wrap style={{ marginBottom: 16 }}>
         <Select
           style={{ width: 180 }}
+          aria-label="Nhiệm kỳ quy hoạch"
           placeholder="Nhiệm kỳ quy hoạch"
           value={effective.termId}
           onChange={(termId) => set({ termId })}
@@ -138,13 +139,15 @@ export function PlanningPage() {
           <UnitSelect
             value={filters.unitId}
             onChange={(unitId) => set({ unitId })}
+            aria-label="Lọc theo đơn vị"
             placeholder="Lọc theo đơn vị"
           />
         </div>
         <Select
           allowClear
           showSearch={{ optionFilterProp: 'label' }}
-          placeholder="Chức vụ"
+          aria-label="Lọc theo chức vụ"
+          placeholder="Lọc theo chức vụ"
           style={{ width: 200 }}
           value={filters.positionId}
           onChange={(positionId) => set({ positionId })}
@@ -152,7 +155,8 @@ export function PlanningPage() {
         />
         <Select
           allowClear
-          placeholder="Trạng thái"
+          aria-label="Lọc theo trạng thái"
+          placeholder="Lọc theo trạng thái"
           style={{ width: 190 }}
           value={filters.status}
           onChange={(status) => set({ status })}
@@ -163,6 +167,7 @@ export function PlanningPage() {
         />
         <Input.Search
           allowClear
+          aria-label="Tìm theo họ tên"
           placeholder="Tìm theo họ tên"
           style={{ width: 200 }}
           onSearch={(q) => set({ q: q.trim() })}
@@ -216,7 +221,7 @@ export function PlanningPage() {
         {tile('Bổ sung quy hoạch', count('ADDED'), '#08979c')}
         {tile('Đưa ra khỏi quy hoạch', count('REMOVED'), '#cf1322')}
         {tile('Đã bổ nhiệm', count('APPOINTED'), '#389e0d')}
-        {tile('Chức vụ chưa có người kế cận', s?.gaps ?? 0, '#d46b08', () => {
+        {tile('Chức vụ chưa có người kế cận', s?.gaps ?? 0, '#b45309', () => {
           setTab('position');
           setGapOnly(true);
         })}

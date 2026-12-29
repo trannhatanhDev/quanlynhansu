@@ -24,7 +24,7 @@ import {
   Tag,
   Typography,
 } from 'antd';
-import { useRef, useState } from 'react';
+import { useRef, useState, useEffect } from 'react';
 import { Link } from 'react-router';
 import { api } from '../../api/client';
 import { useCan, useSave } from '../../api/hooks';
@@ -62,13 +62,24 @@ function CaseView({
     else setSelected(stepNo);
   };
   const offset = stepOffset(caseData.type);
+  // Màn hình hẹp: cuộn thanh bước để bước đang chọn luôn nằm trong khung nhìn.
+  const stepsBar = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const bar = stepsBar.current;
+    const item = bar?.querySelectorAll<HTMLElement>('.ant-steps-item')[selected - 1 - offset];
+    if (!bar || !item) return;
+    const shift = item.getBoundingClientRect().left - bar.getBoundingClientRect().left;
+    bar.scrollLeft += shift - (bar.clientWidth - item.clientWidth) / 2;
+  }, [selected, offset]);
   const step = caseData.steps.find((s) => s.stepNo === selected) ?? caseData.steps[0]!;
   return (
     <Flex vertical gap={16}>
-      <div style={{ overflowX: 'auto' }}>
+      <div ref={stepsBar} style={{ overflowX: 'auto', paddingBottom: 8 }}>
         <Steps
           size="small"
           titlePlacement="vertical"
+          // Màn hình hẹp vẫn giữ thanh ngang và cuộn, không tự chuyển sang dạng dọc.
+          responsive={false}
           current={selected - 1 - offset}
           onChange={(index) => select(index + 1 + offset)}
           style={{ minWidth: 900 }}

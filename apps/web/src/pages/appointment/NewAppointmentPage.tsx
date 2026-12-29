@@ -134,9 +134,10 @@ export function NewAppointmentPage() {
   return (
     <>
       <Typography.Title level={3}>Quản lý quy trình bổ nhiệm mới</Typography.Title>
-      <Flex gap={8} wrap justify="space-between" style={{ marginBottom: 16 }}>
+      <Flex className="filters" gap={8} wrap justify="space-between" style={{ marginBottom: 16 }}>
         <Input.Search
           allowClear
+          aria-label="Họ tên hoặc đủ 12 số CCCD"
           placeholder="Họ tên hoặc đủ 12 số CCCD"
           defaultValue={params.get('q') ?? ''}
           onSearch={(q) => set({ q: q.trim() })}

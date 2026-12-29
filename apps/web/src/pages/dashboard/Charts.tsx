@@ -3,7 +3,7 @@ import { Empty, Flex, Typography } from 'antd';
 import { useState, type KeyboardEvent } from 'react';
 
 /** Bảng màu dùng chung cho biểu đồ (đã kiểm tra phân biệt được với người mù màu). */
-export const PALETTE = ['#316aff', '#e8710a', '#17a679', '#8b3fd1', '#b58900', '#d6409f'];
+export const PALETTE = ['#2458e0', '#e8710a', '#17a679', '#8b3fd1', '#b58900', '#d6409f'];
 const OTHER_COLOR = '#9aa1ad';
 
 /** Giữ 5 nhóm lớn nhất, gộp phần còn lại để không phải lặp màu. */
@@ -113,7 +113,7 @@ export function DonutChart({
         <text x="50%" y="46%" textAnchor="middle" fontSize="26" fontWeight="600" fill="#262626">
           {shown ? shown.count : sum}
         </text>
-        <text x="50%" y="60%" textAnchor="middle" fontSize="12" fill="#8c8c8c">
+        <text x="50%" y="60%" textAnchor="middle" fontSize="12" fill="#5b667a">
           {shown ? `${Math.round((shown.count / sum) * 100)}%` : 'Tổng'}
         </text>
       </svg>
@@ -149,7 +149,7 @@ export function DonutChart({
 /** Biểu đồ cột đứng; mỗi cột ghi số ở trên đầu, rê chuột để xem chi tiết. */
 export function ColumnChart({
   items,
-  color = '#316aff',
+  color = '#2458e0',
   empty,
   onSelect,
 }: {
@@ -229,7 +229,7 @@ export function ColumnChart({
               y={top + plot + 16}
               textAnchor="middle"
               fontSize="11"
-              fill="#8c8c8c"
+              fill="#5b667a"
             >
               {item.label}
             </text>
@@ -283,6 +283,11 @@ export function BarList({
   );
 }
 
+/** Màn hình hẹp: cuộn biểu đồ tới gần tháng hiện tại khi vừa mở. */
+const scrollToCurrent = (box: HTMLDivElement | null) => {
+  if (box) box.scrollLeft = box.scrollWidth * Number(box.dataset.current) - box.clientWidth / 3;
+};
+
 /** Biểu đồ đường: tổng số lần hết nhiệm kỳ theo tháng và phần đã kết thúc; đường đứt đánh dấu tháng hiện tại. */
 export function TrendChart({ points, onSelect }: { points: TrendPoint[]; onSelect?: SelectPart }) {
   const max = Math.max(...points.map((p) => p.total), 0);
@@ -304,80 +309,93 @@ export function TrendChart({ points, onSelect }: { points: TrendPoint[]; onSelec
 
   return (
     <div>
-      <svg
-        viewBox={`0 0 ${width} ${height}`}
-        width="100%"
-        role={onSelect ? 'group' : 'img'}
-        aria-label="Biểu đồ đường"
+      <div
+        ref={scrollToCurrent}
+        data-current={Math.max(x(currentIndex), 0) / width}
+        style={{ overflowX: 'auto' }}
       >
-        {ticks.map((t) => (
-          <g key={t}>
-            <line x1={left} x2={width - 6} y1={y(t)} y2={y(t)} stroke="#f0f0f0" />
-            <text x={left - 6} y={y(t) + 4} textAnchor="end" fontSize="10" fill="#8c8c8c">
-              {t}
-            </text>
-          </g>
-        ))}
-        {currentIndex >= 0 && (
-          <g>
-            <line
-              x1={x(currentIndex)}
-              x2={x(currentIndex)}
-              y1={top}
-              y2={top + plot}
-              stroke="#fa541c"
-              strokeDasharray="4 3"
-            />
-            <text x={x(currentIndex)} y={top - 4} textAnchor="middle" fontSize="10" fill="#fa541c">
-              Hiện tại
-            </text>
-          </g>
-        )}
-        <path d={area} fill="#316aff" opacity="0.08" />
-        <path
-          d={line((p) => p.total)}
-          fill="none"
-          stroke="#316aff"
-          strokeWidth="2.5"
-          strokeLinejoin="round"
-        />
-        <path
-          d={line((p) => p.ended)}
-          fill="none"
-          stroke="#17b890"
-          strokeWidth="2"
-          strokeDasharray="5 3"
-        />
-        {points.map((p, i) => (
-          <g
-            key={p.label}
-            {...pressable(
-              `Tháng ${p.label}: ${p.total} lần hết nhiệm kỳ`,
-              onSelect && p.total > 0 ? () => onSelect({ value: [p.label] }) : undefined,
-            )}
-          >
-            <rect x={x(i) - step / 2} y={top} width={step} height={plot} fill="transparent" />
-            <circle
-              cx={x(i)}
-              cy={y(p.total)}
-              r={p.current ? 4.5 : 3.2}
-              fill="#316aff"
-              stroke="#fff"
-              strokeWidth="1.5"
-            >
-              <title>{`${p.label}: ${p.total} lần hết nhiệm kỳ, ${p.ended} đã kết thúc`}</title>
-            </circle>
-            {i % 3 === 0 && (
-              <text x={x(i)} y={top + plot + 16} textAnchor="middle" fontSize="10" fill="#8c8c8c">
-                {p.label}
+        <svg
+          viewBox={`0 0 ${width} ${height}`}
+          width="100%"
+          style={{ minWidth: 760, display: 'block' }}
+          role={onSelect ? 'group' : 'img'}
+          aria-label="Biểu đồ đường"
+        >
+          {ticks.map((t) => (
+            <g key={t}>
+              <line x1={left} x2={width - 6} y1={y(t)} y2={y(t)} stroke="#f0f0f0" />
+              <text x={left - 6} y={y(t) + 4} textAnchor="end" fontSize="10" fill="#5b667a">
+                {t}
               </text>
-            )}
-          </g>
-        ))}
-      </svg>
-      <Flex gap={16} justify="center">
+            </g>
+          ))}
+          {currentIndex >= 0 && (
+            <g>
+              <line
+                x1={x(currentIndex)}
+                x2={x(currentIndex)}
+                y1={top}
+                y2={top + plot}
+                stroke="#fa541c"
+                strokeDasharray="4 3"
+              />
+              <text
+                x={x(currentIndex)}
+                y={top - 4}
+                textAnchor="middle"
+                fontSize="10"
+                fill="#c2410c"
+              >
+                Hiện tại
+              </text>
+            </g>
+          )}
+          <path d={area} fill="#2458e0" opacity="0.08" />
+          <path
+            d={line((p) => p.total)}
+            fill="none"
+            stroke="#2458e0"
+            strokeWidth="2.5"
+            strokeLinejoin="round"
+          />
+          <path
+            d={line((p) => p.ended)}
+            fill="none"
+            stroke="#17b890"
+            strokeWidth="2"
+            strokeDasharray="5 3"
+          />
+          {points.map((p, i) => (
+            <g
+              key={p.label}
+              {...pressable(
+                `Tháng ${p.label}: ${p.total} lần hết nhiệm kỳ`,
+                onSelect && p.total > 0 ? () => onSelect({ value: [p.label] }) : undefined,
+              )}
+            >
+              <rect x={x(i) - step / 2} y={top} width={step} height={plot} fill="transparent" />
+              <circle
+                cx={x(i)}
+                cy={y(p.total)}
+                r={p.current ? 4.5 : 3.2}
+                fill="#2458e0"
+                stroke="#fff"
+                strokeWidth="1.5"
+              >
+                <title>{`${p.label}: ${p.total} lần hết nhiệm kỳ, ${p.ended} đã kết thúc`}</title>
+              </circle>
+              {i % 3 === 0 && (
+                <text x={x(i)} y={top + plot + 16} textAnchor="middle" fontSize="10" fill="#5b667a">
+                  {p.label}
+                </text>
+              )}
+            </g>
+          ))}
+        </svg>
+      </div>
+      <Flex gap="4px 16px" justify="center" wrap>
         <Flex align="center" gap={6}>
-          <span style={{ width: 18, height: 3, background: '#316aff', display: 'inline-block' }} />
+          <span style={{ width: 18, height: 3, background: '#2458e0', display: 'inline-block' }} />
           <Typography.Text>Hết nhiệm kỳ</Typography.Text>
         </Flex>
         <Flex align="center" gap={6}>

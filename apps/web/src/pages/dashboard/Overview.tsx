@@ -185,7 +185,9 @@ export function MonthlyStatistics({
               <div className="month-label">
                 T{Number(p.label.slice(0, 2))}
                 {/* Ghi năm ở cột đầu và tháng 1 khi khoảng xem vắt qua hai năm. */}
-                {period === NEXT && (i === 0 || p.label.startsWith('01')) && `/${p.label.slice(5)}`}
+                {period === NEXT && (i === 0 || p.label.startsWith('01')) && (
+                  <span className="month-year">/{p.label.slice(5)}</span>
+                )}
               </div>
             </div>
           ))}

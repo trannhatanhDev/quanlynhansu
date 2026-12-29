@@ -35,7 +35,7 @@ export function NotificationBell() {
   });
 
   const content = (
-    <Flex vertical gap={8} style={{ width: 380 }}>
+    <Flex vertical gap={8} style={{ width: 'min(380px, calc(100vw - 56px))' }}>
       <Flex justify="space-between" align="center">
         <Typography.Text strong>Thông báo</Typography.Text>
         <Button size="small" type="link" onClick={() => readAll.mutate(undefined)}>

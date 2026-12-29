@@ -123,6 +123,7 @@ export function AppLayout({ user }: { user: CurrentUser }) {
               className="header-search"
               allowClear
               prefix={<Icon name="search" size={16} />}
+              aria-label="Tìm hồ sơ theo họ tên…"
               placeholder="Tìm hồ sơ theo họ tên…"
               value={search}
               onChange={(e) => setSearch(e.target.value)}

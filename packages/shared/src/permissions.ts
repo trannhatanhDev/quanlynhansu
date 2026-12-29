@@ -25,7 +25,7 @@ function permission(
 const BOTH: readonly NonAdminRole[] = ['MANAGER', 'SPECIALIST'];
 
 export const PERMISSIONS: readonly PermissionDefinition[] = [
-  permission('dashboard', 'view', 'Xem dashboard, cảnh báo, timeline', BOTH),
+  permission('dashboard', 'view', 'Xem dashboard, cảnh báo, quá trình giữ chức vụ', BOTH),
   permission('person', 'view', 'Xem hồ sơ cá nhân, minh chứng', BOTH),
   permission('person', 'write', 'Thêm, sửa, nhập Excel hồ sơ, minh chứng', ['SPECIALIST']),
   permission('person', 'deactivate', 'Ngừng sử dụng hồ sơ cá nhân', ['MANAGER']),

@@ -274,7 +274,7 @@ function HistoryModal({ template, onClose }: { template: TemplateDto; onClose: (
           { title: 'Phiên bản', dataIndex: 'version' },
           { title: 'File', dataIndex: 'fileName' },
           {
-            title: 'Ngày import',
+            title: 'Ngày nhập',
             dataIndex: 'createdAt',
             render: (value: string) => new Date(value).toLocaleString('vi-VN'),
           },
@@ -308,7 +308,7 @@ export function TemplatesTab() {
   const importFile = useSave(
     ({ id, file }: { id: number; file: File }) =>
       api.post<TemplateDto>(`/templates/${id}/versions`, fileForm(file)),
-    { success: 'Đã import file mẫu.', invalidate: ['templates'], onDone: afterImport },
+    { success: 'Đã nhập file mẫu.', invalidate: ['templates'], onDone: afterImport },
   );
 
   return (
@@ -367,7 +367,7 @@ export function TemplatesTab() {
                   }}
                 >
                   <Button type="link" size="small">
-                    Import
+                    Nhập mẫu
                   </Button>
                 </Upload>
                 <Button type="link" size="small" onClick={() => setEditing(t)}>

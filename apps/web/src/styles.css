@@ -1,9 +1,9 @@
 /* Khung giao diện: thanh trên, menu trái, thẻ và biểu đồ của dashboard. */
 :root {
-  --qlns-primary: #316aff;
+  --qlns-primary: #2458e0;
   --qlns-primary-soft: #d6e2ff;
   --qlns-line: #eef0f6;
-  --qlns-muted: #7b86a5;
+  --qlns-muted: #5b667a;
 }
 
 body {
@@ -133,6 +133,17 @@ body {
   color: #1c4fd1;
   font-weight: 600;
 }
+/* Chữ trên nhãn màu và chữ cảnh báo mặc định quá nhạt, làm đậm cho đủ tương phản */
+.ant-tag.ant-tag-green {
+  color: #237804 !important;
+}
+.ant-tag.ant-tag-orange,
+.ant-tag.ant-tag-gold {
+  color: #8f4300 !important;
+}
+.ant-typography.ant-typography-warning {
+  color: #b45309;
+}
 .muted {
   color: var(--qlns-muted);
 }
@@ -213,7 +224,7 @@ button.kpi:focus-visible {
   outline: 2px solid var(--tone);
 }
 .kpi-blue {
-  --tone: #316aff;
+  --tone: #2458e0;
 }
 .kpi-orange {
   --tone: #ff8110;
@@ -288,7 +299,6 @@ button.kpi:focus-visible {
   white-space: nowrap;
 }
 
-/* Biểu đồ cột theo tháng */
 /* Phần bấm được của biểu đồ */
 .chart-press {
   cursor: pointer;
@@ -315,6 +325,7 @@ button.kpi:focus-visible {
   border-radius: 3px;
   flex: none;
 }
+/* Biểu đồ cột theo tháng */
 .months {
   display: flex;
   gap: 8px;
@@ -449,8 +460,61 @@ button.kpi:focus-visible {
   .shell-content {
     padding: 16px;
   }
+  /* Ô lọc xếp dọc, chiếm hết bề ngang */
+  .filters > .ant-select,
+  .filters > .ant-picker,
+  .filters > .ant-input-search,
+  .filters > div {
+    width: 100% !important;
+  }
+  .kpi-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .kpi {
+    padding: 14px;
+  }
+  .kpi-icon {
+    width: 40px;
+    height: 40px;
+    margin-bottom: 6px;
+  }
+  .shell .ant-card-body,
+  .shell .ant-card-head {
+    padding-inline: 16px;
+  }
+  /* Tiêu đề thẻ xuống dòng thay vì bị cắt */
+  .shell .ant-card-head-wrapper {
+    flex-wrap: wrap;
+    gap: 4px 12px;
+    padding-block: 8px;
+  }
+  .shell .ant-card-head-title {
+    flex: 0 1 auto;
+    overflow: visible;
+    white-space: normal;
+  }
+  /* Biểu mẫu một hàng: mỗi ô một dòng, nhãn nằm trên */
+  .ant-form-inline .ant-form-item {
+    width: 100%;
+    margin-inline-end: 0;
+  }
+  .ant-form-inline .ant-form-item-row {
+    flex-wrap: wrap;
+  }
+  .ant-form-inline .ant-form-item-label {
+    flex: 0 0 100%;
+    text-align: start;
+  }
+  .ant-form-inline .ant-picker {
+    width: 100%;
+  }
+  .month-year {
+    display: block;
+  }
   .month-label {
     font-size: 10px;
+    text-align: center;
   }
   .months {
     gap: 2px;

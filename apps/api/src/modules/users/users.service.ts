@@ -128,7 +128,7 @@ export async function updateUser(
           throw new AppError(
             409,
             'LAST_ADMIN',
-            'Không thể khoá hoặc đổi vai trò của quản trị viên cuối cùng.',
+            'Không thể khóa hoặc đổi vai trò của quản trị viên cuối cùng.',
           );
         }
       }

@@ -436,7 +436,7 @@ export function PersonProfile({ id }: { id: string }) {
       <RatingsCard person={person} editable={editable} />
 
       {can('dashboard:view') && (
-        <Card title="Timeline giữ chức vụ">
+        <Card title="Quá trình giữ chức vụ">
           <TimelineView personId={person.id} editable={editable} />
         </Card>
       )}

@@ -122,7 +122,7 @@ function AlertSettingsForm() {
     },
   );
   const runJob = useSave(() => api.post<{ created: number }>('/dashboard/run-alert-job'), {
-    success: 'Đã chạy job cảnh báo.',
+    success: 'Đã rà soát cảnh báo.',
     invalidate: ['notifications'],
   });
   if (error) return <Alert type="error" showIcon title={error.message} />;
@@ -132,7 +132,7 @@ function AlertSettingsForm() {
       <Typography.Title level={5}>Cảnh báo, thời hạn và tuổi nghỉ hưu</Typography.Title>
       <Typography.Paragraph type="secondary">
         Phải đối chiếu quy định trước khi dùng thật. Mức khẩn không nhỏ hơn 90 ngày và các mức giảm
-        dần. Job chạy tự động mỗi 6 giờ khi máy chủ chạy.
+        dần. Hệ thống tự rà soát và tạo thông báo mỗi 6 giờ.
       </Typography.Paragraph>
       <Form
         layout="vertical"
@@ -253,7 +253,7 @@ function AlertSettingsForm() {
           loading={runJob.isPending}
           onClick={() => runJob.mutate(undefined)}
         >
-          Chạy job cảnh báo ngay
+          Rà soát cảnh báo ngay
         </Button>
       </Form>
     </>
