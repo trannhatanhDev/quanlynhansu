@@ -67,11 +67,12 @@ export function FilesPanel({ personId, editable }: { personId: number; editable:
         rowKey="id"
         size="small"
         loading={isLoading}
+        emptyLine="Chưa có file"
         dataSource={data}
         scroll={{ x: true }}
         pagination={false}
         columns={[
-          { title: 'Tên file', dataIndex: 'originalName' },
+          { title: 'Tên file', dataIndex: 'originalName', minWidth: 220 },
           {
             title: 'Dung lượng',
             dataIndex: 'size',

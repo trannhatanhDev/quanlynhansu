@@ -286,6 +286,7 @@ export function PersonsPage() {
           {
             title: 'Họ và tên',
             dataIndex: 'fullName',
+            minWidth: 170,
             render: (name: string, row) => (
               <>
                 <Link to={`/ho-so/${row.id}`} state={{ from: location.search }}>
@@ -299,6 +300,7 @@ export function PersonsPage() {
             ? [
                 {
                   title: 'Chức vụ đang giữ',
+                  minWidth: 220,
                   dataIndex: 'positions',
                   render: (list: PersonListItem['positions'], row: PersonListItem) =>
                     list.map((p, i) => (
@@ -315,7 +317,7 @@ export function PersonsPage() {
                       </div>
                     )),
                 },
-                { title: 'Đơn vị công tác', dataIndex: 'unitName' },
+                { title: 'Đơn vị công tác', dataIndex: 'unitName', minWidth: 180 },
                 {
                   title: 'Trạng thái',
                   key: 'statusLabel',
@@ -328,7 +330,7 @@ export function PersonsPage() {
                 },
               ]
             : [
-                { title: 'Đơn vị công tác', dataIndex: 'unitName' },
+                { title: 'Đơn vị công tác', dataIndex: 'unitName', minWidth: 180 },
                 {
                   title: 'Trình độ',
                   dataIndex: 'qualifications',

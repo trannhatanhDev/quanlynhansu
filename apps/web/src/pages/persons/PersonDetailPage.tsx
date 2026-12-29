@@ -145,7 +145,7 @@ function PlanningCard({ personId, editable }: { personId: number; editable: bool
         dataSource={data}
         pagination={false}
         scroll={{ x: true }}
-        locale={{ emptyText: 'Chưa có thông tin quy hoạch' }}
+        emptyLine="Chưa có thông tin quy hoạch"
         columns={[
           { title: 'Chức vụ quy hoạch', dataIndex: 'positionName' },
           { title: 'Đơn vị', dataIndex: 'unitName' },
@@ -275,7 +275,7 @@ function RatingsCard({ person, editable }: { person: PersonDetail; editable: boo
         rowKey="year"
         dataSource={rows}
         pagination={false}
-        locale={{ emptyText: 'Chưa có xếp loại nào' }}
+        emptyLine="Chưa có xếp loại nào"
         columns={[
           { title: 'Năm', dataIndex: 'year', width: 100 },
           {
@@ -445,19 +445,21 @@ export function PersonProfile({ id }: { id: string }) {
         <DataTable<AppointmentDto>
           rowKey="id"
           size="small"
+          emptyLine="Chưa có lần bổ nhiệm nào"
           dataSource={person.appointments}
           pagination={false}
           scroll={{ x: true }}
           columns={[
             {
               title: 'Chức vụ',
+              minWidth: 160,
               render: (_, a) => (
                 <>
                   {a.positionName} {a.concurrent && <Tag>Kiêm nhiệm</Tag>}
                 </>
               ),
             },
-            { title: 'Đơn vị', dataIndex: 'unitName' },
+            { title: 'Đơn vị', dataIndex: 'unitName', minWidth: 160 },
             { title: 'Từ ngày', dataIndex: 'startDate', render: date },
             { title: 'Hết nhiệm kỳ', dataIndex: 'endDate', render: date },
             { title: 'Nhiệm kỳ', dataIndex: 'termLabel', render: (v: string | null) => v ?? '—' },

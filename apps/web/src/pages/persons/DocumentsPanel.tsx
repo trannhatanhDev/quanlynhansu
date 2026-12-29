@@ -389,12 +389,13 @@ export function DocumentTable({
         size="small"
         rowKey="id"
         loading={loading}
+        emptyLine="Chưa có văn bản"
         dataSource={documents}
         scroll={{ x: true }}
         pagination={{ pageSize: 10, hideOnSinglePage: true }}
         columns={[
           { title: 'Mẫu', render: (_, d) => `${d.templateCode} (v${d.version})` },
-          { title: 'Tên mẫu', dataIndex: 'templateName' },
+          { title: 'Tên mẫu', dataIndex: 'templateName', minWidth: 200 },
           { title: 'Số văn bản', dataIndex: 'number' },
           { title: 'Ký hiệu', dataIndex: 'symbol' },
           { title: 'Ngày ký', dataIndex: 'date', render: formatVietnameseDate },
