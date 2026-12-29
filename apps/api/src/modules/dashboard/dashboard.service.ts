@@ -6,6 +6,13 @@ import {
   GENDER_LABELS,
   validLevels,
   AGE_GROUPS,
+  DECISION_STEP,
+  displayStepNo,
+  stepsOf,
+  type CaseTypeCode,
+  type DossierItemDto,
+  type DossierState,
+  type DossierSummary,
   type AlertLevelsDays,
   type AlertRow,
   type CountItem,
@@ -22,6 +29,7 @@ import { addMonths, openBlocks } from '../../rules/eligibility.js';
 import { expandUnits } from '../auth/access.js';
 import { listPlannings } from '../planning/planning.service.js';
 import { findViewable, viewableWhere } from '../persons/persons.service.js';
+import { dossierItems, dossierOf } from '../reappointments/dossier.js';
 import { eligibilityInput } from '../reappointments/eligibility-input.js';
 
 export interface DashboardFilters {
@@ -83,7 +91,7 @@ const OPEN = ['IN_PROGRESS', 'SUSPENDED'] as const;
 type HeldStatus = 'ACTIVE' | 'ENDED';
 
 /** Điều kiện lọc theo đơn vị, gồm cả đơn vị con. */
-async function unitsUnder(prisma: PrismaClient, unitId: number) {
+export async function unitsUnder(prisma: PrismaClient, unitId: number) {
   const units = await prisma.unit.findMany({
     where: { deletedAt: null },
     select: { id: true, parentId: true },
@@ -91,7 +99,7 @@ async function unitsUnder(prisma: PrismaClient, unitId: number) {
   return { in: [...expandUnits([unitId], units)] };
 }
 
-async function activeAppointments(
+export async function activeAppointments(
   prisma: PrismaClient,
   actor: Actor,
   filters: DashboardFilters,
@@ -123,9 +131,14 @@ async function activeAppointments(
     orderBy: [{ endDate: 'asc' }, { id: 'asc' }],
   });
 }
-type Row = Awaited<ReturnType<typeof activeAppointments>>[number];
+export type Row = Awaited<ReturnType<typeof activeAppointments>>[number];
 
-function toAlertRow(a: Row, today: string, settings: DeadlineSettings, actor: Actor): AlertRow {
+export function toAlertRow(
+  a: Row,
+  today: string,
+  settings: DeadlineSettings,
+  actor: Actor,
+): AlertRow {
   const c = a.cases[0];
   const step1 = c?.steps.find((s) => s.stepNo === 1);
   const result = evaluateDeadline({
@@ -199,7 +212,30 @@ const tally = (values: string[], order?: string[]): CountItem[] => {
     : items.sort((x, y) => y.count - x.count || x.label.localeCompare(y.label, 'vi'));
 };
 
-/** Số lần hết nhiệm kỳ theo tháng, tính cả lần đã kết thúc; không lọc theo năm để thấy cả xu hướng. */
+/** Lần hết nhiệm kỳ từ ngày `from` đến trước ngày `to`, tính cả lần đã kết thúc; không lọc theo năm. */
+export async function trendRows(
+  prisma: PrismaClient,
+  actor: Actor,
+  filters: DashboardFilters,
+  from: string,
+  to: string,
+) {
+  const where: Prisma.AppointmentWhereInput = {
+    deletedAt: null,
+    // Lần dự kiến của hồ sơ bổ nhiệm mới chưa có nhiệm kỳ thật.
+    status: { not: 'PROPOSED' },
+    person: { AND: [viewableWhere(actor), { deactivatedAt: null }] },
+    endDate: { gte: new Date(`${from}T00:00:00Z`), lt: new Date(`${to}T00:00:00Z`) },
+    ...(filters.positionId && { positionId: filters.positionId }),
+  };
+  if (filters.unitId) where.unitId = await unitsUnder(prisma, filters.unitId);
+  return prisma.appointment.findMany({
+    where,
+    include: { person: true, position: true, unit: true },
+    orderBy: [{ endDate: 'asc' }, { id: 'asc' }],
+  });
+}
+
 async function trendPoints(
   prisma: PrismaClient,
   actor: Actor,
@@ -208,18 +244,7 @@ async function trendPoints(
 ) {
   const firstOfMonth = `${today.slice(0, 7)}-01`;
   const from = addMonths(firstOfMonth, -12);
-  const to = addMonths(firstOfMonth, 25);
-  const where: Prisma.AppointmentWhereInput = {
-    deletedAt: null,
-    person: { AND: [viewableWhere(actor), { deactivatedAt: null }] },
-    endDate: { gte: new Date(`${from}T00:00:00Z`), lt: new Date(`${to}T00:00:00Z`) },
-    ...(filters.positionId && { positionId: filters.positionId }),
-  };
-  if (filters.unitId) where.unitId = await unitsUnder(prisma, filters.unitId);
-  const rows = await prisma.appointment.findMany({
-    where,
-    select: { endDate: true, status: true },
-  });
+  const rows = await trendRows(prisma, actor, filters, from, addMonths(firstOfMonth, 25));
   return Array.from({ length: 37 }, (_, i) => {
     const month = addMonths(from, i).slice(0, 7);
     const inMonth = rows.filter((r) => toIso(r.endDate).startsWith(month));
@@ -232,6 +257,113 @@ async function trendPoints(
   });
 }
 
+// Nhãn nhóm dùng chung cho biểu đồ và danh sách mở từ biểu đồ, để hai nơi luôn khớp nhau.
+type Person = Row['person'];
+export const genderLabel = (p: Person) => (p.gender ? GENDER_LABELS[p.gender] : 'Chưa ghi');
+export const ageLabel = (p: Person, today: string) =>
+  p.dob ? ageGroupLabel(ageOn(toIso(p.dob), today)) : 'Chưa ghi';
+export const qualificationLabel = (p: Person) => p.qualifications || 'Chưa ghi';
+export const newStepLabel = (stepNo: number) => `Bước ${displayStepNo('NEW', stepNo)}`;
+
+/** Lần bổ nhiệm của quy trình, theo phạm vi người xem và bộ lọc (không lọc theo năm hết nhiệm kỳ). */
+async function caseAppointment(
+  prisma: PrismaClient,
+  actor: Actor,
+  filters: DashboardFilters,
+): Promise<Prisma.AppointmentWhereInput> {
+  return {
+    person: { AND: [viewableWhere(actor)] },
+    ...(filters.positionId && { positionId: filters.positionId }),
+    ...(filters.unitId && { unitId: await unitsUnder(prisma, filters.unitId) }),
+  };
+}
+
+/** Quy trình hoàn thành bước Quyết định trong năm. */
+export async function completedWhere(
+  prisma: PrismaClient,
+  actor: Actor,
+  filters: DashboardFilters,
+  type: CaseTypeCode,
+  year: number,
+): Promise<Prisma.CaseWhereInput> {
+  return {
+    deletedAt: null,
+    type,
+    status: 'COMPLETED',
+    appointment: await caseAppointment(prisma, actor, filters),
+    steps: {
+      some: { stepNo: DECISION_STEP, doneAt: { gte: new Date(`${year}-01-01T00:00:00Z`) } },
+    },
+  };
+}
+
+export async function newInProgressWhere(
+  prisma: PrismaClient,
+  actor: Actor,
+  filters: DashboardFilters,
+): Promise<Prisma.CaseWhereInput> {
+  const appointment = await caseAppointment(prisma, actor, filters);
+  return {
+    deletedAt: null,
+    type: 'NEW',
+    status: 'IN_PROGRESS',
+    appointment: {
+      ...appointment,
+      deletedAt: null,
+      person: { AND: [viewableWhere(actor), { deactivatedAt: null }] },
+    },
+  };
+}
+
+/** Thành phần hồ sơ (Điều 34) của mọi quy trình đang xử lý, bổ nhiệm mới và bổ nhiệm lại. */
+export async function dossierCases(
+  prisma: PrismaClient,
+  actor: Actor,
+  filters: DashboardFilters,
+  today: string,
+) {
+  const [catalog, cases] = await Promise.all([
+    dossierItems(prisma),
+    prisma.case.findMany({
+      where: { ...(await newInProgressWhere(prisma, actor, filters)), type: undefined },
+      include: {
+        steps: true,
+        checklist: true,
+        appointment: { include: { person: true, position: true, unit: true } },
+      },
+      orderBy: { id: 'asc' },
+    }),
+  ]);
+  return cases.map((row) => ({ row, items: dossierOf(catalog, row, today) }));
+}
+
+export const DOSSIER_LIST_STATES = {
+  dossierMissing: ['MISSING', 'NO_DATE'],
+  dossierExpired: ['EXPIRED'],
+  dossierExpiring: ['EXPIRING'],
+} as const satisfies Record<string, readonly DossierState[]>;
+
+export const hasState = (items: DossierItemDto[], states: readonly DossierState[]) =>
+  items.some((i) => states.includes(i.state));
+
+async function dossierSummary(
+  prisma: PrismaClient,
+  actor: Actor,
+  filters: DashboardFilters,
+  today: string,
+): Promise<DossierSummary | null> {
+  if (!actor.permissions?.has('reappointment:view')) return null;
+  const cases = await dossierCases(prisma, actor, filters, today);
+  const count = (list: keyof typeof DOSSIER_LIST_STATES) =>
+    cases.filter((c) => hasState(c.items, DOSSIER_LIST_STATES[list])).length;
+  return {
+    cases: cases.length,
+    missing: count('dossierMissing'),
+    expired: count('dossierExpired'),
+    expiring: count('dossierExpiring'),
+  };
+}
+
 export async function overview(
   prisma: PrismaClient,
   actor: Actor,
@@ -242,19 +374,15 @@ export async function overview(
   const rows = await activeAppointments(prisma, actor, filters);
   const alerts = rows.map((a) => toAlertRow(a, today, settings, actor));
   const year = Number(today.slice(0, 4));
-  const reappointed = await prisma.case.count({
-    where: {
-      deletedAt: null,
-      type: 'REAPPOINT',
-      status: 'COMPLETED',
-      appointment: {
-        person: { AND: [viewableWhere(actor)] },
-        ...(filters.positionId && { positionId: filters.positionId }),
-        ...(filters.unitId && { unitId: await unitsUnder(prisma, filters.unitId) }),
-      },
-      steps: { some: { stepNo: 8, doneAt: { gte: new Date(`${year}-01-01T00:00:00Z`) } } },
-    },
-  });
+  const [reappointed, newThisYear, newCases, dossier] = await Promise.all([
+    prisma.case.count({ where: await completedWhere(prisma, actor, filters, 'REAPPOINT', year) }),
+    prisma.case.count({ where: await completedWhere(prisma, actor, filters, 'NEW', year) }),
+    prisma.case.findMany({
+      where: await newInProgressWhere(prisma, actor, filters),
+      select: { currentStep: true },
+    }),
+    dossierSummary(prisma, actor, filters, today),
+  ]);
 
   const people = [...new Map(rows.map((a) => [a.personId, a.person])).values()];
   const months = Array.from({ length: 12 }, (_, i) =>
@@ -284,18 +412,25 @@ export async function overview(
       inProgress: inProgress.length,
       reappointedThisYear: reappointed,
       retirementClose: alerts.filter((r) => r.flags.includes('RETIREMENT_CLOSE')).length,
+      newInProgress: newCases.length,
+      newThisYear,
     },
+    dossier,
     byUnit: tally(rows.map((a) => a.unit.name)),
     byPosition: tally(rows.map((a) => a.position.name)),
-    byGender: tally(people.map((p) => (p.gender ? GENDER_LABELS[p.gender] : 'Chưa ghi'))),
+    byGender: tally(people.map(genderLabel)),
     byAge: tally(
-      people.map((p) => (p.dob ? ageGroupLabel(ageOn(toIso(p.dob), today)) : 'Chưa ghi')),
+      people.map((p) => ageLabel(p, today)),
       [...AGE_GROUPS.map((g) => g.label), 'Chưa ghi'],
     ),
-    byQualification: tally(people.map((p) => p.qualifications || 'Chưa ghi')),
+    byQualification: tally(people.map(qualificationLabel)),
     bySteps: Array.from({ length: 8 }, (_, i) => ({
       label: `Bước ${i + 1}`,
       count: inProgress.filter((r) => r.currentStep === i + 1).length,
+    })),
+    byNewSteps: stepsOf('NEW').map((s) => ({
+      label: newStepLabel(s.no),
+      count: newCases.filter((c) => c.currentStep === s.no).length,
     })),
     byMonth,
     byQuarter,

@@ -23,7 +23,7 @@ import {
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { api } from '../../api/client';
-import { useCan, usePositions, useSave } from '../../api/hooks';
+import { useCan, useDefaultTermYears, usePositions, useSave } from '../../api/hooks';
 import { UnitSelect } from '../../components/fields';
 import {
   AppointmentFields,
@@ -52,6 +52,7 @@ function CreateModal({
   const navigate = useNavigate();
   const can = useCan();
   const [hasPlanning, setHasPlanning] = useState(false);
+  const termYears = useDefaultTermYears();
   const create = useSave((values: unknown) => api.post<PersonDetail>('/persons', values), {
     success: 'Đã thêm hồ sơ.',
     invalidate: ['persons'],
@@ -84,7 +85,7 @@ function CreateModal({
         form={form}
         layout="vertical"
         preserve={false}
-        initialValues={{ appointment: { termYears: 5, concurrent: false } }}
+        initialValues={{ appointment: { termYears, concurrent: false } }}
         onValuesChange={(changed) => {
           suggestEndDate(form, changed, ['appointment']);
           void suggestRetirement(form, changed, ['person']);

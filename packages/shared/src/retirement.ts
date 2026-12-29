@@ -1,3 +1,5 @@
+import { z } from 'zod';
+
 /**
  * Tuổi nghỉ hưu trong điều kiện lao động bình thường theo lộ trình của Bộ luật Lao động 2019
  * (Nghị định 135/2020/NĐ-CP): nam đủ 60 tuổi 3 tháng năm 2021, mỗi năm tăng 3 tháng đến 62 tuổi năm 2028;
@@ -24,6 +26,28 @@ export const DEFAULT_RETIREMENT_ROADMAP: RetirementRoadmap = {
   male: { legacyMonths: 720, startYear: 2021, startMonths: 723, stepMonths: 3, maxMonths: 744 },
   female: { legacyMonths: 660, startYear: 2021, startMonths: 664, stepMonths: 4, maxMonths: 720 },
 };
+
+const ageMonths = z
+  .number({ error: 'Bắt buộc nhập' })
+  .int()
+  .min(480, 'Tuổi nghỉ hưu từ 40 đến 75')
+  .max(900, 'Tuổi nghỉ hưu từ 40 đến 75');
+const retirementRuleSchema = z
+  .object({
+    legacyMonths: ageMonths,
+    startYear: z.number({ error: 'Bắt buộc nhập' }).int().min(2000).max(2100),
+    startMonths: ageMonths,
+    stepMonths: z.number({ error: 'Bắt buộc nhập' }).int().min(0).max(12),
+    maxMonths: ageMonths,
+  })
+  .refine((v) => v.legacyMonths <= v.startMonths && v.startMonths <= v.maxMonths, {
+    path: ['maxMonths'],
+    message: 'Tuổi trước lộ trình ≤ tuổi năm bắt đầu ≤ tuổi tối đa',
+  });
+export const retirementRoadmapSchema = z.object({
+  male: retirementRuleSchema,
+  female: retirementRuleSchema,
+});
 
 const requiredMonths = (rule: RetirementRule, year: number) =>
   year < rule.startYear

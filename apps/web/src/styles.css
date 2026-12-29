@@ -227,6 +227,9 @@ button.kpi:focus-visible {
 .kpi-green {
   --tone: #22b07d;
 }
+.kpi-violet {
+  --tone: #8b3fd1;
+}
 .kpi-icon {
   display: grid;
   place-items: center;
@@ -286,6 +289,17 @@ button.kpi:focus-visible {
 }
 
 /* Biểu đồ cột theo tháng */
+/* Phần bấm được của biểu đồ */
+.chart-press {
+  cursor: pointer;
+}
+.chart-press:hover {
+  opacity: 0.8;
+}
+.chart-press:focus-visible {
+  outline: 2px solid var(--qlns-primary);
+  outline-offset: 2px;
+}
 .legend {
   display: flex;
   align-items: center;

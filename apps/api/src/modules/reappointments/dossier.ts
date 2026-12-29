@@ -28,16 +28,26 @@ interface DossierCase {
 
 /** Mục đang dùng, cùng mục đã ngừng dùng mà quy trình này từng ghi nhận. */
 export async function caseDossier(db: Db, row: DossierCase): Promise<DossierItemDto[]> {
-  const items = await db.checklistItem.findMany({
-    where: {
-      deletedAt: null,
-      OR: [{ active: true }, { id: { in: row.checklist.map((c) => c.itemId) } }],
-    },
+  return dossierOf(await dossierItems(db), row);
+}
+
+/** Danh mục thành phần, gồm cả mục đã ngừng dùng (quy trình cũ có thể còn ghi nhận). */
+export const dossierItems = (db: Db) =>
+  db.checklistItem.findMany({
+    where: { deletedAt: null },
     orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
   });
+
+/** Như `caseDossier` nhưng dùng danh mục đã đọc sẵn, để xét nhiều quy trình một lần. */
+export function dossierOf(
+  catalog: Awaited<ReturnType<typeof dossierItems>>,
+  row: DossierCase,
+  today = todayIso(),
+): DossierItemDto[] {
+  const items = catalog.filter((i) => i.active || row.checklist.some((c) => c.itemId === i.id));
   // Quy trình đã xong thì xét tại ngày quyết định, nếu không giấy tờ cũ nào cũng thành hết hiệu lực.
   const decided = row.steps.find((s) => s.stepNo === DECISION_STEP)?.outputDate ?? null;
-  const reviewDate = (row.status === 'COMPLETED' && toIsoOrNull(decided)) || todayIso();
+  const reviewDate = (row.status === 'COMPLETED' && toIsoOrNull(decided)) || today;
   return items.map((item) => {
     const entry = row.checklist.find((c) => c.itemId === item.id);
     const provided = entry?.provided ?? false;

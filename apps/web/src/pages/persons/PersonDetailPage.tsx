@@ -31,7 +31,7 @@ import {
 import { useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { api } from '../../api/client';
-import { useCan, useSave } from '../../api/hooks';
+import { useCan, useDefaultTermYears, useSave } from '../../api/hooks';
 import {
   AppointmentFields,
   fromStatusValues,
@@ -89,6 +89,7 @@ function AppointmentModal({
   onClose: () => void;
 }) {
   const [form] = Form.useForm();
+  const termYears = useDefaultTermYears();
   const base = `/persons/${personId}/appointments`;
   const save = useSave(
     (values: unknown) =>
@@ -110,7 +111,7 @@ function AppointmentModal({
         form={form}
         layout="vertical"
         initialValues={{
-          ...(appointment ?? { termYears: 5, concurrent: false }),
+          ...(appointment ?? { termYears, concurrent: false }),
           ...toStatusValues(appointment),
         }}
         onValuesChange={(changed) => suggestEndDate(form, changed)}

@@ -5,12 +5,21 @@ import {
   type AlertSettings,
 } from '@qlns/shared';
 import ExcelJS from 'exceljs';
-import { Router, type Request } from 'express';
+import { Router, type Request, type Response } from 'express';
 import type { PrismaClient } from '../../generated/prisma/client.js';
 import { audit } from '../../lib/audit.js';
 import { actorOf, idParam, type AppContext } from '../../lib/context.js';
 import { requirePermission } from '../../middleware/auth.js';
+import { defaultTermYears } from '../../lib/settings.js';
 import { runAlertJob } from '../notifications/notifications.service.js';
+import { retirementRoadmap } from '../persons/persons.service.js';
+import {
+  dashboardList,
+  dashboardListSchema,
+  listWorkbook,
+  overviewWorkbook,
+  timelineWorkbook,
+} from './dashboard.list.js';
 import {
   alertRows,
   loadDeadlineSettings,
@@ -37,6 +46,9 @@ export function alertSettingsRoutes({ prisma }: AppContext): Router {
       newMinMonths:
         ((await prisma.setting.findUnique({ where: { key: 'appointment.new_min_months' } }))
           ?.value as number | undefined) ?? 60,
+      minMonthsByTerm: s.minMonthsByTerm,
+      defaultTermYears: await defaultTermYears(prisma),
+      retirementRoadmap: await retirementRoadmap(prisma),
     };
     res.json(body);
   });
@@ -51,8 +63,13 @@ export function alertSettingsRoutes({ prisma }: AppContext): Router {
       ['alert.holidays', v.holidays],
       ['planning.min_successors', v.minSuccessors],
       ['appointment.new_min_months', v.newMinMonths],
+      ['retirement.min_months_by_term', v.minMonthsByTerm],
+      ['appointment.default_term_years', v.defaultTermYears],
+      ['retirement.age_roadmap', v.retirementRoadmap],
     ];
     for (const [key, value] of entries) {
+      // Mục không gửi lên thì giữ nguyên giá trị đang dùng.
+      if (value === undefined) continue;
       await prisma.setting.upsert({
         where: { key },
         update: { value: value as never },
@@ -131,6 +148,77 @@ export function dashboardRoutes({ prisma }: AppContext): Router {
     res.attachment('canh-bao-het-nhiem-ky.xlsx');
     res.type('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     res.send(Buffer.from(await workbook.xlsx.writeBuffer()));
+  });
+
+  const exportExcel = requirePermission('file:export');
+  const sendExcel = async (
+    req: Request,
+    res: Response,
+    file: { name: string; body: Buffer },
+    action: string,
+    detail: object,
+  ) => {
+    const actor = actorOf(req);
+    await audit(prisma, {
+      userId: actor.userId,
+      action,
+      resource: 'dashboard',
+      detail: detail as never,
+      ip: actor.ip,
+    });
+    res.attachment(file.name);
+    res.type('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.send(file.body);
+  };
+
+  // Danh sách đứng sau một số liệu, một phần của biểu đồ.
+  const listFor = async (req: Request) => {
+    const query = dashboardListSchema.parse(req.query);
+    const rows = await dashboardList(prisma, actorOf(req), parseFilters(req.query), query);
+    return { query, rows };
+  };
+  router.get('/list', view, async (req, res) => {
+    res.json((await listFor(req)).rows);
+  });
+  router.get('/list/export', view, exportExcel, async (req, res) => {
+    const { query, rows } = await listFor(req);
+    const file = { name: 'danh-sach-dashboard.xlsx', body: await listWorkbook(rows) };
+    await sendExcel(req, res, file, 'export_list', { ...query, rows: rows.length });
+  });
+
+  router.get('/overview/export', view, exportExcel, async (req, res) => {
+    const actor = actorOf(req);
+    const filters = parseFilters(req.query);
+    const [data, rows, unit, position] = await Promise.all([
+      overview(prisma, actor, filters),
+      // Mỗi lượt bổ nhiệm một dòng.
+      dashboardList(prisma, actor, filters, { kind: 'unit', value: [] }),
+      filters.unitId ? prisma.unit.findUnique({ where: { id: filters.unitId } }) : null,
+      filters.positionId ? prisma.position.findUnique({ where: { id: filters.positionId } }) : null,
+    ]);
+    const filterText =
+      [
+        unit && `Đơn vị: ${unit.name}`,
+        position && `Chức vụ: ${position.name}`,
+        filters.year && `Hết nhiệm kỳ năm ${filters.year}`,
+      ]
+        .filter(Boolean)
+        .join('; ') || 'Tất cả đơn vị được xem';
+    const file = {
+      name: 'thong-ke-nhan-su.xlsx',
+      body: await overviewWorkbook(data, rows, filterText),
+    };
+    await sendExcel(req, res, file, 'export_overview', { ...filters, rows: rows.length });
+  });
+
+  router.get('/timeline/:personId/export', view, exportExcel, async (req, res) => {
+    const personId = idParam(req.params.personId);
+    const { personName, items } = await personTimeline(prisma, actorOf(req), personId);
+    const file = {
+      name: 'qua-trinh-giu-chuc-vu.xlsx',
+      body: await timelineWorkbook(personName, items),
+    };
+    await sendExcel(req, res, file, 'export_timeline', { personId, rows: items.length });
   });
 
   router.get('/timeline/:personId', view, async (req, res) => {

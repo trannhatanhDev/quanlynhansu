@@ -13,7 +13,7 @@ import {
 import { Alert, Col, Form, Input, InputNumber, Modal, Radio, Row } from 'antd';
 import { useState } from 'react';
 import { api } from '../../api/client';
-import { useSave } from '../../api/hooks';
+import { useDefaultTermYears, useSave } from '../../api/hooks';
 import { DateField } from '../../components/fields';
 import { HoldingPicker } from './HoldingPicker';
 
@@ -57,6 +57,7 @@ export function CloseCaseModal({
     OUTPUT_MISSING_WARNING,
     ...dateWarnings(decision.output.date, caseData.newTerm?.endDate),
   ];
+  const defaultYears = useDefaultTermYears();
   const typedDate = Form.useWatch('date', form) as string | undefined;
   const typedEnd = Form.useWatch('endDate', form) as string | undefined;
   const warnings = [
@@ -141,7 +142,7 @@ export function CloseCaseModal({
           number: decision.output.number ?? undefined,
           symbol: decision.output.symbol ?? undefined,
           date: decision.output.date ?? undefined,
-          termYears: caseData.newTerm?.termYears ?? 5,
+          termYears: caseData.newTerm?.termYears ?? defaultYears,
           endDate: caseData.newTerm?.endDate,
           termLabel: caseData.newTerm?.termLabel ?? undefined,
         }}

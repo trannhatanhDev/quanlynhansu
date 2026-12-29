@@ -70,3 +70,6 @@ export const DEFAULT_SETTINGS = [
     description: 'Người ký mặc định của văn bản',
   },
 ] as const;
+
+/** Số năm nhiệm kỳ dùng khi cấu hình chưa có hoặc sai. */
+export const DEFAULT_TERM_YEARS = 5;

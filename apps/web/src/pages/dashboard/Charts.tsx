@@ -1,6 +1,6 @@
 import type { CountItem, TrendPoint } from '@qlns/shared';
 import { Empty, Flex, Typography } from 'antd';
-import { useState } from 'react';
+import { useState, type KeyboardEvent } from 'react';
 
 /** Bảng màu dùng chung cho biểu đồ (đã kiểm tra phân biệt được với người mù màu). */
 export const PALETTE = ['#316aff', '#e8710a', '#17a679', '#8b3fd1', '#b58900', '#d6409f'];
@@ -20,8 +20,36 @@ const colorOf = (label: string, index: number) =>
 
 const total = (items: CountItem[]) => items.reduce((sum, i) => sum + i.count, 0);
 
+/** Bấm vào một phần của biểu đồ: `value` là nhãn được bấm, `other` là nhóm gộp "Khác". */
+export type SelectPart = (part: { value: string[]; other?: boolean }) => void;
+
+/** Cho phép bấm bằng chuột hoặc phím Enter, dấu cách trên phần tử vẽ của biểu đồ. */
+export const pressable = (label: string, onPress?: () => void) =>
+  onPress
+    ? {
+        role: 'button',
+        tabIndex: 0,
+        'aria-label': `${label}. Bấm để xem danh sách`,
+        className: 'chart-press',
+        onClick: onPress,
+        onKeyDown: (e: KeyboardEvent) => {
+          if (e.key !== 'Enter' && e.key !== ' ') return;
+          e.preventDefault();
+          onPress();
+        },
+      }
+    : {};
+
 /** Biểu đồ tròn (donut) kèm chú giải; rê chuột vào lát hoặc dòng chú giải để xem chi tiết. */
-export function DonutChart({ items: all, empty }: { items: CountItem[]; empty?: string }) {
+export function DonutChart({
+  items: all,
+  empty,
+  onSelect,
+}: {
+  items: CountItem[];
+  empty?: string;
+  onSelect?: SelectPart;
+}) {
   const items = foldItems(all);
   const [active, setActive] = useState<number>();
   const sum = total(items);
@@ -33,6 +61,13 @@ export function DonutChart({ items: all, empty }: { items: CountItem[]; empty?: 
   const circumference = 2 * Math.PI * radius;
   let offset = 0;
   const visible = items.filter((i) => i.count > 0);
+  const press = (item: CountItem) =>
+    onSelect && item.count > 0
+      ? () =>
+          items !== all && item.label === 'Khác'
+            ? onSelect({ value: items.slice(0, -1).map((i) => i.label), other: true })
+            : onSelect({ value: [item.label] })
+      : undefined;
   const shown = active !== undefined ? items[active] : undefined;
 
   return (
@@ -59,7 +94,12 @@ export function DonutChart({ items: all, empty }: { items: CountItem[]; empty?: 
                 strokeWidth={active === index ? stroke + 6 : stroke}
                 strokeDasharray={`${Math.max(length - (visible.length > 1 ? 2 : 0), 0)} ${circumference}`}
                 strokeDashoffset={-offset}
-                style={{ transition: 'stroke-width .15s', cursor: 'pointer' }}
+                style={{
+                  transition: 'stroke-width .15s',
+                  cursor: onSelect ? 'pointer' : 'default',
+                }}
+                // Bàn phím dùng dòng chú giải bên cạnh.
+                onClick={press(item)}
                 onMouseEnter={() => setActive(index)}
                 onMouseLeave={() => setActive(undefined)}
               >
@@ -83,10 +123,8 @@ export function DonutChart({ items: all, empty }: { items: CountItem[]; empty?: 
             key={item.label}
             align="center"
             gap={8}
-            style={{
-              opacity: active === undefined || active === index ? 1 : 0.45,
-              cursor: 'default',
-            }}
+            style={{ opacity: active === undefined || active === index ? 1 : 0.45 }}
+            {...pressable(`${item.label}: ${item.count}`, press(item))}
             onMouseEnter={() => setActive(index)}
             onMouseLeave={() => setActive(undefined)}
           >
@@ -113,10 +151,12 @@ export function ColumnChart({
   items,
   color = '#316aff',
   empty,
+  onSelect,
 }: {
   items: CountItem[];
   color?: string;
   empty?: string;
+  onSelect?: SelectPart;
 }) {
   const max = Math.max(...items.map((i) => i.count), 0);
   if (max === 0) return <Empty description={empty ?? 'Chưa có dữ liệu'} />;
@@ -135,7 +175,8 @@ export function ColumnChart({
         display: 'block',
         margin: '0 auto',
       }}
-      role="img"
+      // Có phần tử bấm được bên trong thì không dùng role="img".
+      role={onSelect ? 'group' : 'img'}
       aria-label="Biểu đồ cột"
     >
       {[0.25, 0.5, 0.75, 1].map((g) => (
@@ -154,7 +195,15 @@ export function ColumnChart({
         const x = 8 + i * step + 10;
         const w = step - 20;
         return (
-          <g key={item.label}>
+          <g
+            key={item.label}
+            {...pressable(
+              `${item.label}: ${item.count}`,
+              onSelect && item.count > 0 ? () => onSelect({ value: [item.label] }) : undefined,
+            )}
+          >
+            {/* Vùng bấm cả cột, kể cả khi cột thấp. */}
+            <rect x={x} y={top} width={w} height={plot + 22} fill="transparent" />
             <rect
               x={x}
               y={top + plot - h}
@@ -192,13 +241,27 @@ export function ColumnChart({
 }
 
 /** Thanh ngang cho danh sách dài (đơn vị, chức vụ) có màu theo bảng màu. */
-export function BarList({ items, empty }: { items: CountItem[]; empty?: string }) {
+export function BarList({
+  items,
+  empty,
+  onSelect,
+}: {
+  items: CountItem[];
+  empty?: string;
+  onSelect?: SelectPart;
+}) {
   const max = Math.max(1, ...items.map((i) => i.count));
   if (items.every((i) => i.count === 0)) return <Empty description={empty ?? 'Chưa có dữ liệu'} />;
   return (
     <Flex vertical gap={8}>
       {items.map((item) => (
-        <div key={item.label}>
+        <div
+          key={item.label}
+          {...pressable(
+            `${item.label}: ${item.count}`,
+            onSelect && item.count > 0 ? () => onSelect({ value: [item.label] }) : undefined,
+          )}
+        >
           <Flex justify="space-between">
             <Typography.Text>{item.label}</Typography.Text>
             <Typography.Text strong>{item.count}</Typography.Text>
@@ -221,7 +284,7 @@ export function BarList({ items, empty }: { items: CountItem[]; empty?: string }
 }
 
 /** Biểu đồ đường: tổng số lần hết nhiệm kỳ theo tháng và phần đã kết thúc; đường đứt đánh dấu tháng hiện tại. */
-export function TrendChart({ points }: { points: TrendPoint[] }) {
+export function TrendChart({ points, onSelect }: { points: TrendPoint[]; onSelect?: SelectPart }) {
   const max = Math.max(...points.map((p) => p.total), 0);
   if (max === 0) return <Empty description="Chưa có dữ liệu hết nhiệm kỳ trong giai đoạn này" />;
   const step = 26;
@@ -241,7 +304,12 @@ export function TrendChart({ points }: { points: TrendPoint[] }) {
 
   return (
     <div>
-      <svg viewBox={`0 0 ${width} ${height}`} width="100%" role="img" aria-label="Biểu đồ đường">
+      <svg
+        viewBox={`0 0 ${width} ${height}`}
+        width="100%"
+        role={onSelect ? 'group' : 'img'}
+        aria-label="Biểu đồ đường"
+      >
         {ticks.map((t) => (
           <g key={t}>
             <line x1={left} x2={width - 6} y1={y(t)} y2={y(t)} stroke="#f0f0f0" />
@@ -281,7 +349,14 @@ export function TrendChart({ points }: { points: TrendPoint[] }) {
           strokeDasharray="5 3"
         />
         {points.map((p, i) => (
-          <g key={p.label}>
+          <g
+            key={p.label}
+            {...pressable(
+              `Tháng ${p.label}: ${p.total} lần hết nhiệm kỳ`,
+              onSelect && p.total > 0 ? () => onSelect({ value: [p.label] }) : undefined,
+            )}
+          >
+            <rect x={x(i) - step / 2} y={top} width={step} height={plot} fill="transparent" />
             <circle
               cx={x(i)}
               cy={y(p.total)}

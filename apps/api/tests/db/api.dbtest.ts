@@ -2194,6 +2194,202 @@ describe('dashboard, cảnh báo, thông báo, timeline', () => {
     await admin.put('/api/settings/alerts').send(current).expect(200);
   });
 
+  it('cấu hình nhiệm kỳ mặc định, số tháng và tuổi nghỉ hưu: có tác dụng ngay', async () => {
+    const url = '/api/settings/alerts';
+    const current = (await admin.get(url).expect(200)).body;
+    expect(current).toMatchObject({ defaultTermYears: 5, minMonthsByTerm: { '5': 24, '3': 18 } });
+    const put = (changes: object) => admin.put(url).send({ ...current, ...changes });
+    const { male, female } = current.retirementRoadmap;
+    await put({ defaultTermYears: 11 }).expect(400);
+    await put({ minMonthsByTerm: { '12': 24 } }).expect(400);
+    await put({
+      retirementRoadmap: { male: { ...male, maxMonths: male.startMonths - 1 }, female },
+    }).expect(400);
+
+    const kept = async () => (await alerts(specialist)).find((r) => r.fullName === 'Cảnh Báo A')!;
+    const personId = people.A!.personId;
+    // Còn 30 tháng từ ngày hết nhiệm kỳ đến ngày nghỉ hưu.
+    await prisma.person.update({
+      where: { id: personId },
+      data: { retirementDate: toDate(dayShift(100 + 913)) },
+    });
+    expect((await kept()).flags).not.toContain('RETIREMENT_CLOSE');
+    await put({
+      defaultTermYears: 4,
+      minMonthsByTerm: { '5': 36 },
+      retirementRoadmap: { male: { ...male, maxMonths: 732 }, female },
+    }).expect(200);
+    expect((await kept()).flags).toContain('RETIREMENT_CLOSE');
+    expect((await kept()).canOpen).toBe(false);
+    expect((await specialist.get('/api/auth/me').expect(200)).body.defaultTermYears).toBe(4);
+    const suggested = await specialist
+      .get('/api/persons/retirement-date?dob=1970-06-15&gender=MALE')
+      .expect(200);
+    expect(suggested.body.date).toBe('2031-07-01');
+
+    // Không gửi các mục này thì giữ nguyên.
+    const { defaultTermYears, minMonthsByTerm, retirementRoadmap, ...rest } = current;
+    await admin.put(url).send(rest).expect(200);
+    expect((await admin.get(url).expect(200)).body.defaultTermYears).toBe(4);
+    await admin
+      .put(url)
+      .send({ ...rest, defaultTermYears, minMonthsByTerm, retirementRoadmap })
+      .expect(200);
+    expect((await admin.get(url).expect(200)).body).toEqual(current);
+    await prisma.person.update({ where: { id: personId }, data: { retirementDate: null } });
+  });
+
+  type ListRow = { fullName: string; detail: string; process: { type: string } | null };
+  const list = async (agent: Agent, params: Record<string, string | string[]>) => {
+    const search = new URLSearchParams({ unitId: String(ids.office) });
+    for (const [key, value] of Object.entries(params)) {
+      for (const v of [value].flat()) search.append(key, v);
+    }
+    return (await agent.get(`/api/dashboard/list?${search}`).expect(200)).body as ListRow[];
+  };
+
+  it('bấm số liệu mở danh sách: số dòng khớp từng phần của biểu đồ, đúng phạm vi', async () => {
+    const { body } = await specialist
+      .get(`/api/dashboard/overview?unitId=${ids.office}`)
+      .expect(200);
+    const groups: [string, { label: string; count: number }[]][] = [
+      ['unit', body.byUnit],
+      ['position', body.byPosition],
+      ['gender', body.byGender],
+      ['age', body.byAge],
+      ['qualification', body.byQualification],
+      ['quarter', body.byQuarter],
+      ['step', body.bySteps],
+      ['newStep', body.byNewSteps],
+      [
+        'month',
+        body.trend.map((p: { label: string; total: number }) => ({
+          label: p.label,
+          count: p.total,
+        })),
+      ],
+    ];
+    for (const [kind, items] of groups) {
+      expect(items.length, kind).toBeGreaterThan(0);
+      for (const { label, count } of items) {
+        expect(await list(specialist, { kind, value: label }), `${kind} ${label}`).toHaveLength(
+          count,
+        );
+      }
+    }
+    expect(await list(specialist, { kind: 'holding' })).toHaveLength(body.cards.total);
+    // Nhóm "Khác" là mọi nhãn ngoài các nhãn đã nêu.
+    expect(await list(specialist, { kind: 'gender', value: 'Nữ', other: '1' })).toHaveLength(0);
+    expect(await list(specialist, { kind: 'gender', value: 'Nam', other: '1' })).toHaveLength(
+      body.cards.total,
+    );
+    expect(await list(outsider, { kind: 'holding' })).toHaveLength(0);
+    await specialist.get('/api/dashboard/list?kind=month&value=13/2026').expect(400);
+    await specialist.get('/api/dashboard/list?kind=la').expect(400);
+  });
+
+  it('xuất Excel thống kê, danh sách, timeline: cần quyền xuất, ghi nhật ký', async () => {
+    const load = async (url: string) => {
+      const res = await specialist
+        .get(url)
+        .buffer(true)
+        .parse((r, done) => {
+          const chunks: Buffer[] = [];
+          r.on('data', (c: Buffer) => chunks.push(c));
+          r.on('end', () => done(null, Buffer.concat(chunks)));
+        })
+        .expect(200);
+      const workbook = new ExcelJS.Workbook();
+      await workbook.xlsx.load(res.body as ExcelJS.Buffer);
+      return workbook;
+    };
+    const urls = [
+      `/api/dashboard/overview/export?unitId=${ids.office}`,
+      `/api/dashboard/list/export?unitId=${ids.office}&kind=holding`,
+      `/api/dashboard/timeline/${people.D!.personId}/export`,
+    ];
+    const [stats, holding, timeline] = await Promise.all(urls.map(load));
+    expect(stats!.getWorksheet('Tổng quan')!.getRow(4).getCell(2).value).toBe(4);
+    expect(stats!.getWorksheet('Đang giữ chức vụ')!.rowCount).toBe(5);
+    expect(holding!.getWorksheet('Danh sách')!.rowCount).toBe(5);
+    expect(timeline!.worksheets[0]!.rowCount).toBeGreaterThan(2);
+    await outsider.get(urls[2]!).expect(404);
+    for (const action of ['export_overview', 'export_list', 'export_timeline']) {
+      expect(await prisma.auditLog.count({ where: { action } }), action).toBe(1);
+    }
+    const permission = await prisma.permission.findFirstOrThrow({
+      where: { resource: 'file', action: 'export' },
+    });
+    await prisma.userPermission.create({
+      data: { userId: specialistId, permissionId: permission.id, allow: false },
+    });
+    for (const url of urls) await specialist.get(url).expect(403);
+    await prisma.userPermission.deleteMany({
+      where: { userId: specialistId, permissionId: permission.id },
+    });
+  });
+
+  it('thành phần hồ sơ (Điều 34): số liệu, danh sách và thông báo giấy tờ hết hiệu lực', async () => {
+    const { id: caseId } = await prisma.case.findFirstOrThrow({
+      where: { appointmentId: people.B!.appointmentId, deletedAt: null },
+    });
+    const items = await prisma.checklistItem.findMany({
+      where: { active: true, deletedAt: null, validityMonths: { not: null } },
+      take: 2,
+    });
+    expect(items).toHaveLength(2);
+    const [old, soon] = items;
+    const issue = (itemId: number, issuedDate: string) =>
+      specialist
+        .put(`/api/reappointments/cases/${caseId}/dossier/${itemId}`)
+        .send({ provided: true, issuedDate })
+        .expect(204);
+    await issue(old!.id, '2020-01-01');
+    // Hết hiệu lực trong vài ngày tới.
+    const almost = toDate(dayShift(5));
+    almost.setUTCMonth(almost.getUTCMonth() - soon!.validityMonths!);
+    await issue(soon!.id, almost.toISOString().slice(0, 10));
+
+    const url = `/api/dashboard/overview?unitId=${ids.office}`;
+    expect((await specialist.get(url).expect(200)).body.dossier).toMatchObject({
+      expired: 1,
+      expiring: 1,
+    });
+    const expired = await list(specialist, { kind: 'dossierExpired' });
+    expect(expired).toHaveLength(1);
+    expect(expired[0]).toMatchObject({
+      fullName: 'Cảnh Báo B',
+      process: { type: 'REAPPOINT', appointmentId: people.B!.appointmentId },
+    });
+    expect(expired[0]!.detail).toContain(old!.name);
+
+    const mine = async (agent: Agent) =>
+      (await agent.get('/api/notifications').expect(200)).body.items.filter(
+        (n: { type: string }) => n.type === 'DOSSIER',
+      ) as { title: string }[];
+    await admin.post('/api/dashboard/run-alert-job').expect(200);
+    expect((await mine(specialist)).map((n) => n.title).sort()).toEqual([
+      'Giấy tờ hết hiệu lực: Cảnh Báo B',
+      'Giấy tờ sắp hết hiệu lực: Cảnh Báo B',
+    ]);
+    expect(await mine(outsider)).toHaveLength(0);
+    expect((await admin.post('/api/dashboard/run-alert-job').expect(200)).body.created).toBe(0);
+
+    // Không được xem quy trình thì không thấy số liệu, danh sách, thông báo.
+    const permission = await prisma.permission.findFirstOrThrow({
+      where: { resource: 'reappointment', action: 'view' },
+    });
+    await prisma.userPermission.create({
+      data: { userId: specialistId, permissionId: permission.id, allow: false },
+    });
+    expect((await specialist.get(url).expect(200)).body.dossier).toBeNull();
+    await specialist.get('/api/dashboard/list?kind=dossierExpired').expect(403);
+    expect(await mine(specialist)).toHaveLength(0);
+    await prisma.userPermission.deleteMany({
+      where: { userId: specialistId, permissionId: permission.id },
+    });
+  });
+
   it('timeline: lịch sử bổ nhiệm bổ sung, khoảng trống, kiêm nhiệm', async () => {
     const { personId } = people.D!;
     const old = (startDate: string, endDate: string, extra: object = {}) =>
@@ -2866,6 +3062,26 @@ describe('bổ nhiệm mới', () => {
     const listed = await specialist.get('/api/reappointments/new?q=555000111222').expect(200);
     expect(listed.body.total).toBe(1);
 
+    const dashboard = async () =>
+      (
+        await specialist
+          .get(`/api/dashboard/overview?unitId=${ids.faculty}&positionId=${position.id}`)
+          .expect(200)
+      ).body;
+    const newRows = async (kind: string) =>
+      (
+        await specialist
+          .get(`/api/dashboard/list?kind=${kind}&positionId=${position.id}`)
+          .expect(200)
+      ).body;
+    const opening = await dashboard();
+    expect(opening.cards).toMatchObject({ total: 0, newInProgress: 1, newThisYear: 0 });
+    expect(opening.byNewSteps).toHaveLength(7);
+    expect(opening.byNewSteps[0]).toEqual({ label: 'Bước 1', count: 1 });
+    expect(await newRows('newInProgress')).toMatchObject([
+      { fullName: 'Người Bổ Nhiệm Mới', endDate: null, process: { type: 'NEW' } },
+    ]);
+
     const url = `/api/reappointments/appointments/${draftId}`;
     let detail = (await specialist.get(url).expect(200)).body;
     expect(detail.caseType).toBe('NEW');
@@ -2900,7 +3116,14 @@ describe('bổ nhiệm mới', () => {
     // Bổ nhiệm mới không được tính vào số đã bổ nhiệm lại trong năm.
     const cards = async (query: string) =>
       (await specialist.get(`/api/dashboard/overview?${query}`).expect(200)).body.cards;
-    expect((await cards(`positionId=${position.id}`)).reappointedThisYear).toBe(0);
+    expect(await cards(`positionId=${position.id}`)).toMatchObject({
+      reappointedThisYear: 0,
+      newInProgress: 0,
+      newThisYear: 1,
+    });
+    expect((await newRows('newCompleted'))[0].detail).toBe(
+      'Quyết định QĐ-9/QĐ-ĐHĐN ngày 01/06/2026',
+    );
 
     // Chỉ quản trị viên mở lại bước quyết định; dữ liệu trở về như trước.
     const reopen = `/api/reappointments/cases/${caseId}/steps/8/reopen`;

@@ -1,5 +1,6 @@
 import {
   DEFAULT_RETIREMENT_ROADMAP,
+  retirementRoadmapSchema,
   appointmentStatusLabel,
   type RetirementRoadmap,
   type AppointmentDto,
@@ -306,7 +307,8 @@ const personData = (input: PersonInput) => ({
 
 export async function retirementRoadmap(db: Db): Promise<RetirementRoadmap> {
   const row = await db.setting.findUnique({ where: { key: 'retirement.age_roadmap' } });
-  return (row?.value ?? DEFAULT_RETIREMENT_ROADMAP) as unknown as RetirementRoadmap;
+  const parsed = retirementRoadmapSchema.safeParse(row?.value);
+  return parsed.success ? parsed.data : DEFAULT_RETIREMENT_ROADMAP;
 }
 
 /** Ghi xếp loại của các năm được gửi lên; rating null thì xoá xếp loại năm đó. */

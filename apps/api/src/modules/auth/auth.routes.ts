@@ -4,10 +4,11 @@ import { Router } from 'express';
 import { AppError } from '../../lib/app-error.js';
 import { audit } from '../../lib/audit.js';
 import { actorOf, type Actor, type AppContext } from '../../lib/context.js';
+import { defaultTermYears } from '../../lib/settings.js';
 import { passwordProvider } from './password-provider.js';
 import { SESSION_COOKIE, cookieOptions, createSession, revokeSessions } from './session.js';
 
-const toCurrentUser = (actor: Actor): CurrentUser => ({
+const toCurrentUser = (actor: Actor): Omit<CurrentUser, 'defaultTermYears'> => ({
   id: actor.userId,
   username: actor.username,
   fullName: actor.fullName,
@@ -42,8 +43,12 @@ export function authRoutes(context: AppContext): Router {
     res.status(204).end();
   });
 
-  router.get('/me', (req, res) => {
-    res.json(toCurrentUser(actorOf(req)));
+  router.get('/me', async (req, res) => {
+    const user: CurrentUser = {
+      ...toCurrentUser(actorOf(req)),
+      defaultTermYears: await defaultTermYears(prisma),
+    };
+    res.json(user);
   });
 
   router.post('/logout', async (req, res) => {

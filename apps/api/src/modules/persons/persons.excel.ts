@@ -31,6 +31,7 @@ import { AppError } from '../../lib/app-error.js';
 import { audit } from '../../lib/audit.js';
 import { inScope, type Actor } from '../../lib/context.js';
 import { todayIso, toDate, toIso, toIsoOrNull } from '../../lib/date.js';
+import { defaultTermYears } from '../../lib/settings.js';
 import {
   addAppointment,
   buildWhere,
@@ -286,6 +287,7 @@ interface Catalog {
   /** Khoá đã bỏ dấu chấm, khoảng trắng -> tên trong danh mục. */
   qualifications: Map<string, string>;
   retirement: RetirementRoadmap;
+  defaultTermYears: number;
 }
 
 const key = (value: string) => value.toLocaleLowerCase('vi');
@@ -347,7 +349,7 @@ function parseRow(raw: RawRow, catalog: Catalog): ParsedRow {
     );
   }
 
-  const termYears = raw.termYears ? Number(raw.termYears) : 5;
+  const termYears = raw.termYears ? Number(raw.termYears) : catalog.defaultTermYears;
   const endDate =
     raw.endDate ||
     (isValidIsoDate(raw.startDate) && Number.isInteger(termYears)
@@ -536,6 +538,7 @@ export async function importPersons(
     ),
     qualifications: new Map(qualifications.map((q) => [looseLabel(q.name), q.name])),
     retirement: await retirementRoadmap(prisma),
+    defaultTermYears: await defaultTermYears(prisma),
   };
 
   const rows: ImportRowResult[] = [];

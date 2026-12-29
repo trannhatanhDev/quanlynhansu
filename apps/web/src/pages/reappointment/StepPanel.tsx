@@ -41,7 +41,7 @@ import {
 import { useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react';
 import { FileViewer, canView } from '../../components/FileViewer';
 import { api } from '../../api/client';
-import { useCan, useMe, useSave } from '../../api/hooks';
+import { useCan, useDefaultTermYears, useMe, useSave } from '../../api/hooks';
 import { DateField } from '../../components/fields';
 import { useUnsaved } from '../../components/unsaved';
 import { Icon } from '../../layout/icons';
@@ -238,6 +238,7 @@ export function StepPanel({
   const attachable = open && available && can('reappointment:process');
   const editable = attachable && step.status !== 'COMPLETED';
   const me = useMe();
+  const defaultYears = useDefaultTermYears();
   // Bước 8 đã hoàn thành đã tạo lần bổ nhiệm mới: chỉ quản trị viên mở lại (hoàn tác lần bổ nhiệm đó).
   const adminReopen =
     step.stepNo === DECISION_STEP &&
@@ -379,7 +380,7 @@ export function StepPanel({
   const outputInitial = definition.defaultOutputSymbol
     ? { ...step.output, symbol: step.output.symbol || definition.defaultOutputSymbol }
     : step.output;
-  const termInitial = caseData.newTerm ?? { termYears: 5 };
+  const termInitial = caseData.newTerm ?? { termYears: defaultYears };
 
   const inputDirty = () => {
     if (!editable || !definition.input) return false;
@@ -1031,8 +1032,13 @@ function NewTermCard({
   editable: boolean;
 }) {
   const [form] = Form.useForm();
+  const defaultYears = useDefaultTermYears();
   const decisionDate = step.output.date;
-  const initial = caseData.newTerm ?? { termYears: 5, endDate: undefined, termLabel: undefined };
+  const initial = caseData.newTerm ?? {
+    termYears: defaultYears,
+    endDate: undefined,
+    termLabel: undefined,
+  };
   // Gợi ý ngày hết nhiệm kỳ và nhiệm kỳ theo ngày quyết định; vẫn sửa được.
   const suggest = (changed: Record<string, unknown>) => {
     const years = form.getFieldValue('termYears');

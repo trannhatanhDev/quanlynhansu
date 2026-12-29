@@ -3,6 +3,7 @@ import {
   PLANNING_STATUS_LABELS,
   type AlertRow,
   type PlanningSummary,
+  type DashboardListKind,
   type DashboardOverview,
   type PersonDetail,
   type PersonListItem,
@@ -31,8 +32,10 @@ import { api } from '../api/client';
 import { useCan, useSave, usePositions } from '../api/hooks';
 import { EmailReportButtons } from './dashboard/EmailReport';
 import { UnitSelect } from '../components/fields';
-import { BarList, ColumnChart, DonutChart, TrendChart } from './dashboard/Charts';
+import { BarList, ColumnChart, DonutChart, TrendChart, type SelectPart } from './dashboard/Charts';
+import { ListModal, type ListTarget } from './dashboard/ListModal';
 import {
+  DossierStatus,
   GenderComposition,
   KpiRow,
   MonthlyStatistics,
@@ -217,9 +220,20 @@ function PlanningTab({
     queryFn: () => api.get<PlanningSummary>(`/plannings/summary?${query(filters)}`),
   });
   const s = summary.data;
+  const can = useCan();
+  const exportExcel = useSave(() =>
+    api.download(`/plannings/export?${query(filters)}`, 'quy-hoach.xlsx'),
+  );
   return (
     <>
       <Filters value={filters} onChange={onChange} hideYear />
+      {can('file:export') && (
+        <Flex justify="end" style={{ marginBottom: 12 }}>
+          <Button loading={exportExcel.isPending} onClick={() => exportExcel.mutate(undefined)}>
+            Xuất Excel
+          </Button>
+        </Flex>
+      )}
       {s && s.gaps > 0 && (
         <Alert
           type="warning"
@@ -267,6 +281,10 @@ function PersonTimelineTab({
   onChange: (personId?: number) => void;
 }) {
   const [search, setSearch] = useState('');
+  const can = useCan();
+  const exportExcel = useSave((id: number) =>
+    api.download(`/dashboard/timeline/${id}/export`, 'qua-trinh-giu-chuc-vu.xlsx'),
+  );
   const found = useQuery({
     queryKey: ['person-pick', search],
     queryFn: () =>
@@ -298,6 +316,13 @@ function PersonTimelineTab({
         options={options}
         labelRender={({ label }) => label ?? chosen.data?.fullName ?? 'Đang tải…'}
       />
+      {personId && can('file:export') && (
+        <Flex justify="end">
+          <Button loading={exportExcel.isPending} onClick={() => exportExcel.mutate(personId)}>
+            Xuất Excel
+          </Button>
+        </Flex>
+      )}
       {personId ? <TimelineView personId={personId} /> : <Empty description="Chọn một người" />}
     </Flex>
   );
@@ -335,6 +360,15 @@ export function DashboardPage() {
     queryKey: ['dashboard', 'overview', filters],
     queryFn: () => api.get<DashboardOverview>(`/dashboard/overview?${query(filters)}`),
   });
+
+  const [list, setList] = useState<ListTarget>();
+  const select =
+    (kind: DashboardListKind): SelectPart =>
+    (part) =>
+      setList({ kind, ...part });
+  const exportOverview = useSave(() =>
+    api.download(`/dashboard/overview/export?${query(filters)}`, 'thong-ke-nhan-su.xlsx'),
+  );
 
   const open = (card: CardFilter) => {
     update({ tab: 'alerts', hien: showCard(card) });
@@ -389,13 +423,31 @@ export function DashboardPage() {
                 {overview.isLoading && <Spin />}
                 {overview.data && (
                   <Flex vertical gap={16}>
-                    <KpiRow cards={overview.data.cards} onOpen={open} />
+                    <Flex justify="space-between" align="center" gap={12} wrap>
+                      <span className="muted">
+                        Bấm vào thẻ hoặc biểu đồ để xem danh sách.
+                        {filters.year &&
+                          ' Số liệu bổ nhiệm mới, đã bổ nhiệm trong năm và thành phần hồ sơ không lọc theo năm hết nhiệm kỳ.'}
+                      </span>
+                      {can('file:export') && (
+                        <Button
+                          loading={exportOverview.isPending}
+                          onClick={() => exportOverview.mutate(undefined)}
+                        >
+                          Xuất Excel thống kê
+                        </Button>
+                      )}
+                    </Flex>
+                    <KpiRow cards={overview.data.cards} onOpen={open} onList={setList} />
                     <Row gutter={[16, 16]}>
                       <Col xs={24} xl={16}>
-                        <MonthlyStatistics trend={overview.data.trend} />
+                        <MonthlyStatistics trend={overview.data.trend} onSelect={select('month')} />
                       </Col>
                       <Col xs={24} xl={8}>
-                        <GenderComposition items={overview.data.byGender} />
+                        <GenderComposition
+                          items={overview.data.byGender}
+                          onSelect={select('gender')}
+                        />
                       </Col>
                     </Row>
                     <TermStatusTable
@@ -404,18 +456,55 @@ export function DashboardPage() {
                       onShowAll={() => open('all')}
                     />
                     <Card title="Xu hướng số lần hết nhiệm kỳ (12 tháng trước đến 24 tháng sau)">
-                      <TrendChart points={overview.data.trend} />
+                      <TrendChart points={overview.data.trend} onSelect={select('month')} />
                     </Card>
                     <Row gutter={[16, 16]}>
                       <Col xs={24} xl={12}>
-                        <Card title="Hồ sơ đang xử lý theo bước">
+                        <Card
+                          title="Bổ nhiệm lại đang xử lý theo bước"
+                          extra={
+                            <Button
+                              type="link"
+                              disabled={!overview.data.cards.reappointedThisYear}
+                              onClick={() => setList({ kind: 'reappointed' })}
+                            >
+                              Đã xong trong năm: {overview.data.cards.reappointedThisYear}
+                            </Button>
+                          }
+                        >
                           <ColumnChart
                             items={overview.data.bySteps}
+                            onSelect={select('step')}
 
                             empty="Chưa có hồ sơ đang xử lý"
                           />
                         </Card>
                       </Col>
+                      <Col xs={24} xl={12}>
+                        <Card
+                          title="Bổ nhiệm mới đang xử lý theo bước"
+                          extra={
+                            <Button
+                              type="link"
+                              disabled={!overview.data.cards.newThisYear}
+                              onClick={() => setList({ kind: 'newCompleted' })}
+                            >
+                              Đã xong trong năm: {overview.data.cards.newThisYear}
+                            </Button>
+                          }
+                        >
+                          <ColumnChart
+                            items={overview.data.byNewSteps}
+                            onSelect={select('newStep')}
+                            empty="Chưa có hồ sơ bổ nhiệm mới đang xử lý"
+                          />
+                        </Card>
+                      </Col>
+                      {overview.data.dossier && (
+                        <Col xs={24} xl={12}>
+                          <DossierStatus data={overview.data.dossier} onList={setList} />
+                        </Col>
+                      )}
                       <Col xs={24} xl={12}>
                         <Card title="Hết nhiệm kỳ theo quý (năm nay)">
                           <ColumnChart
@@ -423,27 +512,38 @@ export function DashboardPage() {
                               ...q,
                               label: q.label.split('/')[0]!,
                             }))}
+                            onSelect={({ value }) =>
+                              setList({
+                                kind: 'quarter',
+                                value: overview.data.byQuarter
+                                  .map((q) => q.label)
+                                  .filter((label) => label.split('/')[0] === value[0]),
+                              })
+                            }
                           />
                         </Card>
                       </Col>
                       <Col xs={24} xl={12}>
                         <Card title="Theo đơn vị">
-                          <DonutChart items={overview.data.byUnit} />
+                          <DonutChart items={overview.data.byUnit} onSelect={select('unit')} />
                         </Card>
                       </Col>
                       <Col xs={24} xl={12}>
                         <Card title="Theo chức vụ">
-                          <BarList items={overview.data.byPosition} />
+                          <BarList items={overview.data.byPosition} onSelect={select('position')} />
                         </Card>
                       </Col>
                       <Col xs={24} xl={12}>
                         <Card title="Theo độ tuổi">
-                          <ColumnChart items={overview.data.byAge} />
+                          <ColumnChart items={overview.data.byAge} onSelect={select('age')} />
                         </Card>
                       </Col>
                       <Col xs={24} xl={12}>
                         <Card title="Theo trình độ">
-                          <DonutChart items={overview.data.byQualification} />
+                          <DonutChart
+                            items={overview.data.byQualification}
+                            onSelect={select('qualification')}
+                          />
                         </Card>
                       </Col>
                     </Row>
@@ -492,6 +592,9 @@ export function DashboardPage() {
             : []),
         ]}
       />
+      {list && (
+        <ListModal target={list} filters={query(filters)} onClose={() => setList(undefined)} />
+      )}
     </>
   );
 }

@@ -5,11 +5,12 @@ import {
   type CountItem,
   type DashboardOverview,
 } from '@qlns/shared';
-import { Avatar, Button, Card, Empty, Select } from 'antd';
+import { Avatar, Button, Card, Empty, Flex, Select, Tag } from 'antd';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { Icon, initials, type IconName } from '../../layout/icons';
-import { PALETTE } from './Charts';
+import { PALETTE, pressable, type SelectPart } from './Charts';
+import type { ListTarget } from './ListModal';
 import { DataTable } from '../../components/DataTable';
 import { LevelTag } from '../../components/LevelTag';
 
@@ -20,7 +21,7 @@ function Kpi(props: {
   value: number;
   note: string;
   icon: IconName;
-  color: 'blue' | 'orange' | 'cyan' | 'red' | 'green';
+  color: 'blue' | 'orange' | 'cyan' | 'red' | 'green' | 'violet';
   onClick?: () => void;
 }) {
   const body = (
@@ -46,9 +47,11 @@ function Kpi(props: {
 export function KpiRow({
   cards,
   onOpen,
+  onList,
 }: {
   cards: DashboardOverview['cards'];
   onOpen: (filter: KpiFilter) => void;
+  onList: (target: ListTarget) => void;
 }) {
   return (
     <div className="kpi-row">
@@ -58,6 +61,7 @@ export function KpiRow({
         note={`${cards.reappointedThisYear} bổ nhiệm lại năm nay`}
         icon="users"
         color="blue"
+        onClick={() => onList({ kind: 'holding' })}
       />
       <Kpi
         title="Sắp hết nhiệm kỳ"
@@ -76,6 +80,14 @@ export function KpiRow({
         onClick={() => onOpen('inProgress')}
       />
       <Kpi
+        title="Đang bổ nhiệm mới"
+        value={cards.newInProgress}
+        note={`${cards.newThisYear} đã bổ nhiệm mới năm nay`}
+        icon="newAppointment"
+        color="violet"
+        onClick={() => onList({ kind: 'newInProgress' })}
+      />
+      <Kpi
         title="Diện kéo dài"
         value={cards.retirementClose}
         note="gần tuổi nghỉ hưu"
@@ -88,7 +100,13 @@ export function KpiRow({
 }
 
 /** Cột nhạt: số lượt hết nhiệm kỳ trong tháng; cột đậm: phần đã giải quyết xong. */
-export function MonthlyStatistics({ trend }: { trend: DashboardOverview['trend'] }) {
+export function MonthlyStatistics({
+  trend,
+  onSelect,
+}: {
+  trend: DashboardOverview['trend'];
+  onSelect: SelectPart;
+}) {
   const NEXT = 'next';
   const [period, setPeriod] = useState(NEXT);
   const [hover, setHover] = useState<number>();
@@ -146,7 +164,11 @@ export function MonthlyStatistics({ trend }: { trend: DashboardOverview['trend']
           {months.map((p, i) => (
             <div
               key={p.label}
-              className={p.current ? 'month month-current' : 'month'}
+              {...pressable(
+                `Tháng ${p.label}: ${p.total} hết nhiệm kỳ, ${p.ended} đã giải quyết`,
+                p.total > 0 ? () => onSelect({ value: [p.label] }) : undefined,
+              )}
+              className={`month${p.current ? ' month-current' : ''}${p.total > 0 ? ' chart-press' : ''}`}
               title={`Tháng ${p.label}: ${p.total} hết nhiệm kỳ, ${p.ended} đã giải quyết`}
               onMouseEnter={() => setHover(i)}
               onMouseLeave={() => setHover(undefined)}
@@ -169,6 +191,56 @@ export function MonthlyStatistics({ trend }: { trend: DashboardOverview['trend']
           ))}
         </div>
       </div>
+    </Card>
+  );
+}
+
+/** Thành phần hồ sơ (Điều 34) của các quy trình đang xử lý. */
+export function DossierStatus({
+  data,
+  onList,
+}: {
+  data: NonNullable<DashboardOverview['dossier']>;
+  onList: (target: ListTarget) => void;
+}) {
+  const rows = [
+    { kind: 'dossierExpired', label: 'Có giấy tờ hết hiệu lực', count: data.expired, tone: 'red' },
+    {
+      kind: 'dossierExpiring',
+      label: 'Có giấy tờ sắp hết hiệu lực (trong 30 ngày)',
+      count: data.expiring,
+      tone: 'orange',
+    },
+    {
+      kind: 'dossierMissing',
+      label: 'Còn thiếu thành phần hoặc chưa ghi ngày lập',
+      count: data.missing,
+      tone: 'blue',
+    },
+  ] as const;
+  return (
+    <Card title="Thành phần hồ sơ (Điều 34)" style={{ height: '100%' }}>
+      {data.cases === 0 ? (
+        <Empty description="Chưa có quy trình đang xử lý" />
+      ) : (
+        <Flex vertical gap={12}>
+          <span className="muted">
+            {data.cases} quy trình đang xử lý, gồm bổ nhiệm mới và bổ nhiệm lại. Bấm vào số hồ sơ để
+            xem giấy tờ cần bổ sung.
+          </span>
+          {rows.map((r) => (
+            <Flex key={r.kind} justify="space-between" align="center" gap={12}>
+              <span>{r.label}</span>
+              <Button disabled={r.count === 0} onClick={() => onList({ kind: r.kind })}>
+                <Tag color={r.count ? r.tone : undefined} style={{ margin: 0 }}>
+                  {r.count}
+                </Tag>
+                hồ sơ
+              </Button>
+            </Flex>
+          ))}
+        </Flex>
+      )}
     </Card>
   );
 }
@@ -229,7 +301,13 @@ export function TermStatusTable({
 }
 
 /** Vành khuyên cơ cấu giới tính của người đang giữ chức vụ. */
-export function GenderComposition({ items }: { items: CountItem[] }) {
+export function GenderComposition({
+  items,
+  onSelect,
+}: {
+  items: CountItem[];
+  onSelect: SelectPart;
+}) {
   // Màu gắn với giới tính, không đổi theo thứ tự số lượng.
   const colors: Record<string, string> = { Nam: PALETTE[0]!, Nữ: PALETTE[1]! };
   const sum = items.reduce((total, i) => total + i.count, 0);
@@ -265,6 +343,9 @@ export function GenderComposition({ items }: { items: CountItem[] }) {
                     strokeWidth="24"
                     strokeDasharray={`${Math.max(p.share * circumference - (parts.length > 1 ? 2 : 0), 0)} ${circumference}`}
                     strokeDashoffset={-p.start * circumference}
+                    style={{ cursor: 'pointer' }}
+                    // Bàn phím dùng chú giải bên dưới.
+                    onClick={() => onSelect({ value: [p.label] })}
                   >
                     <title>{`${p.label}: ${p.count} người`}</title>
                   </circle>
@@ -291,7 +372,10 @@ export function GenderComposition({ items }: { items: CountItem[] }) {
           </div>
           <div className="legend" style={{ justifyContent: 'center', marginTop: 8 }}>
             {parts.map((p) => (
-              <span key={p.label}>
+              <span
+                key={p.label}
+                {...pressable(`${p.label}: ${p.count} người`, () => onSelect({ value: [p.label] }))}
+              >
                 <span className="swatch" style={{ background: p.color }} />
                 {p.label}: {p.count}
               </span>

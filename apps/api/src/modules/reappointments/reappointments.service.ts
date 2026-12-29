@@ -28,6 +28,7 @@ import { AppError } from '../../lib/app-error.js';
 import { audit } from '../../lib/audit.js';
 import { inScope, type Actor } from '../../lib/context.js';
 import { todayIso, toDate, toDateOrNull, toIso, toIsoOrNull } from '../../lib/date.js';
+import { defaultTermYears } from '../../lib/settings.js';
 import { checkEligibility, daysBetween, openBlocks } from '../../rules/eligibility.js';
 import {
   afterActivity,
@@ -1419,7 +1420,7 @@ export async function openNewCase(
     if (warnings.length && !input.note) {
       throw new AppError(409, 'NEEDS_CONFIRMATION', `${warnings.join(' ')} Cần ghi lý do.`);
     }
-    const termYears = await setting<number>(tx, 'appointment.default_term_years');
+    const termYears = await defaultTermYears(tx);
     const today = todayIso();
     const end = toDate(today);
     end.setUTCFullYear(end.getUTCFullYear() + termYears);

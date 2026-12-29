@@ -115,14 +115,17 @@ Tham chiếu Nghị định 259/2026/NĐ-CP, Điều 34–40 (viên chức quả
 - Nhiệm kỳ mới không quá ngày nghỉ hưu (khoản 1 Điều 35): ngày hết nhiệm kỳ gợi ý dừng ở ngày nghỉ hưu; nhập quá thì cảnh báo, phải ghi lý do. Nhiệm kỳ đã đến ngày nghỉ hưu thì không tính là diện kéo dài và không mở bổ nhiệm lại.
 - Quyết định bổ nhiệm lại ký sau ngày hết nhiệm kỳ cũ: cảnh báo theo khoản 4 Điều 35 (thời hạn tính từ ngày hết nhiệm kỳ cũ, ghi rõ trong quyết định), phải ghi lý do. Hệ thống vẫn lấy ngày bắt đầu theo ngày quyết định (mục 4.2).
 - Hồ sơ minh chứng có checklist theo Điều 34, cảnh báo giấy tờ hết hiệu lực. Triển khai: thẻ "Thành phần hồ sơ (Điều 34)" ở trang quy trình (bảng `checklist_items`, `case_checklist`), người xử lý ghi đã có, ngày lập, ghi chú; đúng 6 tháng vẫn còn hiệu lực; xét tại hôm nay, quy trình đã xong thì xét tại ngày quyết định. Khoản 7, 9 không bắt buộc khi bổ nhiệm lại. Chỉ nhắc, không chặn hoàn thành bước. Danh mục, số tháng hiệu lực: **Quản trị → Thành phần hồ sơ** (quyền quản lý danh mục).
-- Triển khai P6: mức cảnh báo, hạn bước 1, hạn quyết định (ngày làm việc, trừ thứ Bảy, Chủ nhật và danh sách ngày nghỉ lễ), nhóm tuổi đều cấu hình ở **Quản trị → Cấu hình → Cảnh báo hết nhiệm kỳ**. Job tạo thông báo trong app cho Lãnh đạo và Chuyên viên theo đơn vị phụ trách, chạy khi API khởi động rồi mỗi 6 giờ, không tạo trùng. Nhóm "Thuộc diện kéo dài" hiện trên dashboard. Nhóm tuổi: dưới 40, 40–49, 50–54, 55–59, từ 60.
+- Triển khai P6: mức cảnh báo, hạn bước 1, hạn quyết định (ngày làm việc, trừ thứ Bảy, Chủ nhật và danh sách ngày nghỉ lễ), nhiệm kỳ mặc định, số tháng tối thiểu đến tuổi nghỉ hưu theo từng nhiệm kỳ, lộ trình tuổi nghỉ hưu nam, nữ đều cấu hình ở **Quản trị → Cấu hình → Cảnh báo, thời hạn và tuổi nghỉ hưu**. Đổi lộ trình tuổi chỉ ảnh hưởng gợi ý, không sửa ngày nghỉ hưu đã lưu. Nhiệm kỳ không có trong bảng số tháng thì chỉ cảnh báo khi mở quy trình. Job tạo thông báo trong app cho Lãnh đạo và Chuyên viên theo đơn vị phụ trách, chạy khi API khởi động rồi mỗi 6 giờ, không tạo trùng. Nhóm "Thuộc diện kéo dài" hiện trên dashboard. Nhóm tuổi (cố định trong mã): dưới 40, 40–49, 50–54, 55–59, từ 60.
 
 ### 4.5. Dashboard thống kê nhân sự
 **A. Tổng quan**
 - Thẻ số liệu: tổng người giữ chức vụ; sắp hết nhiệm kỳ; đang bổ nhiệm lại; đã bổ nhiệm lại trong năm. Không có thẻ "Quá hạn": người quá hạn chưa có quyết định bổ nhiệm mới được tính là tiếp tục thực hiện nhiệm vụ (mục 4.1), xem bằng bộ lọc ở tab Cảnh báo.
 - Thống kê theo đơn vị, chức vụ, giới tính, độ tuổi, trình độ.
 - Biểu đồ: số hồ sơ theo bước (1–8); số hết nhiệm kỳ theo tháng/quý.
-- Chưa có số liệu bổ nhiệm mới trên dashboard. "Đã bổ nhiệm lại trong năm" chỉ đếm hồ sơ bổ nhiệm lại, theo bộ lọc đơn vị, chức vụ. Danh sách "Đang bổ nhiệm lại" gồm cả hồ sơ chưa đến mốc cảnh báo.
+- Bổ nhiệm mới: thẻ "Đang bổ nhiệm mới" (kèm số đã xong trong năm), biểu đồ theo bước 1–7; lọc theo đơn vị, chức vụ, không lọc theo năm hết nhiệm kỳ.
+- Thẻ "Thành phần hồ sơ (Điều 34)": số quy trình đang xử lý có giấy tờ hết hiệu lực, sắp hết hiệu lực (30 ngày), còn thiếu; cần quyền xem bổ nhiệm lại. Job thông báo giấy tờ hết và sắp hết hiệu lực (mỗi giấy tờ một lần cho mỗi tình trạng); thành phần còn thiếu chỉ hiện ở dashboard.
+- Bấm thẻ hoặc phần biểu đồ mở danh sách (`GET /api/dashboard/list`), xuất được Excel; có nút xuất thống kê, timeline cá nhân, quy hoạch. Quyền xuất: `file:export`, có ghi nhật ký.
+- "Đã bổ nhiệm lại trong năm" chỉ đếm hồ sơ bổ nhiệm lại, theo bộ lọc đơn vị, chức vụ. Danh sách "Đang bổ nhiệm lại" gồm cả hồ sơ chưa đến mốc cảnh báo.
 
 **B. Cảnh báo hết hạn nhiệm kỳ**
 - Cảnh báo sớm **ít nhất 90 ngày** trước ngày hết nhiệm kỳ. Mặc định 3 mức: 180 ngày (chuẩn bị), 120 ngày (sắp đến hạn thông báo), 90 ngày (khẩn). Cấu hình được, mức khẩn không nhỏ hơn 90.
@@ -276,11 +279,11 @@ Làm từng giai đoạn; xong thì chạy test, tóm tắt và **dừng chờ x
 - [x] P3: quy trình bước 1–4.
 - [x] P4: bước 5 (hội nghị, phiếu, tổng hợp).
 - [x] P5: bước 6–8, cập nhật lịch sử bổ nhiệm.
-- [x] P6: quy tắc thời hạn, cảnh báo, dashboard tổng quan, timeline. Còn lại: đưa checklist Điều 34 vào dashboard, thông báo; bấm biểu đồ mở danh sách; xuất Excel ngoài tab Cảnh báo; ô cấu hình số tháng nghỉ hưu, tuổi nghỉ hưu, nhiệm kỳ mặc định.
+- [x] P6: quy tắc thời hạn, cảnh báo, dashboard tổng quan, timeline.
 - [x] P6b: quản lý quy hoạch theo nhiệm kỳ.
 - [x] P6c: email báo cáo cho Lãnh đạo, lịch sử gửi. Còn lại: mục "bước vừa hoàn thành, ai tick"; gửi qua Microsoft Graph.
 - [x] P7: audit log, backup, hướng dẫn triển khai.
-- [x] P8: quy trình bổ nhiệm mới 7 bước (mục 4.2a). Còn lại: mẫu văn bản riêng, số liệu trên dashboard.
+- [x] P8: quy trình bổ nhiệm mới 7 bước (mục 4.2a). Còn lại: mẫu văn bản riêng (người dùng tự nhập ở Quản trị).
 
 ## 10. Tiêu chí nghiệm thu
 - Tick Hoàn thành khi thiếu minh chứng, văn bản đầu vào hoặc số liệu thì phải xác nhận và ghi lý do; không bắt buộc theo thứ tự bước (mục 4.2).

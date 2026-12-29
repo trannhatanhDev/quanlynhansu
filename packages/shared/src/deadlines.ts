@@ -177,7 +177,13 @@ export interface DashboardOverview {
     inProgress: number;
     reappointedThisYear: number;
     retirementClose: number;
+    /** Hồ sơ bổ nhiệm mới đang xử lý. */
+    newInProgress: number;
+    /** Hồ sơ bổ nhiệm mới đã hoàn thành trong năm. */
+    newThisYear: number;
   };
+  /** Thành phần hồ sơ (Điều 34) của các quy trình đang xử lý; null khi không được xem quy trình. */
+  dossier: DossierSummary | null;
   byUnit: CountItem[];
   byPosition: CountItem[];
   byGender: CountItem[];
@@ -185,11 +191,57 @@ export interface DashboardOverview {
   byQualification: CountItem[];
   /** Số hồ sơ đang xử lý theo bước 1–8. */
   bySteps: CountItem[];
+  /** Số hồ sơ bổ nhiệm mới đang xử lý theo bước 1–7. */
+  byNewSteps: CountItem[];
   /** Số lần hết nhiệm kỳ theo tháng (12 tháng tới), theo quý. */
   byMonth: CountItem[];
   byQuarter: CountItem[];
   /** Xu hướng số lần hết nhiệm kỳ theo tháng: 12 tháng trước đến 24 tháng sau. */
   trend: TrendPoint[];
+}
+
+/** Số quy trình có ít nhất một thành phần ở mỗi tình trạng. */
+export interface DossierSummary {
+  /** Quy trình đang xử lý. */
+  cases: number;
+  /** Còn thiếu hoặc chưa ghi ngày lập. */
+  missing: number;
+  expired: number;
+  expiring: number;
+}
+
+/** Danh sách mở ra khi bấm vào một số liệu của dashboard. */
+export const DASHBOARD_LISTS = {
+  holding: 'Người giữ chức vụ',
+  unit: 'Theo đơn vị',
+  position: 'Theo chức vụ',
+  gender: 'Theo giới tính',
+  age: 'Theo độ tuổi',
+  qualification: 'Theo trình độ',
+  month: 'Hết nhiệm kỳ theo tháng',
+  quarter: 'Hết nhiệm kỳ theo quý',
+  step: 'Đang bổ nhiệm lại theo bước',
+  reappointed: 'Đã bổ nhiệm lại trong năm',
+  newInProgress: 'Đang bổ nhiệm mới',
+  newStep: 'Đang bổ nhiệm mới theo bước',
+  newCompleted: 'Đã bổ nhiệm mới trong năm',
+  dossierMissing: 'Hồ sơ còn thiếu thành phần hoặc chưa ghi ngày lập',
+  dossierExpired: 'Hồ sơ có giấy tờ hết hiệu lực',
+  dossierExpiring: 'Hồ sơ có giấy tờ sắp hết hiệu lực',
+} as const;
+export type DashboardListKind = keyof typeof DASHBOARD_LISTS;
+
+export interface DashboardListRow {
+  key: string;
+  personId: number;
+  fullName: string;
+  positionName: string;
+  unitName: string;
+  /** null: hồ sơ bổ nhiệm mới chưa có nhiệm kỳ. */
+  endDate: string | null;
+  detail: string;
+  /** Quy trình để mở xem, nếu có. */
+  process: { type: 'REAPPOINT' | 'NEW'; appointmentId: number } | null;
 }
 
 export interface TrendPoint {
@@ -291,6 +343,7 @@ export function timelineGaps(
 
 import { z } from 'zod';
 import { isValidIsoDate } from './dates.js';
+import { retirementRoadmapSchema } from './retirement.js';
 
 const days = z.number({ error: 'Bắt buộc nhập' }).int().min(0).max(1000);
 export const alertSettingsSchema = z
@@ -303,6 +356,17 @@ export const alertSettingsSchema = z
     minSuccessors: z.number().int().min(0).max(20).default(1),
     /** Bổ nhiệm mới: số tháng tối thiểu đến tuổi nghỉ hưu (cảnh báo). */
     newMinMonths: z.number().int().min(0).max(240).default(60),
+    /** Bổ nhiệm lại: số tháng tối thiểu đến ngày nghỉ hưu, khoá là số năm nhiệm kỳ (1–10). */
+    minMonthsByTerm: z
+      .record(
+        z.string().regex(/^([1-9]|10)$/, 'Nhiệm kỳ từ 1 đến 10 năm'),
+        z.number().int().min(0).max(240),
+      )
+      .optional(),
+    /** Số năm nhiệm kỳ điền sẵn trên các biểu mẫu và khi nhập Excel bỏ trống. */
+    defaultTermYears: z.number().int().min(1).max(10).optional(),
+    /** Lộ trình tuổi nghỉ hưu, chỉ dùng để gợi ý ngày nghỉ hưu. */
+    retirementRoadmap: retirementRoadmapSchema.optional(),
   })
   .refine((v) => validLevels(v.levels), {
     path: ['levels'],

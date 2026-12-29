@@ -1,6 +1,7 @@
 import {
   ALERT_FLAG_LABELS,
   ALERT_LEVEL_LABELS,
+  DOSSIER_STATE_LABELS,
   formatVietnameseDate,
   type RoleCode,
 } from '@qlns/shared';
@@ -9,7 +10,7 @@ import { todayIso } from '../../lib/date.js';
 import { expandUnits, resolvePermissions } from '../auth/access.js';
 import { listByPosition, resolveTerm } from '../planning/planning.overview.js';
 import type { Actor } from '../../lib/context.js';
-import { alertRows } from '../dashboard/dashboard.service.js';
+import { alertRows, dossierCases } from '../dashboard/dashboard.service.js';
 import { viewableWhere } from '../persons/persons.service.js';
 
 /**
@@ -17,7 +18,11 @@ import { viewableWhere } from '../persons/persons.service.js';
  * thông báo được tạo.
  */
 export function visibleNotifications(actor: Actor): Prisma.NotificationWhereInput {
-  const base = { userId: actor.userId, deletedAt: null };
+  const base = {
+    userId: actor.userId,
+    deletedAt: null,
+    ...(!actor.permissions.has('reappointment:view') && { NOT: { type: DOSSIER } }),
+  };
   if (actor.unitScope === null) return base;
   const gaps = actor.permissions.has('planning:view')
     ? // Khoá chống trùng của cảnh báo quy hoạch kết thúc bằng mã đơn vị.
@@ -37,6 +42,7 @@ export function visibleNotifications(actor: Actor): Prisma.NotificationWhereInpu
 }
 
 const PLANNING_GAP = 'PLANNING_GAP';
+const DOSSIER = 'DOSSIER';
 const NOTIFY_ROLES = ['MANAGER', 'SPECIALIST'] as const;
 
 /**
@@ -73,6 +79,7 @@ export async function runAlertJob(prisma: PrismaClient, today = todayIso()) {
     } as unknown as Actor;
     const rows = await alertRows(prisma, actor, {}, today);
     created += await planningGapNotifications(prisma, user, actor);
+    created += await dossierNotifications(prisma, user, actor, today);
     for (const row of rows) {
       const keys: { key: string; title: string }[] = [];
       if (row.level) {
@@ -108,17 +115,14 @@ export async function runAlertJob(prisma: PrismaClient, today = todayIso()) {
   return { users: users.length, created };
 }
 
-/** Cảnh báo chức vụ chưa có người kế cận: chỉ gửi người có quyền xem quy hoạch, trong phạm vi đơn vị. */
-async function planningGapNotifications(
-  prisma: PrismaClient,
-  user: {
-    id: number;
-    role: { code: string; permissions: { permission: { resource: string; action: string } }[] };
-    permissions: { allow: boolean; permission: { resource: string; action: string } }[];
-  },
-  actor: Actor,
-): Promise<number> {
-  const effective = resolvePermissions(
+interface JobUser {
+  id: number;
+  role: { code: string; permissions: { permission: { resource: string; action: string } }[] };
+  permissions: { allow: boolean; permission: { resource: string; action: string } }[];
+}
+
+const permissionsOf = (user: JobUser) =>
+  resolvePermissions(
     user.role.code as RoleCode,
     user.role.permissions.map((rp) => `${rp.permission.resource}:${rp.permission.action}`),
     user.permissions.map((up) => ({
@@ -126,7 +130,53 @@ async function planningGapNotifications(
       allow: up.allow,
     })),
   );
-  if (!effective.has('planning:view')) return 0;
+
+/**
+ * Giấy tờ hết hoặc sắp hết hiệu lực trong hồ sơ đang xử lý (Điều 34): mỗi giấy tờ báo một lần cho mỗi
+ * tình trạng, thay giấy mới (đổi ngày lập) thì theo dõi lại. Thành phần còn thiếu chỉ xem ở dashboard:
+ * hồ sơ mới mở luôn thiếu nên báo sẽ thành nhiễu.
+ */
+async function dossierNotifications(
+  prisma: PrismaClient,
+  user: JobUser,
+  actor: Actor,
+  today: string,
+): Promise<number> {
+  if (!permissionsOf(user).has('reappointment:view')) return 0;
+  let created = 0;
+  for (const { row, items } of await dossierCases(prisma, actor, {}, today)) {
+    for (const item of items) {
+      if (item.state !== 'EXPIRED' && item.state !== 'EXPIRING') continue;
+      const dedupeKey = `dossier:${item.state}:${row.id}:${item.itemId}:${item.validUntil}`;
+      const exists = await prisma.notification.findUnique({
+        where: { userId_dedupeKey: { userId: user.id, dedupeKey } },
+      });
+      if (exists) continue;
+      const { person, position, unit } = row.appointment;
+      await prisma.notification.create({
+        data: {
+          userId: user.id,
+          appointmentId: row.appointmentId,
+          type: DOSSIER,
+          title: `Giấy tờ ${DOSSIER_STATE_LABELS[item.state].toLowerCase()}: ${person.fullName}`,
+          content: `${item.name}, hiệu lực đến ${formatVietnameseDate(item.validUntil!)}. Hồ sơ ${position.name}, ${unit.name}.`,
+          link: `/${row.type === 'NEW' ? 'bo-nhiem-moi' : 'bo-nhiem-lai'}/${row.appointmentId}`,
+          dedupeKey,
+        },
+      });
+      created++;
+    }
+  }
+  return created;
+}
+
+/** Cảnh báo chức vụ chưa có người kế cận: chỉ gửi người có quyền xem quy hoạch, trong phạm vi đơn vị. */
+async function planningGapNotifications(
+  prisma: PrismaClient,
+  user: JobUser,
+  actor: Actor,
+): Promise<number> {
+  if (!permissionsOf(user).has('planning:view')) return 0;
   const termId = await resolveTerm(prisma, undefined);
   if (!termId) return 0;
   const term = await prisma.planningTerm.findUnique({ where: { id: termId } });

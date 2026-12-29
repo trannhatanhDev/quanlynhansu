@@ -1,4 +1,10 @@
-import type { CurrentUser, PositionDto, QualificationDto, UnitDto } from '@qlns/shared';
+import {
+  DEFAULT_TERM_YEARS,
+  type CurrentUser,
+  type PositionDto,
+  type QualificationDto,
+  type UnitDto,
+} from '@qlns/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { App } from 'antd';
 import { api } from './client';
@@ -16,6 +22,9 @@ export function useCan() {
   const { data } = useMe();
   return (code: string) => data?.permissions.includes(code) ?? false;
 }
+
+/** Số năm nhiệm kỳ mặc định trong cấu hình, để điền sẵn biểu mẫu. */
+export const useDefaultTermYears = () => useMe().data?.defaultTermYears ?? DEFAULT_TERM_YEARS;
 
 export const useUnits = () =>
   useQuery({ queryKey: ['units'], queryFn: () => api.get<UnitDto[]>('/units') });

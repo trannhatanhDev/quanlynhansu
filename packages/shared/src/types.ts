@@ -16,6 +16,8 @@ export interface CurrentUser {
   roleCode: RoleCode;
   permissions: string[];
   mustChangePassword: boolean;
+  /** Số năm nhiệm kỳ mặc định trong cấu hình, điền sẵn trên biểu mẫu. */
+  defaultTermYears: number;
 }
 
 export interface UnitDto {
