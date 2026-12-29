@@ -418,6 +418,10 @@ export interface ReappointmentDetail {
   daysLeft: number;
   retirementDate: string | null;
   inEditScope: boolean;
+  /** Lần bổ nhiệm này đã kết thúc. */
+  ended: boolean;
+  /** Đã kết thúc: lần đang giữ cùng chức vụ, đơn vị của người này, nếu có. */
+  successor: { appointmentId: number; endDate: string } | null;
   eligibility: Eligibility;
   suspensions: SuspensionDto[];
   /** Quy trình đang mở hoặc tạm dừng. */

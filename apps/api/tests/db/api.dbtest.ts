@@ -137,6 +137,14 @@ beforeAll(async () => {
   await addUser('quanly', 'MANAGER', [ids.school]);
   specialistId = await addUser('chuyenvien', 'SPECIALIST', [ids.school]);
   await addUser('ngoai', 'SPECIALIST', [ids.other]);
+  // Chuyên viên bị ADMIN bớt quyền xem quy hoạch (vai trò mặc định có quyền này).
+  const blindId = await addUser('khong.quy.hoach', 'SPECIALIST', [ids.school]);
+  const planningView = await prisma.permission.findUniqueOrThrow({
+    where: { resource_action: { resource: 'planning', action: 'view' } },
+  });
+  await prisma.userPermission.create({
+    data: { userId: blindId, permissionId: planningView.id, allow: false },
+  });
   await prisma.user.update({ where: { username: 'admin' }, data: { mustChangePassword: false } });
 
   admin = await loginAs('admin');
@@ -684,7 +692,9 @@ describe('Excel', () => {
       decisionDate: '2025-03-04',
       status: 'PLANNED',
     });
-    await specialist.get(`/api/plannings?personId=${created.body.id}`).expect(403);
+    await specialist.get(`/api/plannings?personId=${created.body.id}`).expect(200);
+    const blind = await loginAs('khong.quy.hoach');
+    await blind.get(`/api/plannings?personId=${created.body.id}`).expect(403);
     // Sửa, đổi trạng thái, thêm, xoá.
     const planningId = list[0].id;
     const change = {
@@ -1817,6 +1827,15 @@ describe('bước 6–8: quyết định tạo lần bổ nhiệm mới', () => 
     ).body;
     expect(detail.current).toBeNull();
     expect(detail.previous[0].status).toBe('COMPLETED');
+    // Trang của lần cũ báo đã kết thúc, dẫn sang lần mới và không ghi tạm hoãn được nữa.
+    expect(detail).toMatchObject({
+      ended: true,
+      successor: { appointmentId: fresh.id, endDate: '2031-12-01' },
+    });
+    await specialist
+      .post(`/api/reappointments/appointments/${appointmentId}/suspensions`)
+      .send({ reasonType: 'OTHER', reason: 'thử', fromDate: '2026-12-01' })
+      .expect(409);
     // Quy trình đã đóng thì khoá sửa.
     expect(
       (await specialist.put(url(8, 'output')).send({ number: 'X', date: '2026-12-02' })).status,
@@ -2022,6 +2041,7 @@ describe('dashboard, cảnh báo, thông báo, timeline', () => {
       level: string | null;
       flags: string[];
       daysLeft: number;
+      canOpen: boolean;
     }[];
 
   it('cảnh báo theo mức và cờ, đúng phạm vi đơn vị', async () => {
@@ -2031,7 +2051,37 @@ describe('dashboard, cảnh báo, thông báo, timeline', () => {
     expect(by.C).toMatchObject({ level: 'OVERDUE', daysLeft: -10 });
     expect(by.B).toMatchObject({ level: 'URGENT' });
     expect(by.B!.flags).toContain('NOTICE_LATE');
-    expect(by.A).toMatchObject({ level: 'NOTIFY', flags: [] });
+    expect(by.A).toMatchObject({ level: 'NOTIFY', flags: [], canOpen: true });
+    // B đang có quy trình.
+    expect(by.B!.canOpen).toBe(false);
+    // Đang tạm hoãn thì không mời mở quy trình.
+    const suspension = await prisma.caseSuspension.create({
+      data: {
+        appointmentId: people.A!.appointmentId,
+        reasonType: 'MATERNITY',
+        reason: 'thử',
+        fromDate: new Date(dayShift(-5)),
+      },
+    });
+    const canOpenA = async (agent: Agent) =>
+      (await alerts(agent)).find((r) => r.fullName === 'Cảnh Báo A')?.canOpen;
+    expect(await canOpenA(specialist)).toBe(false);
+    await prisma.caseSuspension.delete({ where: { id: suspension.id } });
+    // Kiêm nhiệm ở đơn vị người xem phụ trách: xem được nhưng không mở được.
+    const concurrent = await prisma.appointment.create({
+      data: {
+        personId: people.A!.personId,
+        positionId: ids.position,
+        unitId: ids.other,
+        startDate: new Date(dayShift(-10)),
+        endDate: new Date(dayShift(1800)),
+        termYears: 5,
+        decisionNo: 'QĐ-KN',
+        decisionDate: new Date(dayShift(-10)),
+      },
+    });
+    expect(await canOpenA(outsider)).toBe(false);
+    await prisma.appointment.delete({ where: { id: concurrent.id } });
     // Người ở đơn vị khác chỉ thấy khi phụ trách đơn vị đó.
     expect((await alerts(specialist, '')).some((r) => r.fullName === 'Cảnh Báo E')).toBe(false);
     expect((await alerts(outsider, '')).some((r) => r.fullName === 'Cảnh Báo E')).toBe(true);
@@ -2331,7 +2381,9 @@ describe('quản lý quy hoạch theo nhiệm kỳ', () => {
   });
 
   it('chức vụ có người giữ mà chưa ai được quy hoạch thì cảnh báo chưa có người kế cận', async () => {
-    await specialist.get(`/api/plannings/by-position?${q()}`).expect(403);
+    const blind = await loginAs('khong.quy.hoach');
+    await blind.get(`/api/plannings/by-position?${q()}`).expect(403);
+    await specialist.get(`/api/plannings/by-position?${q()}`).expect(200);
     const before = (await manager.get(`/api/plannings/by-position?${q()}`).expect(200)).body;
     const row = before.find((r: { positionId: number }) => r.positionId === positionA);
     expect(row.holders.length).toBe(2);
@@ -2389,7 +2441,7 @@ describe('quản lý quy hoạch theo nhiệm kỳ', () => {
     // Người ngoài phạm vi đơn vị không thấy.
     // Đăng nhập lại: phiên của outsider đã đăng xuất ở phần kiểm thử nhật ký.
     const other = await loginAs('ngoai');
-    await other.get(`/api/plannings/by-person?${q()}`).expect(403);
+    expect((await other.get(`/api/plannings/by-person?${q()}`).expect(200)).body).toEqual([]);
   });
 
   it('file minh chứng quy hoạch: chỉ người có quyền quy hoạch', async () => {
@@ -2401,7 +2453,9 @@ describe('quản lý quy hoạch theo nhiệm kỳ', () => {
     expect(files).toHaveLength(1);
     const download = await manager.get(`/api/files/${files[0].id}`).buffer(true).expect(200);
     expect(Buffer.from(download.body).equals(tinyPdf)).toBe(true);
-    await specialist.get(`/api/files/${files[0].id}`).expect(403);
+    await specialist.get(`/api/files/${files[0].id}`).expect(200);
+    const blind = await loginAs('khong.quy.hoach');
+    await blind.get(`/api/files/${files[0].id}`).expect(403);
     await manager.delete(`/api/files/${files[0].id}`).expect(403);
     const list = (await manager.get(`/api/plannings/by-person?${q()}`).expect(200)).body;
     expect(list[0].fileCount).toBe(1);
@@ -2463,7 +2517,8 @@ describe('quản lý quy hoạch theo nhiệm kỳ', () => {
     await workbook.xlsx.load(res.body as ExcelJS.Buffer);
     expect(workbook.getWorksheet('Theo người')!.rowCount).toBe(3);
     expect(workbook.getWorksheet('Theo chức vụ')!.rowCount).toBeGreaterThan(1);
-    await specialist.get(`/api/plannings/export?${q()}`).expect(403);
+    const blind = await loginAs('khong.quy.hoach');
+    await blind.get(`/api/plannings/export?${q()}`).expect(403);
     const actions = await prisma.auditLog.findMany({
       where: { resource: 'planning' },
       select: { action: true },
@@ -2477,8 +2532,7 @@ describe('quản lý quy hoạch theo nhiệm kỳ', () => {
     ).body;
     expect(withPlanning.plannings).toHaveLength(1);
     expect(withPlanning.plannings[0].unitName).toBeTruthy();
-    const without = (await specialist.get(`/api/dashboard/timeline/${ids2.successor}`).expect(200))
-      .body;
+    const without = (await blind.get(`/api/dashboard/timeline/${ids2.successor}`).expect(200)).body;
     expect(without.plannings).toEqual([]);
   });
 
@@ -2494,14 +2548,17 @@ describe('quản lý quy hoạch theo nhiệm kỳ', () => {
       .send({ status: 'REMOVED' })
       .expect(204);
     await admin.post('/api/dashboard/run-alert-job').expect(200);
-    const mine = (await manager.get('/api/notifications').expect(200)).body.items;
-    expect(
-      mine.some(
-        (n: { title: string }) =>
-          n.title === 'Chưa có người kế cận: Trưởng ngành QH, Khoa Quy Hoạch',
-      ),
-    ).toBe(true);
-    const others = (await specialist.get('/api/notifications').expect(200)).body.items;
+    for (const viewer of [manager, specialist]) {
+      const mine = (await viewer.get('/api/notifications').expect(200)).body.items;
+      expect(
+        mine.some(
+          (n: { title: string }) =>
+            n.title === 'Chưa có người kế cận: Trưởng ngành QH, Khoa Quy Hoạch',
+        ),
+      ).toBe(true);
+    }
+    const blind = await loginAs('khong.quy.hoach');
+    const others = (await blind.get('/api/notifications').expect(200)).body.items;
     expect(others.some((n: { title: string }) => n.title.includes('Chưa có người kế cận'))).toBe(
       false,
     );
@@ -2571,7 +2628,10 @@ describe('xoá hồ sơ và lần bổ nhiệm', () => {
     const url = `/api/persons/${person.id}/appointments/${wrong.id}`;
     await manager.delete(url).expect(403);
     const impact = await specialist.get(`${url}/delete-preview`).expect(200);
-    expect(impact.body).toMatchObject({ appointments: 1, cases: 0, plannings: null });
+    expect(impact.body).toMatchObject({ appointments: 1, cases: 0, plannings: 0 });
+    // Không có quyền xem quy hoạch thì không cho biết số lượng.
+    const blind = await loginAs('khong.quy.hoach');
+    expect((await blind.get(`${url}/delete-preview`).expect(200)).body.plannings).toBeNull();
     await specialist.delete(url).expect(204);
     const after = await specialist.get(`/api/persons/${person.id}`).expect(200);
     expect(after.body.appointments).toMatchObject([{ id: first.id, status: 'ACTIVE' }]);

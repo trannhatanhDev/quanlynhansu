@@ -25,9 +25,11 @@ import {
   Typography,
 } from 'antd';
 import { useRef, useState } from 'react';
+import { Link } from 'react-router';
 import { api } from '../../api/client';
 import { useCan, useSave } from '../../api/hooks';
 import { DateField } from '../../components/fields';
+import { ViewOnlyNote } from '../../components/ViewOnlyNote';
 import { CloseCaseModal } from './CloseCaseModal';
 import { DossierCard } from './DossierCard';
 import { ReasonModal } from './ReasonModal';
@@ -200,6 +202,9 @@ export function ProcessTab({ detail }: { detail: ReappointmentDetail }) {
 
   return (
     <Flex vertical gap={16}>
+      {!detail.inEditScope && (can('reappointment:process') || can('reappointment:reopen')) && (
+        <ViewOnlyNote />
+      )}
       {current ? (
         <>
           {current.status === 'SUSPENDED' && (
@@ -245,6 +250,19 @@ export function ProcessTab({ detail }: { detail: ReappointmentDetail }) {
             navigation
           />
         </>
+      ) : detail.ended ? (
+        <Alert
+          type="info"
+          showIcon
+          title="Lần bổ nhiệm này đã kết thúc."
+          action={
+            detail.successor && (
+              <Link to={`/bo-nhiem-lai/${detail.successor.appointmentId}`}>
+                Xem nhiệm kỳ hiện tại (đến {formatVietnameseDate(detail.successor.endDate)})
+              </Link>
+            )
+          }
+        />
       ) : (
         <Card title="Chưa có quy trình">
           <Flex vertical gap={12} align="start">
@@ -271,7 +289,10 @@ export function ProcessTab({ detail }: { detail: ReappointmentDetail }) {
       <Card
         size="small"
         title="Tạm hoãn"
-        extra={processor && <Button onClick={() => setSuspension(null)}>Ghi tạm hoãn</Button>}
+        extra={
+          processor &&
+          !detail.ended && <Button onClick={() => setSuspension(null)}>Ghi tạm hoãn</Button>
+        }
       >
         <DataTable<SuspensionDto>
           size="small"

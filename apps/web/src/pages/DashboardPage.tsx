@@ -193,7 +193,7 @@ function AlertsTable({
               <Link to={`/bo-nhiem-lai/${r.appointmentId}`} style={{ whiteSpace: 'nowrap' }}>
                 {r.caseStatus
                   ? 'Xem quy trình'
-                  : can('reappointment:process') && !r.flags.includes('RETIREMENT_CLOSE')
+                  : can('reappointment:process') && r.canOpen
                     ? 'Mở quy trình'
                     : 'Xem chi tiết'}
               </Link>

@@ -46,6 +46,7 @@ import { DocumentsPanel } from './DocumentsPanel';
 import { FilesPanel } from './FilesPanel';
 import { DataTable } from '../../components/DataTable';
 import { DeleteButton } from '../../components/DeleteButton';
+import { ViewOnlyNote } from '../../components/ViewOnlyNote';
 
 function EditPersonModal({ person, onClose }: { person: PersonDetail; onClose: () => void }) {
   const [form] = Form.useForm();
@@ -381,6 +382,11 @@ export function PersonProfile({ id }: { id: string }) {
           )}
         </Flex>
       </Flex>
+
+      {!person.inEditScope &&
+        (can('person:write') || can('person:delete') || can('person:deactivate')) && (
+          <ViewOnlyNote />
+        )}
 
       <Card title="Thông tin cá nhân">
         <Descriptions

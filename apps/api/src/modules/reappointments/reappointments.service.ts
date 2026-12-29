@@ -28,12 +28,7 @@ import { AppError } from '../../lib/app-error.js';
 import { audit } from '../../lib/audit.js';
 import { inScope, type Actor } from '../../lib/context.js';
 import { todayIso, toDate, toDateOrNull, toIso, toIsoOrNull } from '../../lib/date.js';
-import {
-  checkEligibility,
-  daysBetween,
-  openBlocks,
-  type EligibilityInput,
-} from '../../rules/eligibility.js';
+import { checkEligibility, daysBetween, openBlocks } from '../../rules/eligibility.js';
 import {
   afterActivity,
   assertCanComplete,
@@ -48,6 +43,7 @@ import { expandUnits } from '../auth/access.js';
 import { loadDeadlineSettings } from '../dashboard/dashboard.service.js';
 import { meetingCounts } from '../meetings/meetings.data.js';
 import { caseDossier, saveDossierEntry } from './dossier.js';
+import { eligibilityInput } from './eligibility-input.js';
 import {
   addAppointment,
   findEditable,
@@ -359,25 +355,6 @@ async function findAppointment(db: Db, actor: Actor, appointmentId: number, edit
   return { appointment, person };
 }
 
-function eligibilityInput(
-  a: Prisma.AppointmentGetPayload<{ include: { person: true; suspensions: true } }>,
-  today: string,
-  minMonthsByTerm: Record<string, number>,
-): EligibilityInput {
-  return {
-    today,
-    endDate: toIso(a.endDate),
-    termYears: a.termYears,
-    retirementDate: toIsoOrNull(a.person.retirementDate),
-    minMonthsByTerm,
-    suspensions: a.suspensions.map((s) => ({
-      reasonType: s.reasonType,
-      fromDate: toIso(s.fromDate),
-      toDate: toIsoOrNull(s.toDate),
-    })),
-  };
-}
-
 async function eligibilityOf(db: Db, appointmentId: number) {
   const appointment = await db.appointment.findUniqueOrThrow({
     where: { id: appointmentId },
@@ -422,6 +399,19 @@ export async function getDetail(
         orderBy: { startDate: 'asc' },
       })
     : [];
+  const ended = appointment.status === 'ENDED';
+  const successor = ended
+    ? await prisma.appointment.findFirst({
+        where: {
+          personId: person.id,
+          positionId: appointment.positionId,
+          unitId: appointment.unitId,
+          status: 'ACTIVE',
+          deletedAt: null,
+        },
+        select: { id: true, endDate: true },
+      })
+    : null;
   const suspensions = await prisma.caseSuspension.findMany({
     where: { appointmentId, deletedAt: null },
     orderBy: { fromDate: 'desc' },
@@ -444,6 +434,11 @@ export async function getDetail(
     daysLeft: daysBetween(todayIso(), toIso(appointment.endDate)),
     retirementDate: toIsoOrNull(person.retirementDate),
     inEditScope: inScope(actor, person.unitId),
+    ended,
+    successor: successor && {
+      appointmentId: successor.id,
+      endDate: toIso(successor.endDate),
+    },
     eligibility: await eligibilityOf(prisma, appointmentId),
     suspensions: suspensions.map((s) => ({
       id: s.id,
@@ -511,7 +506,10 @@ export async function addSuspension(
   appointmentId: number,
   input: SuspensionInput,
 ): Promise<void> {
-  await findAppointment(prisma, actor, appointmentId, true);
+  const { appointment } = await findAppointment(prisma, actor, appointmentId, true);
+  if (appointment.status === 'ENDED') {
+    throw new AppError(409, 'APPOINTMENT_ENDED', 'Lần bổ nhiệm này đã kết thúc.');
+  }
   const row = await prisma.caseSuspension.create({
     data: {
       appointmentId,

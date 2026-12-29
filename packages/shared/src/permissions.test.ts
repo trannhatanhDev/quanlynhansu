@@ -34,6 +34,7 @@ describe('quyền mặc định (mục 8.1)', () => {
       'person:delete',
       'person:view',
       'person:write',
+      'planning:view',
       'reappointment:process',
       'reappointment:view',
     ]);

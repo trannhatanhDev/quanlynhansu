@@ -35,7 +35,7 @@ export const PERMISSIONS: readonly PermissionDefinition[] = [
     'SPECIALIST',
   ]),
   permission('reappointment', 'reopen', 'Mở lại bước, dừng hồ sơ', ['MANAGER']),
-  permission('planning', 'view', 'Xem quy hoạch', ['MANAGER']),
+  permission('planning', 'view', 'Xem quy hoạch', BOTH),
   permission('planning', 'write', 'Thêm, sửa quy hoạch'),
   permission('file', 'export', 'Xuất Excel, tải file', BOTH),
   permission('email_report', 'send', 'Gửi email báo cáo', ['SPECIALIST']),

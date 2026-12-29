@@ -38,7 +38,9 @@ export function ReappointmentDetailPage() {
       ) : (
         <Typography.Text>
           {data.positionName} – {data.unitName}. Hết nhiệm kỳ {formatVietnameseDate(data.endDate)}{' '}
-          {data.daysLeft < 0 ? (
+          {data.ended ? (
+            <Tag>Đã kết thúc</Tag>
+          ) : data.daysLeft < 0 ? (
             <Tag color="red">đã hết {-data.daysLeft} ngày</Tag>
           ) : (
             <Tag>còn {data.daysLeft} ngày</Tag>

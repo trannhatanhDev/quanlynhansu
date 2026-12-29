@@ -16,12 +16,13 @@ import {
 } from '@qlns/shared';
 import type { Prisma, PrismaClient } from '../../generated/prisma/client.js';
 import { AppError } from '../../lib/app-error.js';
-import { MAX_ID, type Actor } from '../../lib/context.js';
+import { inScope, MAX_ID, type Actor } from '../../lib/context.js';
 import { todayIso, toIso, toIsoOrNull } from '../../lib/date.js';
-import { addMonths } from '../../rules/eligibility.js';
+import { addMonths, openBlocks } from '../../rules/eligibility.js';
 import { expandUnits } from '../auth/access.js';
 import { listPlannings } from '../planning/planning.service.js';
 import { findViewable, viewableWhere } from '../persons/persons.service.js';
+import { eligibilityInput } from '../reappointments/eligibility-input.js';
 
 export interface DashboardFilters {
   unitId?: number;
@@ -116,6 +117,7 @@ async function activeAppointments(
       person: true,
       position: true,
       unit: true,
+      suspensions: { where: { deletedAt: null } },
       cases: { where: { deletedAt: null, status: { in: [...OPEN] } }, include: { steps: true } },
     },
     orderBy: [{ endDate: 'asc' }, { id: 'asc' }],
@@ -123,7 +125,7 @@ async function activeAppointments(
 }
 type Row = Awaited<ReturnType<typeof activeAppointments>>[number];
 
-function toAlertRow(a: Row, today: string, settings: DeadlineSettings): AlertRow {
+function toAlertRow(a: Row, today: string, settings: DeadlineSettings, actor: Actor): AlertRow {
   const c = a.cases[0];
   const step1 = c?.steps.find((s) => s.stepNo === 1);
   const result = evaluateDeadline({
@@ -161,6 +163,10 @@ function toAlertRow(a: Row, today: string, settings: DeadlineSettings): AlertRow
       status: a.status as HeldStatus,
       processing: c?.status === 'IN_PROGRESS',
     }),
+    canOpen:
+      !c &&
+      inScope(actor, a.person.unitId) &&
+      openBlocks(eligibilityInput(a, today, settings.minMonthsByTerm)).length === 0,
   };
 }
 
@@ -178,7 +184,7 @@ export async function alertRows(
   const settings = await loadDeadlineSettings(prisma);
   const rows = await activeAppointments(prisma, actor, filters);
   return rows
-    .map((a) => toAlertRow(a, today, settings))
+    .map((a) => toAlertRow(a, today, settings, actor))
     .filter((r) =>
       inProgressOnly ? r.caseStatus === 'IN_PROGRESS' : r.level !== null || r.flags.length > 0,
     );
@@ -234,7 +240,7 @@ export async function overview(
 ): Promise<DashboardOverview> {
   const settings = await loadDeadlineSettings(prisma);
   const rows = await activeAppointments(prisma, actor, filters);
-  const alerts = rows.map((a) => toAlertRow(a, today, settings));
+  const alerts = rows.map((a) => toAlertRow(a, today, settings, actor));
   const year = Number(today.slice(0, 4));
   const reappointed = await prisma.case.count({
     where: {

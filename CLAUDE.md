@@ -255,7 +255,7 @@ Quyền mặc định (X = có; ADMIN đổi được):
 | Bổ nhiệm lại (8 bước) | xem | X | X |
 | Bổ nhiệm lại | xử lý bước, upload minh chứng, tick Hoàn thành, nhập phiếu, tạo văn bản |  | X |
 | Bổ nhiệm lại | mở lại bước, dừng hồ sơ | X |  |
-| Quy hoạch | xem | X |  |
+| Quy hoạch | xem | X | X |
 | Quy hoạch | thêm, sửa |  |  |
 | Xuất Excel, tải file | thực hiện | X | X |
 | Email báo cáo | gửi |  | X |

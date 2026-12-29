@@ -160,6 +160,8 @@ export interface AlertRow {
   caseStatus: string | null;
   currentStep: number | null;
   statusLabel: string;
+  /** Chưa có quy trình, không bị chặn và thuộc phạm vi được sửa của người xem. */
+  canOpen: boolean;
 }
 
 export interface CountItem {
